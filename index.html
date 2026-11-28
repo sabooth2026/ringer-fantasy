@@ -370,6 +370,16 @@ tr.cutl td{color:var(--red);font-weight:700;font-size:13px;border-bottom:2px das
 .acov{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.9);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;cursor:zoom-out}.acov img{max-width:92vw;max-height:86vh;border-radius:16px}.acov span{color:#aaa;font-size:13px}
 .av.hc{cursor:zoom-in}body.bb .av.hc{cursor:default}
 .spc:has(.spacw){min-height:0;overflow:hidden}.spc>.spacw{flex:1;min-height:0;overflow:hidden;margin-top:.6vh}.spacw .spbig{font-size:2.6vw}.spacw .spb{font-size:1vw}.spacw .spb p{margin:.6vh 0 0}.spacw{display:flex;gap:1.4vw;align-items:flex-start;height:100%;min-height:0}.spac{height:100%;max-height:34vh;border-radius:.6vw;box-shadow:0 0 2vw rgba(201,154,30,.3);flex:none}
+.awpl{list-style:none;margin:22px auto 6px;padding:0;max-width:640px;display:flex;flex-direction:column;gap:10px}
+.awp{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.awp.r1{border-color:#c99a1e;background:linear-gradient(90deg,rgba(201,154,30,.14),var(--card) 60%)}
+.awm{position:relative;flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 20px/1 Forum,serif;color:#111}
+.r1 .awm{background:#ffc72c;margin-top:10px}.r2 .awm{background:#c9ced6}.r3 .awm{background:#cd8a4e}
+.awcr{position:absolute;top:-19px;left:50%;transform:translateX(-50%);width:28px;height:23px}
+.awpt{flex:1;min-width:0}.awpk{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.r1 .awpk{color:#ffc72c}
+.awpn{font-family:Forum,serif;font-size:21px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.awpz{margin-top:4px;font-size:13px;color:#ffc72c}
+.awps{flex:none;text-align:right}.awps b{display:block;font-family:Forum,serif;font-weight:400;font-size:24px}.awps small{color:var(--mut);font-size:11px}
 </style>
 </head>
 <body>
@@ -1129,13 +1139,16 @@ const AICON={sharp:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.
 function awTie(w){const tb=w.tb,pl=tb.fav?"projected points":"total points",win=tb.win;
   const lst=tb.tied.map(t=>`${esc(t.name)} ${fmt(t.tot)}`).join(", ");
   return`<div class="awtb">${win?`<div><span class="meta">${tb.fav?"Favorite for the prize":"Prize winner"}</span> <b>${esc(win.name)}</b> <span class="meta">· ${esc(win.owner)}</span></div><p class="meta">${tb.tied.length} teams tied for this award. Tiebreaker: most ${pl}. ${lst}.</p>`:`<div><span class="meta">Prize winner</span> <b>Still tied</b></div><p class="meta">${tb.tied.length} teams tied for this award and are also tied on ${pl}: ${lst}.</p>`}</div>`}
+/* Prizes for 1st, 2nd and 3rd. Fill these in when the prizes are set, e.g. 1:"$100 Texas Archery gift card" */
+const AWARD_PRIZES={1:"",2:"",3:""};
 function awardsView(){const ph=awardsPhase(),ready=ph=="final";
   const W=computeAwards();if(!W.n)return`<h2>Awards</h2><div class="empty-st">No teams yet.</div>`;
-  const col=(rank,h,cls)=>{const ts=W.top.filter(t=>t.rank==rank);if(!ts.length)return"";
-    return`<div class="pod ${cls}">${rank==1?`<svg aria-hidden="true" width="44" height="36" viewBox="0 0 48 40" fill="#ffc72c"><path d="M4 34 L2 8 L14 18 L24 2 L34 18 L46 8 L44 34 Z"/><rect x="4" y="35" width="40" height="5" rx="2"/></svg>`:""}${ts.map(t=>`<div class="pn">${esc(t.name)}</div><div class="meta">${esc(t.owner)} · ${W.fav?"projected ":""}${fmt(t.tot)} pts</div>`).join("")}<div class="pblock" style="height:${h}px"><span>${rank}</span>${rank==1?`<small>${W.fav?"Favorite":ready?"League champion":"Leading"}</small>`:""}</div></div>`};
+  const CROWN=`<svg class="awcr" aria-hidden="true" viewBox="0 0 48 40" fill="#ffc72c"><path d="M4 34 L2 8 L14 18 L24 2 L34 18 L46 8 L44 34 Z"/><rect x="4" y="35" width="40" height="5" rx="2"/></svg>`;
+  const row=rank=>{const ts=W.top.filter(t=>t.rank==rank);if(!ts.length)return"";const pr=(AWARD_PRIZES[rank]||"").trim();
+    return ts.map(t=>`<li class="awp r${rank}"><div class="awm">${rank==1?CROWN:""}<span>${rank}</span></div><div class="awpt"><div class="awpk">${ordn(rank)} place${rank==1?` · ${W.fav?"Favorite":ready?"League champion":"Leading"}`:""}</div><div class="awpn">${esc(t.name)}</div><div class="meta">${esc(t.owner)}</div>${pr?`<div class="awpz">🎁 ${esc(pr)}</div>`:""}</div><div class="awps"><b>${fmt(t.tot)}</b><small>${W.fav?"proj pts":"pts"}</small></div></li>`).join("")};
   return`${ph=="fav"?`<p class="note"><b>Preliminary results: pre-event favorites.</b> No arrows have been scored yet, so these are the favorites based on projections. Once scoring starts this switches to the live leaders, and the final results are posted after the last medal match.</p>`:ph=="live"?`<p class="note"><b>Preliminary results.</b> These are the leaders right now and will change as scores come in. Final results are posted after the last medal match.</p>`:""}
   <div class="awh"><div class="ey">${PHASE_LBL[ph]} · ${W.n} teams</div><h2>${season=="2025"?"2025":"2026"} Ringer Fantasy Awards</h2></div>
-  <section class="podium" aria-label="Top 3 teams">${col(2,150,"p2")}${col(1,210,"p1")}${col(3,115,"p3")}</section><div class="pbase"></div>
+  <ol class="awpl" aria-label="Top 3 teams">${row(1)}${row(2)}${row(3)}</ol>
   <section class="awgrid" aria-label="Special awards">${W.cards.map(w=>`<article class="awc"><div class="awi" style="background:${w.color}" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${AICON[w.key]}</svg></div>
     <div><div class="awn" style="color:${w.label}">${w.award}</div><div class="meta">${w.desc}</div><div class="aww">${esc(w.big||"No winner")}</div><div class="awwho">${esc(w.who)}</div>
     <div class="aws"><b style="color:${w.label}">${esc(w.stat)}</b><span class="meta">${esc(w.statNote)}</span></div>${w.tb?awTie(w):""}</div></article>`).join("")}</section>
