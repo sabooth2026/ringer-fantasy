@@ -388,6 +388,7 @@ tr.cutl td{color:var(--red);font-weight:700;font-size:13px;border-bottom:2px das
 .qnm{cursor:pointer}.qnm>b{text-decoration:underline dotted #666;text-underline-offset:3px}tr.focus td{background:rgba(255,199,44,.16)}
 tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;border-radius:10px;padding:8px 10px}.sdt{width:100%;border-collapse:collapse;font-size:13px}.sdt th{color:var(--mut);font-weight:500;text-align:left;padding:3px 4px}.sdt td{padding:3px 4px;border-top:1px solid #222}.sdt .r{text-align:right}
 .sda{display:inline-block;min-width:20px;text-align:center;margin-right:3px;border-radius:4px;background:#222;padding:1px 0}.sda.s7{background:#ffc72c;color:#111;font-weight:700}.sdn td{color:#555}
+.rkm{display:flex;align-items:center;gap:6px;margin:8px 0 2px;flex-wrap:wrap}.rkm button{background:none;border:1px solid #444;color:#ddd;border-radius:99px;padding:5px 12px;font:600 13px/1 inherit;cursor:pointer}.rkm button.on{background:#ffc72c;border-color:#ffc72c;color:#111}.avgv{font-size:11px;color:var(--mut);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -736,7 +737,8 @@ function qualTable(d,edit){const Q=qual(d),P=pts();const done=new Set(Q.map(r=>r
   if(!rows)return`<div class="empty-st">No qualification scores posted yet.</div>`;
   return`<table class="qt"><thead><tr><th class="n">Rank</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th>${edit?"":`<th class="n">Fantasy pts</th><th class="n pjc">Projected</th>`}</tr></thead><tbody>${rows}</tbody></table>`}
 function divChips(act,cur){return`<div class="chips">${ORDER.map(d=>`<button class="chip${cur==d?" on":""}" data-act="${act}" data-d="${d}">${DIV[d]}</button>`).join("")}</div>`}
-let rview=null,rfocus=null;let stars=[];try{stars=JSON.parse(localStorage.getItem("rfStars")||"[]").filter(x=>typeof x=="string")}catch{}
+let rview=null,rfocus=null;let rankAvg=false;try{rankAvg=localStorage.getItem("rfRankAvg")=="1"}catch{}
+const qAvg=r=>r.shot>0?r.sc/r.shot:(r.of>0&&r.sc>0?r.sc/r.of:null);const fmtAvg=v=>v==null?"–":v.toFixed(2);let stars=[];try{stars=JSON.parse(localStorage.getItem("rfStars")||"[]").filter(x=>typeof x=="string")}catch{}
 const starred=id=>stars.includes(id);
 function toggleStar(id){stars=starred(id)?stars.filter(x=>x!=id):[...stars,id];try{localStorage.setItem("rfStars",JSON.stringify(stars))}catch{}}
 const DETC={},DETS={};
@@ -755,8 +757,10 @@ async function openDetail(id){if(DETS[id]&&DETS[id]!="load"&&DETS[id]!="err"){de
 function myArchersView(){const mineIds=(me&&me.picks||[]).filter(Boolean),ids=[...new Set([...stars,...mineIds])].filter(id=>BY[id]);
   if(!ids.length)return`<section class="myar empty"><p class="meta">☆ Tap the star next to any archer to follow them. They'll stay here at the top of Scores with their rank and score.</p></section>`;
   const rowsHtml=ids.map(id=>{const a=BY[id],LD=liveDiv(a.d);let st="",lv=false;
-    if(LD){const q=[...LD.q].filter(r=>r[2]>0||r[3]>0).sort((x,y)=>(y[2]||0)-(x[2]||0)||(y[5]||0)-(x[5]||0));const k=q.findIndex(r=>r[0]==id);const r=q[k];
-      if(r){const prog=r[4]&&r[3]&&r[3]<r[4];lv=!!prog;st=`<b>#${k+1}</b> in ${DIV[a.d]} · ${r[2]}${prog?` · ${r[3]} of ${r[4]} arrows`:""}`}
+    if(LD){const Q=LD.q.filter(r=>r[2]>0||r[3]>0).map(r=>({id:r[0],sc:r[2],shot:r[3],of:r[4],x:r[5]})),r=Q.find(o=>o.id==id);
+      if(r){const prog=r.of&&r.shot&&r.shot<r.of,useAvg=prog||rankAvg;lv=!!prog;
+        const q=[...Q].sort(useAvg?(x,y)=>(qAvg(y)||0)-(qAvg(x)||0)||(y.sc||0)-(x.sc||0):(x,y)=>(y.sc||0)-(x.sc||0)||(y.x||0)-(x.x||0));const k=q.indexOf(r)+1;
+        st=useAvg?`Avg arrow <b>#${k}</b> in ${DIV[a.d]} · ${r.sc}${prog?` · ${r.shot} of ${r.of} arrows`:""} · ${fmtAvg(qAvg(r))}/arrow`:`<b>#${k}</b> in ${DIV[a.d]} · ${r.sc}`}
       for(const rd of (LD.rounds||[])){for(const m of rd.m){const m2=m.find(x=>x&&x[0]==id);if(!m2)continue;const op=m.find(x=>x!==m2);const won=m.some(x=>x&&x[4]);const nm=rd.n.replace(/^1\/8th Round$/,"Round of 16");
         const lvm=!won&&((m2[5]||0)>0||((op&&op[5])||0)>0);lv=lvm;
         st=`${nm}: ${won?(m2[4]?"won vs":"lost to"):lvm?"LIVE vs":"vs"} ${op?esc(op[1]):"bye"}${m2[3]!=null&&(won||lvm)?` · ${m2[3]}–${op&&op[3]!=null?op[3]:"–"}`:""}`}}}
@@ -782,11 +786,11 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
   if(v=="q"){let rows;
     if(LD)rows=LD.q.map(([id,n,run,shot,of,x,rk])=>({id,n,sc:run,shot,of,x,rk}));
     else rows=qual(d).map(r=>({id:r.id,n:BY[r.id].n,sc:r.score,shot:0,of:0,x:league.xs[r.id],rk:r.rank}));
-    rows=rows.filter(r=>r.sc>0||(r.shot>0)).sort((a,b)=>(b.sc||0)-(a.sc||0)||(b.x||0)-(a.x||0));
+    rows=rows.filter(r=>r.sc>0||(r.shot>0)).sort(rankAvg&&LD?(a,b)=>(qAvg(b)||0)-(qAvg(a)||0)||(b.sc||0)-(a.sc||0):(a,b)=>(b.sc||0)-(a.sc||0)||(b.x||0)-(a.x||0));const AV=rankAvg&&LD;
     body=!rows.length?`<p class="empty-st">No ${DIV[d]} scores yet. Qualification scores show up here as soon as archers start shooting.</p>`:
     `${key}<div class="sctw"><table class="sct"><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">7s</th><th class="r">Pts</th></tr></thead><tbody>${rows.map((r,i)=>{const rk=i+1,prog=r.of&&r.shot&&r.shot<r.of;const p=r.id?P[r.id]:null;
-      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${rk==CUT?" cut16":""}${rk==QCUT?" cut32":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${cap(r.id)?'<span class="lvcap">C</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}</td><td class="r">${r.x??"–"}</td><td class="r g">${p!=null&&!prog?fmt(cap(r.id)?p*1.5:p):"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="5">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
-      <p class="meta sm">Dashed line: top ${CUT} go to the bracket. Dotted line: qualification points stop at ${QCUT}${QCUT==32?"nd":"th"}. Ties on score are broken by 7s.</p>`}
+      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${!AV&&rk==CUT?" cut16":""}${!AV&&rk==QCUT?" cut32":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${cap(r.id)?'<span class="lvcap">C</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}${AV?`<div class="avgv">${fmtAvg(qAvg(r))}/arrow</div>`:""}</td><td class="r">${r.x??"–"}</td><td class="r g">${p!=null&&!prog?fmt(cap(r.id)?p*1.5:p):"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="5">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
+      <p class="meta sm">${AV?"Ranked by average arrow so archers still shooting can be compared fairly. Official ranks and fantasy points use total score.":`Dashed line: top ${CUT} go to the bracket. Dotted line: qualification points stop at ${QCUT}${QCUT==32?"nd":"th"}. Ties on score are broken by 7s.`}</p>`}
   else if(v=="b"){
     if(LD&&LD.rounds&&LD.rounds.length){const cols=LD.rounds.map((rd,ri)=>{const fin=/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n);
         return`<div class="sbcol"><h4>${esc(rd.n.replace(/^1\/8th Round$/,"Round of 16"))}</h4>${rd.m.map((m,mi)=>{const [a,b]=m,won=(a&&a[4])||(b&&b[4]),lvm=a&&b&&!won&&((a[5]||0)>0||(b[5]||0)>0);
@@ -797,7 +801,7 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
   else{if(!done)body=`<p class="empty-st">Medals show up here once the ${DIV[d]} gold and bronze matches are done.</p>`;
     else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${P[id]!=null?fmt(P[id])+" fantasy pts":""}${showOwn?` · on ${own(id)} team${own(id)==1?"":"s"}`:""}</span></div>`;
       body=`<div class="pod3">${card("s","2nd",sv)}${card("g","🥇 Champion",g)}${card("bz","3rd",bz)}</div>`}}
-  return`${head}${myArchersView()}${divChips("rdiv",d)}${views}${v=="q"&&LD?`<p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
+  return`${head}${myArchersView()}${divChips("rdiv",d)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Average arrow</button></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
 
 function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can post results.</div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
@@ -873,6 +877,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="mshare"){shareModal();return}
   if(act=="react"){react(b.dataset.p,b.dataset.k);return}
   if(act=="rview"){rview=b.dataset.v;render(true);return}
+  if(act=="rankm"){rankAvg=b.dataset.v=="1";try{localStorage.setItem("rfRankAvg",rankAvg?"1":"0")}catch{}render(true);return}
   if(act=="star"){toggleStar(b.dataset.id);render(true);return}
   if(act=="scfocus"){const id=b.dataset.id,a=BY[id];if(!a)return;if(b.dataset.open){openDetail(id);return}rdiv=a.d;rview="q";rfocus=id;if(!DETS[id])openDetail(id);else render(true);setTimeout(()=>{const el=document.getElementById("q-"+id);if(el)el.scrollIntoView({behavior:"smooth",block:"center"})},150);setTimeout(()=>{rfocus=null},4000);return}
   if(act=="eospull"){doPullEOS(true);return}
