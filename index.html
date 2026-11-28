@@ -569,10 +569,10 @@ const ROUTES=["team","live","archers","results","standings","awards","rules","co
 const isGuest=()=>mode=="shared"&&!authUser&&locked();
 let follow=null;try{follow=localStorage.getItem("rfFollow")}catch{}
 const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
-function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null}}let devApplied=false;
+function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isGuest()?"live":"team")}
 
-function render(force){devApply();const ae=document.activeElement;
+function render(force){devApply();if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard");if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitTalk();bbDemoCheck();bbNextAlert();return}
@@ -580,7 +580,7 @@ function render(force){devApply();const ae=document.activeElement;
 }
 
 function notes(){let s="";
-  if(season=="2025")s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Commissioner tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
+  if(season=="2025"&&!devTest)s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Commissioner tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
   if(mode=="loading")s+=`<p class="note">${slow?"Can't reach the league data yet. Check your connection, or the Firebase setup steps.":"Loading the league…"}</p>`;
   if(mode=="local")s+=`<p class="note warn">Setup isn't finished, so this is practice mode: picks are saved in this browser only. Fill in config.js with your Firebase settings to turn on the shared league.</p>`;
   return s}
@@ -867,9 +867,15 @@ async function writeLeague(next){if(devTest){devSave({league:next});league=clean
 let devTest=false,realLeague=null,realLive=null;try{devTest=localStorage.getItem("rfDevTest")=="1"}catch{}
 function devLoad(){try{return JSON.parse(localStorage.getItem("rfDevTestData")||"{}")}catch{return{}}}
 function devSave(p){try{localStorage.setItem("rfDevTestData",JSON.stringify({...devLoad(),...p}))}catch{}}
-function devOn(){devTest=true;try{localStorage.setItem("rfDevTest","1")}catch{}const st={season:"2025",link:"",scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"locked",bbTalk:league.bbTalk};
-  try{localStorage.setItem("rfDevTestData",JSON.stringify({league:st}))}catch{}league=cleanLeague(st);live=null;render(true);toast("Test mode is on for this device only. Players see the real site.")}
-function devOff(){devTest=false;try{localStorage.removeItem("rfDevTest");localStorage.removeItem("rfDevTestData")}catch{}league=cleanLeague(realLeague);live=cleanLive(realLive);render(true);toast("Test mode off. You're back on the real site.")}
+function devOn(){devTest=true;try{localStorage.setItem("rfDevTest","1")}catch{}const T=TEST25;const st={season:"2025",link:"",scores:{...T.scores},xs:{...T.xs},qr:{},seeds:JSON.parse(JSON.stringify(T.seeds)),elim:JSON.parse(JSON.stringify(T.elim)),lock:"locked",bbTalk:league.bbTalk};
+  try{localStorage.setItem("rfDevTestData",JSON.stringify({league:st}))}catch{}league=cleanLeague(st);live=null;devTeamsApply();buildProj();render(true);toast("Test mode is on for this device only, with 2025 results and sample teams loaded.")}
+function devOff(){devTest=false;try{localStorage.removeItem("rfDevTest");localStorage.removeItem("rfDevTestData")}catch{}league=cleanLeague(realLeague);live=cleanLive(realLive);if(typeof teamsRaw!="undefined"&&teamsRaw&&mode=="shared")teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));if(authUser)adoptMine();else if(realMe)me=realMe;realMe=null;if(mode=="local"){me=cleanTeam(me,"me");me.id="me";teams=[me]}overlayMine();buildProj();render(true);toast("Test mode off. You're back on the real site.")}
+let realMe=null;
+function devTeamsApply(){if(!devTest||season!="2025")return;if(!realMe)realMe=me;const ds=ORDER.map(d=>A.filter(a=>a.d==d));
+  const NM=["Bale Raisers","Quiver Kings","Nock Outs","Arrow Heads","Paper Punchers","Fletch Life","X Marks","Ringer Rookies","Spot On"];
+  const mk=k=>{const p=ds.map(l=>l[(k*3+1)%l.length].id);p.push(ds[k%5][(k*5+3)%ds[k%5].length].id,ds[(k+2)%5][(k*7+2)%ds[(k+2)%5].length].id);return[...new Set(p)].concat(Array(7).fill(null)).slice(0,7)};
+  teams=NM.map((n,k)=>{const picks=mk(k+1);return{id:"dev"+k,name:n,owner:"Sample "+(k+1),picks,cap:picks[k%7]||picks[0],at:1000+k}});
+  const mp=mk(0);me={name:"My test team",picks:mp,cap:mp[0]};const mid=(typeof myId!="undefined"&&myId)||"me";teams.push({id:mid,owner:"You",name:me.name,picks:[...mp],cap:mp[0],at:999})}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({me,league}))}catch{}}
 
 function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast("Name your team first");location.hash="team";return}if(me.picks.includes(id))return toast(a.n+" is already on your team");
@@ -1533,7 +1539,7 @@ buildProj();render(true);
   fs.onSnapshot(fs.collection(db,"teams"),s=>{clearTimeout(slowT);teamsRaw=s.docs.map(d=>({id:d.id,data:d.data()}));teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));
       if(!s.metadata.fromCache)teamsLoaded=true;
       if(authUser&&!loadedMine&&teamsLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
-      overlayMine();if(mode=="loading")mode="shared";render()},
+      overlayMine();if(devTest)devTeamsApply();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
   fs.onSnapshot(fs.doc(db,"league","state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=cleanLeague(realLeague);render()},e=>console.error(e));
   fs.onSnapshot(fs.doc(db,"league","live"),s=>{realLive=s.exists()?s.data():null;if(devTest)return;live=cleanLive(realLive);if(["results","live","bigboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
