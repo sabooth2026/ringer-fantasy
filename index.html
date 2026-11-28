@@ -961,7 +961,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   else if(act=="t25"||act=="t26"){if(act=="t26"&&devTest){devOff();return}if(!testArm){testArm=true;render(true);return}testArm=false;lastRep="";const sn=act=="t25"?"2025":"2026";
     if(await writeLeague({season:sn,link:league.link,scores:{},xs:{},qr:{},seeds:{},elim:{},lock:league.lock}))toast(sn=="2025"?"Switched to 2025 test data":"Back to the 2026 field")}
   else if(act=="t25all"||act=="t25q"){const T=TEST25;const next={...league,qr:{},scores:{...T.scores},xs:{...T.xs},seeds:act=="t25all"?JSON.parse(JSON.stringify(T.seeds)):{},elim:act=="t25all"?JSON.parse(JSON.stringify(T.elim)):{}};
-    if(await writeLeague(next))toast(act=="t25all"?"Loaded all 2025 results":"Loaded 2025 qualification scores")}
+    if(devTest){devSave({live:null});live=null}if(await writeLeague(next))toast(act=="t25all"?"Loaded all 2025 results":"Loaded 2025 qualification scores only. Brackets are cleared.")}
   else if(act=="devon"){devOn()}
   else if(act=="clear"){if(!clearArm){clearArm=true;render(true);return}clearArm=false;if(await writeLeague({season:league.season,link:league.link,scores:{},xs:{},qr:{},seeds:{},elim:{},lock:league.lock}))toast("All results erased")}});
 document.addEventListener("submit",async e=>{if(e.target.id=="wf"){e.preventDefault();const ta=$("#wtext"),v=ta.value.trim().slice(0,280);if(!v)return;
