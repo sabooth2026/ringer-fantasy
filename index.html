@@ -391,6 +391,14 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .rkm{display:flex;align-items:center;gap:5px;margin:8px 0 2px;flex-wrap:nowrap}.rkm>.meta{white-space:nowrap}.rkm button{background:none;border:1px solid #444;color:#ddd;border-radius:99px;padding:6px 10px;font:600 12px/1.1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}.rkm button.on{background:#ffc72c;border-color:#ffc72c;color:#111}.avgv{font-size:11px;color:var(--mut);white-space:nowrap}
 .rkm .rpi{border:0;background:none;color:#ffc72c;font-size:18px;padding:2px 4px;line-height:1}.rpt{background:#1a1408;border:1px solid #c99a1e;border-radius:10px;padding:8px 12px;margin:6px 0 4px;font-size:13px}
 .devbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0d2a52;border:1px solid #2f6fd0;border-radius:12px;padding:8px 12px;margin:0 0 14px;font-size:14px}.devbar .btn{padding:6px 14px;font-size:14px}
+.bl{display:flex;gap:26px;min-width:min-content;--bh:118px}.blc{flex:1 0 190px;min-width:190px;display:flex;flex-direction:column}.blc h4{font-size:12px;color:var(--mut);font-weight:400;margin:0 0 8px;font-family:inherit;white-space:nowrap}
+.blb{display:flex;flex-direction:column;height:calc(var(--bn)*var(--bh))}.blp{flex:2;display:flex;flex-direction:column;position:relative}
+.blp::after{content:"";position:absolute;right:-13px;top:25%;bottom:25%;border-right:2px solid #3a3a3e}
+.bls{flex:1;display:flex;flex-direction:column;justify-content:center;position:relative;min-height:0}.bls>.sbm,.bls>.mt{margin:0}
+.bls.out::after{content:"";position:absolute;right:-13px;width:13px;top:50%;border-top:2px solid #3a3a3e}
+.bls.in::before{content:"";position:absolute;left:-13px;width:13px;top:50%;border-top:2px solid #3a3a3e}
+.blf1{flex:1;display:flex;flex-direction:column;min-height:0}.blbz{justify-content:flex-end}.blgold{position:relative}.blgold.in::before{content:"";position:absolute;left:-13px;width:13px;top:calc(50% + 9px);border-top:2px solid #3a3a3e}.blbz .sbm,.blbz .mt,.blgold .sbm,.blgold .mt{margin:0}.sblab.bzl{color:#d9925a;margin-top:10px}.bzs{margin:-2px 0 4px;font-size:11px}
+.blb .mt.dead{visibility:hidden}
 </style>
 </head>
 <body>
@@ -730,9 +738,16 @@ function matchBox(m,edit){if(m.dead)return`<div class="mt dead"></div>`;
     const inner=`<span class="sd">${seedOf(id)}</span><span class="nm">${esc(BY[id].n)}</span>`;
     return edit&&m.a&&m.b?`<button class="p pb${cls}" data-act="win" data-m="${m.id}" data-p="${id}" aria-pressed="${m.w==id}">${inner}</button>`:`<div class="p${cls}">${inner}</div>`};
   return`<div class="mt"><div class="ml">${RLAB[m.rd]}</div>${line(m.a)}${line(m.b)}</div>`}
+/* Bracket layout: every match sits in an equal-height slot, so each later-round match lines up between the two matches that feed it. */
+function brLayout(cols){const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));
+  return`<div class="bl" style="--bn:${n}">${cols.map((c,ci)=>{const last=ci==cols.length-1;
+    if(c.f){const [g,bz]=c.m;return`<div class="blc"><h4>${c.t}</h4><div class="blb fcol"><div class="blf1"></div><div class="blgold${ci?" in":""}"><div class="sblab">🥇 Gold medal match</div>${g||""}</div><div class="blf1 blbz">${bz?`<div class="sblab bzl">🥉 Bronze medal match</div>${bz}`:""}</div></div></div>`}
+    const slots=c.m.map(h=>`<div class="bls${ci?" in":""}${last?"":" out"}">${h}</div>`);let body="";
+    if(last||c.m.length<2)body=slots.join("");else for(let i=0;i<slots.length;i+=2)body+=`<div class="blp">${slots[i]}${slots[i+1]||""}</div>`;
+    return`<div class="blc"><h4>${c.t}</h4><div class="blb">${body}</div></div>`}).join("")}</div>`}
 function bracketHtml(d,edit){const M=bracket(d);if(!M)return"";
   const col=(t,ids)=>`<div class="bc"><h3>${t}</h3><div class="bm">${ids.map(k=>matchBox(M[k],edit)).join("")}</div></div>`;
-  return`<div class="scroll"><div class="br">${col("Round of 16",MIDS.slice(0,8))}${col("Quarterfinals",MIDS.slice(8,12))}${col("Semifinals",["s0","s1"])}${col("Medal matches",["f","b"])}</div></div>`}
+  const mb=k=>matchBox(M[k],edit);return`<div class="scroll">${brLayout([{t:"Round of 16",m:MIDS.slice(0,8).map(mb)},{t:"Quarterfinals",m:MIDS.slice(8,12).map(mb)},{t:"Semifinals",m:["s0","s1"].map(mb)},{t:"Medal matches",f:1,m:[mb("f"),mb("b")]}])}</div>`}
 function qualTable(d,edit){const Q=qual(d),P=pts();const done=new Set(Q.map(r=>r.id));
   const rows=(edit?[...Q.map(r=>BY[r.id]),...A.filter(a=>a.d==d&&!done.has(a.id))]:Q.map(r=>BY[r.id])).map((a,i)=>{const r=DET[a.id];
     const cutRow=!edit&&i==CUT?`<tr class="cutl"><td colspan="6">Cut line: top ${CUT} advance</td></tr>`:"";
@@ -796,10 +811,10 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
       <p class="meta sm">${AV?"Ringer Power Ranking ranks archers by average arrow, so archers still shooting can be compared fairly. Official ranks and fantasy points use total score.":`Dashed line: top ${CUT} go to the bracket. Dotted line: qualification points stop at ${QCUT}${QCUT==32?"nd":"th"}. Ties on score are broken by 7s.`}</p>`}
   else if(v=="b"){
     if(LD&&LD.rounds&&LD.rounds.length){const cols=LD.rounds.map((rd,ri)=>{const fin=/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n);
-        return`<div class="sbcol"><h4>${esc(rd.n.replace(/^1\/8th Round$/,"Round of 16"))}</h4>${rd.m.map((m,mi)=>{const [a,b]=m,won=(a&&a[4])||(b&&b[4]),lvm=a&&b&&!won&&((a[5]||0)>0||(b[5]||0)>0);
+        return{t:esc(rd.n.replace(/^1\/8th Round$/,"Round of 16")),f:fin?1:0,m:rd.m.map((m,mi)=>{const [a,b]=m,won=(a&&a[4])||(b&&b[4]),lvm=a&&b&&!won&&((a[5]||0)>0||(b[5]||0)>0);
           const side=x=>!x?`<div class="sbye"><span>Bye</span></div>`:`<div class="${won?(x[4]?"w":"l"):""}${mine(x[0])?" me":""}"><span class="sbn"><s>${x[2]||""}</s>${av(x[1],"sbav")}<u>${esc(x[1])}</u>${cap(x[0])?' <span class="lvcap">C</span>':""}</span><b>${x[3]!=null&&(won||lvm)?x[3]:"–"}</b></div>`;
-          return`${fin?`<div class="sblab">${mi==0?"Gold":"Bronze"}</div>`:""}<div class="sbm${lvm?" lv":""}">${lvm?`<div class="sblvt">● LIVE · end ${Math.max(a[5]||0,b[5]||0)}${a[6]?" of "+a[6]:""}</div>`:""}${side(a)}${side(b)}</div>`}).join("")}</div>`}).join("");
-      body=`${key.replace('<span class="g">Gold = fantasy points</span>','<span class="lvk">● Being shot now</span>').replace('<span>Teams = fantasy teams that picked them</span>','')}<div class="sbw"><div class="sbg" style="grid-template-columns:repeat(${LD.rounds.length},minmax(180px,1fr))">${cols}</div></div>`}
+          return`<div class="sbm${lvm?" lv":""}">${lvm?`<div class="sblvt">● LIVE · end ${Math.max(a[5]||0,b[5]||0)}${a[6]?" of "+a[6]:""}</div>`:""}${side(a)}${side(b)}</div>`})}});
+      body=`${key.replace('<span class="g">Gold = fantasy points</span>','<span class="lvk">● Being shot now</span>').replace('<span>Teams = fantasy teams that picked them</span>','')}<div class="sbw">${brLayout(cols)}</div>`}
     else body=M?bracketHtml(d,false):`<p class="empty-st">The ${DIV[d]} bracket starts after qualification. The top ${CUT} are seeded 1 vs ${CUT}, 8 vs 9, and so on.</p>`}
   else{if(!done)body=`<p class="empty-st">Medals show up here once the ${DIV[d]} gold and bronze matches are done.</p>`;
     else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${P[id]!=null?fmt(P[id])+" fantasy pts":""}${showOwn?` · on ${own(id)} team${own(id)==1?"":"s"}`:""}</span></div>`;
