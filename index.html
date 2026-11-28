@@ -502,7 +502,8 @@ let teams=[],teamsRaw=[],league={scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"au
 let afilter="ALL",q="",sort="name",pendingSlot=null,cdiv="BB",rdiv="BB",resetArm=false,clearArm=false,pend=false,saveT=null;
 
 const cleanTeam=(d,id)=>{const p=Array.isArray(d?.picks)?d.picks.slice(0,7):[];while(p.length<7)p.push(null);
-  const picks=p.map(x=>typeof x=="string"&&BY[x]?x:null);return{id,owner:typeof d?.owner=="string"?d.owner.slice(0,60):"",name:typeof d?.name=="string"?d.name.slice(0,40):"",picks,cap:picks.includes(d?.cap)?d.cap:null}};
+  const picks=p.map(x=>typeof x=="string"&&BY[x]?x:null);return{id,owner:typeof d?.owner=="string"?d.owner.slice(0,60):"",name:typeof d?.name=="string"?d.name.slice(0,40):"",picks,cap:picks.includes(d?.cap)?d.cap:null,at:typeof d?.at=="number"?d.at:null}};
+const atv=t=>t&&typeof t.at=="number"?t.at:Infinity;
 const cleanLeague=d=>{const sn=SEASONS[d?.season]?d.season:"2026";if(sn!==season){buildPool(sn);poolChanged()}const num=src=>{const o={};if(src&&typeof src=="object")for(const k in src){const v=Number(src[k]);if(BY[k]&&Number.isFinite(v))o[k]=v}return o};
   const seeds={},elim={};
   for(const dv of ORDER){const sd=d?.seeds?.[dv];if(Array.isArray(sd))seeds[dv]=Array.from({length:16},(_,i)=>typeof sd[i]=="string"&&BY[sd[i]]&&BY[sd[i]].d==dv?sd[i]:null);
@@ -703,6 +704,7 @@ function rulesView(){const w=SC.win;return`<div class="rules"><h2>How it works</
 <h3>Build a roster of 7</h3><ul><li>One archer from each division: Barebow, Traditional, Freestyle Compound, Bowhunter and Recurve.</li><li>Two Flex spots, filled from any division.</li><li>Anyone can pick the same archer, so there's no draft order to fight over.</li><li>Name one captain. Your captain's points count 1.5×.</li></ul>
 <h3>Lineups lock at the first flight</h3><p>Rosters lock Friday, December 4 at 2:00 PM Central. After that, everyone's rosters and how often each archer was picked become visible.</p>
 <h3>Points, part 1: qualification</h3><p>Archers are ranked within their own division, so a compound score never competes with a barebow score. Ties on score are broken by the number of 7s.</p>
+  <p><b>Ties in the league.</b> If two fantasy teams finish with the same points, the team whose lineup was submitted first wins the tiebreaker. "Submitted" means the last time the team was saved before lineups lock, so changing your picks later moves you back in line.</p>
 <table><tbody><tr><td>Qualification rank</td><td class="n">1st = ${qualPts(1)}, 2nd = ${qualPts(2)} … ${QCUT}nd = ${qualPts(QCUT)}</td></tr><tr><td>Below ${QCUT}nd</td><td class="n">0</td></tr><tr><td>Make the top ${CUT} (eliminations)</td><td class="n">+${SC.cut}</td></tr></tbody></table>
 <h3>Points, part 2: eliminations</h3><p>The top ${CUT} in each division go into a seeded bracket (1 vs 16, 8 vs 9, and so on). Every match your archer wins earns points:</p>
 <table><tbody><tr><td>Win in the Round of 16</td><td class="n">+${w.r}</td></tr><tr><td>Win a quarterfinal</td><td class="n">+${w.q}</td></tr><tr><td>Win a semifinal</td><td class="n">+${w.s}</td></tr><tr><td>Win the gold match</td><td class="n">+${w.f}</td></tr><tr><td>Win the bronze match</td><td class="n">+${w.b}</td></tr></tbody></table>
@@ -1110,7 +1112,7 @@ function awardsPhase(){return awardsReady()?"final":Object.keys(pts()).length?"l
 const PHASE_LBL={fav:"Preliminary · pre-event favorites",live:"Preliminary results · not final",final:"Final results"};
 function computeAwards(){const P=pts(),fav=awardsPhase()=="fav";const list=teams.filter(t=>t.picks.some(Boolean)).map(t=>({...t,tot:teamTotal(t,P),proj:teamProj(t),owner:t.owner||(mode=="local"?"You":"A manager"),name:t.name||"Unnamed team"}));
   const PR=projRanks(list);list.forEach(t=>t.pr=PR[t.id]);if(fav)list.forEach(t=>t.tot=Math.round(t.proj));
-  list.forEach(t=>t.rank=1+list.filter(o=>o.tot>t.tot+1e-9).length);
+  list.forEach(t=>{const same=list.filter(o=>o!==t&&Math.abs(o.tot-t.tot)<1e-9);t.tied=same.length>0;t.rank=1+list.filter(o=>o.tot>t.tot+1e-9).length+same.filter(o=>atv(o)<atv(t)||(atv(o)==atv(t)&&String(o.id)<String(t.id))).length});
   const TBD=(o)=>({...o,tids:[],winners:[],big:"Decided by results",who:o.how,stat:"–",statNote:"No favorite until arrows fly"});
   const top=list.filter(t=>t.rank<=3).sort((a,b)=>a.rank-b.rank);const cards=[];
   const best=(arr,f,min)=>{if(!arr.length)return[];const vals=arr.map(f);const v=min?Math.min(...vals):Math.max(...vals);return arr.filter((a,i)=>Math.abs(vals[i]-v)<1e-9)};
@@ -1138,18 +1140,18 @@ function computeAwards(){const P=pts(),fav=awardsPhase()=="fav";const list=teams
   tieBreak(cards[0],sh);tieBreak(cards[1],slT);tieBreak(cards[2],cb);tieBreak(cards[3],udOk?ud:[]);
   return{top,cards,n:list.length,list,fav}}
 function tieBreak(c,ts,fav){if(!ts||ts.length<2){c.tb=null;return}const srt=[...ts].sort((a,b)=>b.tot-a.tot);const mx=srt[0].tot;const top=srt.filter(t=>Math.abs(t.tot-mx)<1e-9);
-  c.tb={tied:srt,win:top.length==1?top[0]:null,fav};if(c.tb.win)c.tids=[c.tb.win.id]}
+  const tt=[...top].sort((a,b)=>atv(a)-atv(b));const byT=top.length>1;c.tb={tied:srt,win:byT?(atv(tt[0])<atv(tt[1])?tt[0]:null):top[0],fav,byT};if(c.tb.win)c.tids=[c.tb.win.id]}
 const AICON={sharp:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/>',sleeper:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',crystal:'<circle cx="12" cy="10" r="7"/><path d="M6 21h12M8 17.5l-1 3.5M16 17.5l1 3.5M9 8a3 3 0 0 1 3-3"/>',under:'<path d="M12 20V4"/><path d="M5 11l7-7 7 7"/>'};
 function awTie(w){const tb=w.tb,pl=tb.fav?"projected points":"total points",win=tb.win;
   const lst=tb.tied.map(t=>`${esc(t.name)} ${fmt(t.tot)}`).join(", ");
-  return`<div class="awtb">${win?`<div><span class="meta">${tb.fav?"Favorite for the prize":"Prize winner"}</span> <b>${esc(win.name)}</b> <span class="meta">· ${esc(win.owner)}</span></div><p class="meta">${tb.tied.length} teams tied for this award. Tiebreaker: most ${pl}. ${lst}.</p>`:`<div><span class="meta">Prize winner</span> <b>Still tied</b></div><p class="meta">${tb.tied.length} teams tied for this award and are also tied on ${pl}: ${lst}.</p>`}</div>`}
+  return`<div class="awtb">${win?`<div><span class="meta">${tb.fav?"Favorite for the prize":"Prize winner"}</span> <b>${esc(win.name)}</b> <span class="meta">· ${esc(win.owner)}</span></div><p class="meta">${tb.tied.length} teams tied for this award. Tiebreaker: most ${pl}${tb.byT?", then earliest submitted lineup":""}. ${lst}.</p>`:`<div><span class="meta">Prize winner</span> <b>Still tied</b></div><p class="meta">${tb.tied.length} teams tied for this award and are also tied on ${pl}: ${lst}.</p>`}</div>`}
 /* Prizes for 1st, 2nd and 3rd. Fill these in when the prizes are set, e.g. 1:"$100 Texas Archery gift card" */
 const AWARD_PRIZES={1:"",2:"",3:""};
 function awardsView(){const ph=awardsPhase(),ready=ph=="final";
   const W=computeAwards();if(!W.n)return`<h2>Awards</h2><div class="empty-st">No teams yet.</div>`;
   const CROWN=`<svg class="awcr" aria-hidden="true" viewBox="0 0 48 40" fill="#ffc72c"><path d="M4 34 L2 8 L14 18 L24 2 L34 18 L46 8 L44 34 Z"/><rect x="4" y="35" width="40" height="5" rx="2"/></svg>`;
   const row=rank=>{const ts=W.top.filter(t=>t.rank==rank);if(!ts.length)return"";const pr=(AWARD_PRIZES[rank]||"").trim();
-    return ts.map(t=>`<li class="awp r${rank}"><div class="awm">${rank==1?CROWN:""}<span>${rank}</span></div><div class="awpt"><div class="awpk">${ordn(rank)} place${rank==1?` · ${W.fav?"Favorite":ready?"League champion":"Leading"}`:""}</div><div class="awpn">${esc(t.name)}</div><div class="meta">${esc(t.owner)}</div>${pr?`<div class="awpz">🎁 ${esc(pr)}</div>`:""}</div><div class="awps"><b>${fmt(t.tot)}</b><small>${W.fav?"proj pts":"pts"}</small></div></li>`).join("")};
+    return ts.map(t=>`<li class="awp r${rank}"><div class="awm">${rank==1?CROWN:""}<span>${rank}</span></div><div class="awpt"><div class="awpk">${ordn(rank)} place${rank==1?` · ${W.fav?"Favorite":ready?"League champion":"Leading"}`:""}</div><div class="awpn">${esc(t.name)}</div><div class="meta">${esc(t.owner)}</div>${t.tied?`<div class="meta sm">Tied on points · earliest submitted lineup wins the tiebreaker</div>`:""}${pr?`<div class="awpz">🎁 ${esc(pr)}</div>`:""}</div><div class="awps"><b>${fmt(t.tot)}</b><small>${W.fav?"proj pts":"pts"}</small></div></li>`).join("")};
   return`${ph=="fav"?`<p class="note"><b>Preliminary results: pre-event favorites.</b> No arrows have been scored yet, so these are the favorites based on projections. Once scoring starts this switches to the live leaders, and the final results are posted after the last medal match.</p>`:ph=="live"?`<p class="note"><b>Preliminary results.</b> These are the leaders right now and will change as scores come in. Final results are posted after the last medal match.</p>`:""}
   <div class="awh"><div class="ey">${PHASE_LBL[ph]} · ${W.n} teams</div><h2>${season=="2025"?"2025":"2026"} Ringer Fantasy Awards</h2></div>
   <ol class="awpl" aria-label="Top 3 teams">${row(1)}${row(2)}${row(3)}</ol>
@@ -1160,7 +1162,7 @@ function awardsView(){const ph=awardsPhase(),ready=ph=="final";
       ...W.cards.flatMap(c=>(c.tids||[]).map(id=>({label:c.award,team:byId[id].name,owner:byId[id].owner,email:emailOf(id)})))];
     return`<section class="card wem"><h3>Winners' emails <span class="meta">(only you see this)</span></h3>${rows.length?emailsBlock(rows,"Copy winners' emails"):`<p class="meta">No winners yet.</p>`}<p class="meta">When teams tie for an award, only the tiebreaker winner is listed. For Sleeper Pick, that is the team that picked the archer.</p></section>`})():""}
   <div class="row" style="justify-content:center;margin-top:28px"><button class="btn" data-act="shareawards">Share the awards</button><a class="btn ghost" href="#standings" style="display:inline-flex;align-items:center;text-decoration:none">See full standings</a></div>
-  <p class="meta" style="text-align:center">Ties: every tied team is shown, and the prize goes to the tied team with the most total points. Sleeper Pick only counts archers on at least one team.</p>`}
+  <p class="meta" style="text-align:center">Ties: every tied team is shown. For special awards the prize goes to the tied team with the most total points. If teams are still tied on points, the team whose lineup was submitted first wins. Sleeper Pick only counts archers on at least one team.</p>`}
 
 /* ================= Trash-talk wall ================= */
 let posts=[],reacts=[],postBusy=false;const LSP="ringerFantasy.posts";
