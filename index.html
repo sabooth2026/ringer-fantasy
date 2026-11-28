@@ -388,7 +388,8 @@ tr.cutl td{color:var(--red);font-weight:700;font-size:13px;border-bottom:2px das
 .qnm{cursor:pointer}.qnm>b{text-decoration:underline dotted #666;text-underline-offset:3px}tr.focus td{background:rgba(255,199,44,.16)}
 tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;border-radius:10px;padding:8px 10px}.sdt{width:100%;border-collapse:collapse;font-size:13px}.sdt th{color:var(--mut);font-weight:500;text-align:left;padding:3px 4px}.sdt td{padding:3px 4px;border-top:1px solid #222}.sdt .r{text-align:right}
 .sda{display:inline-block;min-width:20px;text-align:center;margin-right:3px;border-radius:4px;background:#222;padding:1px 0}.sda.s7{background:#ffc72c;color:#111;font-weight:700}.sdn td{color:#555}
-.rkm{display:flex;align-items:center;gap:6px;margin:8px 0 2px;flex-wrap:wrap}.rkm button{background:none;border:1px solid #444;color:#ddd;border-radius:99px;padding:5px 12px;font:600 13px/1 inherit;cursor:pointer}.rkm button.on{background:#ffc72c;border-color:#ffc72c;color:#111}.avgv{font-size:11px;color:var(--mut);white-space:nowrap}
+.rkm{display:flex;align-items:center;gap:5px;margin:8px 0 2px;flex-wrap:nowrap}.rkm>.meta{white-space:nowrap}.rkm button{background:none;border:1px solid #444;color:#ddd;border-radius:99px;padding:6px 10px;font:600 12px/1.1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}.rkm button.on{background:#ffc72c;border-color:#ffc72c;color:#111}.avgv{font-size:11px;color:var(--mut);white-space:nowrap}
+.rkm .rpi{border:0;background:none;color:#ffc72c;font-size:18px;padding:2px 4px;line-height:1}.rpt{background:#1a1408;border:1px solid #c99a1e;border-radius:10px;padding:8px 12px;margin:6px 0 4px;font-size:13px}
 </style>
 </head>
 <body>
@@ -737,7 +738,7 @@ function qualTable(d,edit){const Q=qual(d),P=pts();const done=new Set(Q.map(r=>r
   if(!rows)return`<div class="empty-st">No qualification scores posted yet.</div>`;
   return`<table class="qt"><thead><tr><th class="n">Rank</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th>${edit?"":`<th class="n">Fantasy pts</th><th class="n pjc">Projected</th>`}</tr></thead><tbody>${rows}</tbody></table>`}
 function divChips(act,cur){return`<div class="chips">${ORDER.map(d=>`<button class="chip${cur==d?" on":""}" data-act="${act}" data-d="${d}">${DIV[d]}</button>`).join("")}</div>`}
-let rview=null,rfocus=null;let rankAvg=false;try{rankAvg=localStorage.getItem("rfRankAvg")=="1"}catch{}
+let rview=null,rfocus=null;let rankAvg=false,rpInfo=false;try{rankAvg=localStorage.getItem("rfRankAvg")=="1"}catch{}
 const qAvg=r=>r.shot>0?r.sc/r.shot:(r.of>0&&r.sc>0?r.sc/r.of:null);const fmtAvg=v=>v==null?"–":v.toFixed(2);let stars=[];try{stars=JSON.parse(localStorage.getItem("rfStars")||"[]").filter(x=>typeof x=="string")}catch{}
 const starred=id=>stars.includes(id);
 function toggleStar(id){stars=starred(id)?stars.filter(x=>x!=id):[...stars,id];try{localStorage.setItem("rfStars",JSON.stringify(stars))}catch{}}
@@ -801,7 +802,7 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
   else{if(!done)body=`<p class="empty-st">Medals show up here once the ${DIV[d]} gold and bronze matches are done.</p>`;
     else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${P[id]!=null?fmt(P[id])+" fantasy pts":""}${showOwn?` · on ${own(id)} team${own(id)==1?"":"s"}`:""}</span></div>`;
       body=`<div class="pod3">${card("s","2nd",sv)}${card("g","🥇 Champion",g)}${card("bz","3rd",bz)}</div>`}}
-  return`${head}${myArchersView()}${divChips("rdiv",d)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
+  return`${head}${myArchersView()}${divChips("rdiv",d)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button><button class="rpi" data-act="rpinfo" aria-label="What is the Ringer Power Ranking?" aria-expanded="${rpInfo}">ⓘ</button></div>${rpInfo?`<p class="rpt">Ranks archers by average arrow, so you can compare someone mid-round with someone who's finished.</p>`:""}<div style="display:none"></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
 
 function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can post results.</div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
@@ -877,6 +878,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="mshare"){shareModal();return}
   if(act=="react"){react(b.dataset.p,b.dataset.k);return}
   if(act=="rview"){rview=b.dataset.v;render(true);return}
+  if(act=="rpinfo"){rpInfo=!rpInfo;render(true);return}
   if(act=="rankm"){rankAvg=b.dataset.v=="1";try{localStorage.setItem("rfRankAvg",rankAvg?"1":"0")}catch{}render(true);return}
   if(act=="star"){toggleStar(b.dataset.id);render(true);return}
   if(act=="scfocus"){const id=b.dataset.id,a=BY[id];if(!a)return;if(b.dataset.open){openDetail(id);return}rdiv=a.d;rview="q";rfocus=id;if(!DETS[id])openDetail(id);else render(true);setTimeout(()=>{const el=document.getElementById("q-"+id);if(el)el.scrollIntoView({behavior:"smooth",block:"center"})},150);setTimeout(()=>{rfocus=null},4000);return}
