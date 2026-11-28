@@ -917,7 +917,7 @@ function scoresFeed(){const items=[];const add=(key,ic,cls,html,sub,nm,pin)=>ite
   for(const d of ORDER){const R=bbRounds(d);if(!R)continue;R.forEach(r=>r.ms.forEach((m,mi)=>{if(!m.a||!m.b)return;const rn=r.fin?(mi?"Bronze match":"Gold match"):r.t;
       if(m.lv&&m.end>=3&&(m.a.sc??0)==(m.b.sc??0))add("so"+d+m.a.n+m.b.n,"🎯","",`<b>Shoot-off!</b> ${esc(m.a.n)} vs ${esc(m.b.n)}, tied ${m.a.sc??0}–${m.b.sc??0}`,`${DIV[d]} · ${rn}`,m.a.n);
       if(!m.done||m.bye)return;const W=m.a.w?m.a:m.b,Lo=m.a.w?m.b:m.a;const sc=W.sc!=null&&Lo.sc!=null?`, ${W.sc}–${Lo.sc}${W.sc==Lo.sc?" in a shoot-off":""}`:"";
-      if(r.fin){add((mi?"bz":"gd")+d+W.n,mi?"🥉":"🥇","",`<b>${esc(W.n)}</b> wins ${DIV[d]} ${mi?"bronze":"gold"}${sc}`,`${DIV[d]} · ${rn}`,W.n);return}
+      if(r.fin){add((mi?"bz":"gd")+d+W.n,mi?"🥉":"🥇","",`<b>${esc(W.n)}</b> wins ${DIV[d]} ${mi?"bronze":"gold"} over ${esc(Lo.n)}${sc}`,`${DIV[d]} · ${rn}`,W.n);return}
       const sw=+W.sd||99,sl=+Lo.sd||99;if(sw-sl>=4)add("up"+d+W.n+Lo.n,"⚡","",`<b>Upset!</b> #${sw} ${esc(W.n)} knocked out #${sl} ${esc(Lo.n)}${sc}`,`${DIV[d]} · ${rn}`,W.n)}))}
   const qualMode=!ORDER.some(d=>bbRounds(d));
   if(qualMode)for(const d of ORDER){const xs=A.filter(a=>a.d==d&&qNow(a.id).has).sort((a,b)=>qNow(b.id).s-qNow(a.id).s);if(xs.length<2)continue;
