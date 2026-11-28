@@ -404,6 +404,21 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .exf{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.exf input,.exf select{background:#151517;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 10px;font:inherit}.exf input#exn{flex:1 1 180px}.expaste{margin:8px 0}.expaste textarea{width:100%;background:#151517;border:1px solid #333;color:#fff;border-radius:8px;padding:8px;font:13px/1.4 system-ui}.exnew li,.exlist li{margin:6px 0}.exnew select{background:#151517;border:1px solid #333;color:#fff;border-radius:6px;padding:4px}
 
 
+
+/* Live Scores feed and records, Fantasy Live archers */
+.sfeed{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0}.sfeed h3{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;align-items:baseline}.sfeed h3 span{font-weight:400;color:var(--mut);font-size:12px}
+.sfi{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #222;font-size:14px;line-height:1.35}.sfeed .sfi:first-of-type{border-top:none}.sfi small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.sfic{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1d1d20;font-size:15px}
+.sfi.rec{background:linear-gradient(135deg,#3a2a05,#1a1406);border:1px solid #b8860b;border-radius:12px;padding:10px 12px;margin:2px 0 6px;align-items:center}.sfi.rec small{color:#d9c48a}.sfi.rec b{font-size:15px}.av.sfav{width:40px;height:40px;flex:none}
+.sfrt{display:block;color:#ffc72c;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.sfmore{display:block;width:100%;margin-top:6px;background:#1a1a1d;border:1px solid #2a2a2d;color:#ccc;border-radius:10px;padding:8px;font-size:13px;cursor:pointer}
+.rch{font-size:13px;color:var(--mut);margin:14px 0 8px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}.rcw{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.rcc{flex:0 0 190px;scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.rcc.new{border-color:#b8860b;background:linear-gradient(160deg,#2a1f05,var(--card) 60%)}
+.rcnew{color:#ffc72c;font-weight:800;font-size:11px;margin-left:6px}.rcs{font-family:Forum,serif;font-size:32px;line-height:1.1;margin:6px 0 4px}.rcn{display:flex;align-items:center;gap:6px;font-size:13px;min-width:0}.rcn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rcn span{color:var(--mut)}.av.rcav{width:24px;height:24px;flex:none}
+.rcc small{display:block;color:var(--mut);font-size:12px;margin-top:5px}.rcc .rcold{text-decoration:line-through;color:#777}.rcc .rcwt{color:#ff9a5a}
+@media(max-width:640px){.rcc{flex-basis:72%}}
+.lvah{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}.lvar2{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #222}.lvar2:first-of-type{border-top:none}.lvah+.lvar2{border-top:none}
+.lvar2 .lvan{flex:1;min-width:0;display:flex;flex-direction:column}.lvar2 .lvan>span{font-weight:600}.lvar2 .tag{font-size:10px;vertical-align:middle}.lvar2 small{color:var(--mut);font-size:12.5px}.lvar2 small.lv{color:#ff8a8a}.lvar2 small.gd{color:#ffc72c}.lvar2>b{font-family:Forum,serif;font-size:22px;font-weight:400;color:#e8b93a}.lvar2.o{opacity:.55}
+.lvfeed .sfi:first-child{border-top:none}
 /* Phone bracket */
 .brph,.phlv{display:none}.chlv{color:#ff4d4d;font-style:normal;font-size:.7em}
 @media(max-width:640px){.brdesk{display:none!important}.brph{display:block}.phlv{display:block}}
@@ -615,7 +630,7 @@ function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");cl
 function lockText(){if(locked())return"Lineups locked";const ms=LOCK-Date.now();const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);
   return"Lineups lock in "+(d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m")}
 function header(){$("#sub").textContent=SEASONS[season].label+" · "+A.length+" archers across 5 adult divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
-  const r=route();const tabs=[["team","My Team"],["live","Live"],["results","Scores"],["archers","Archers"],["standings","Standings"]];tabs.push(["awards","Awards"]);tabs.push(["rules","How it works"]);
+  const r=route();const tabs=[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["archers","Archers"],["standings","Standings"]];tabs.push(["awards","Awards"]);tabs.push(["rules","How it works"]);
   if(isAdmin||mode=="local")tabs.push(["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())} · <button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk" href="#team">Sign in</a>`:"");
   $("#nav").innerHTML=tabs.map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}${h=="live"&&liveNow()?" lvon":""}">${h=="live"&&liveNow()?'<span class="lvdot" aria-hidden="true"></span>':""}${l}${h=="standings"&&wallNew()?`<span class="ndot" aria-label="${wallNew()} new trash talk posts"></span>`:""}</a>`).join("")}
@@ -834,7 +849,7 @@ function matchStory(id,LD){let hit=null;LD.rounds.forEach((rd,ri)=>rd.m.forEach(
   const rn=fin?(bz?"bronze match":"gold match"):semi?"semifinals":/quarter/i.test(rd.n)?"quarterfinals":"Round of 16";
   const nxt=/quarter/i.test(rd.n)?"semifinals":semi?"the gold match":"quarterfinals";
   if(!op)return{t:`Bye in the ${rn} · moving to ${nxt}`};
-  const ms=me_[3]??0,os=op[3]??0,sc=`${ms}–${os}`,won=me_[4],lost=op[4];
+  const ms=me_[3]??0,os=op[3]??0,won=me_[4],lost=op[4],sc=`${ms}–${os}${ms==os&&(won||lost)?" in a shoot-off":""}`;
   if(won||lost){const on=esc(op[1]);if(fin)return{t:bz?(won?`🥉 Won bronze ${sc} over ${on}`:`4th place · lost ${sc} to ${on}`):(won?`🥇 Won gold ${sc} over ${on}`:`🥈 Silver · lost ${sc} to ${on}`)};
     if(won)return{t:`Won ${sc} over ${on} · moving to ${nxt}`};return{t:semi?`Lost ${sc} to ${on} · moving to the bronze match`:`Lost ${sc} in the ${rn} to ${on}`}}
   const E=Math.max(me_[5]||0,op[5]||0),of=me_[6]||op[6]||3,df=ms-os;
@@ -850,8 +865,14 @@ function matchStoryB(id){const R=elimRounds(BY[id].d);if(!R)return null;let hit=
   if(!m.w)return{t:k=="F"?`In the ${m.bz?"bronze":"gold"} match · vs ${on}`:`In the ${rn} · vs ${on}`};const won=m.w==id;
   if(k=="F")return{t:m.bz?(won?`🥉 Won bronze over ${on}`:`4th place · lost to ${on}`):(won?`🥇 Won gold over ${on}`:`🥈 Silver · lost to ${on}`)};
   if(won)return{t:`Won over ${on} · moving to ${nx}`};return{t:k=="S"?`Lost to ${on} · moving to the bronze match`:`Lost in the ${rn} to ${on}`}}
-function myArchersView(){const mineIds=(me&&me.picks||[]).filter(Boolean),ids=[...new Set([...stars,...mineIds])].filter(id=>BY[id]);
-  if(!ids.length)return`<section class="myar empty"><p class="meta">☆ Tap the star next to any archer to follow them. They'll stay here at the top of Scores with their rank, score and arrows left.</p></section>`;
+function archerLine(id){const a=BY[id];if(!a)return{t:""};const LD=liveDiv(a.d),h=recBest(a.d),rec=h&&h.a.id==id?`🏆 ${h.tie?"Tied":"Set"} the ${DIV[a.d]} National Record · `:"";let st=null;
+  if(LD&&LD.rounds&&LD.rounds.length)st=matchStory(id,LD);else if(league.seeds[a.d])st=matchStoryB(id);
+  if(!st&&(LD&&LD.rounds&&LD.rounds.length||league.seeds[a.d])){const e=elimStatus(id);if(e)st={t:e.t,out:e.out,lv:e.lv&&0}}
+  if(!st){const q=qNow(id);if(q.shot&&q.of&&q.shot<q.of)st={t:`Shooting now · ${q.s} after ${q.shot} of ${q.of} arrows`,lv:1};else if(q.has)st={t:`Shot ${q.s} in qualification`};else st={t:a.t?`Bale ${a.b} · ${SEASONS[season].times[a.t]||a.t}`:"Hasn't shot yet"}}
+  const lost=/^Lost|^4th|Missed cut/.test(st.t);
+  return{t:rec+st.t,lv:st.lv,out:st.out||lost,gold:!!rec||/🥇|🥈|🥉/.test(st.t)}}
+function myArchersView(){const mineIds=[],ids=stars.filter(id=>BY[id]);
+  if(!ids.length)return`<section class="myar empty"><p class="meta">☆ Tap the star next to any archer to follow them. They'll stay here with their rank, score and arrows left. Your fantasy team's archers are on Fantasy Live.</p></section>`;
   const qrows=d=>{const LD=liveDiv(d);if(LD)return LD.q.filter(r=>r[2]>0||r[3]>0).map(r=>({id:r[0],sc:r[2],shot:r[3],of:r[4],x:r[5]}));
     return qual(d).map(r=>({id:r.id,sc:r.s,shot:0,of:0,x:league.xs[r.id]??null}))};
   const rowsHtml=ids.map(id=>{const a=BY[id],LD=liveDiv(a.d);let stats="",extra="",lv=false;
@@ -866,7 +887,7 @@ function myArchersView(){const mineIds=(me&&me.picks||[]).filter(Boolean),ids=[.
     if(!stats&&!extra)extra=`<span class="meta">${a.t?"Bale "+a.b+" · "+(SEASONS[season].times[a.t]||a.t):"No score yet"}</span>`;
     const isS=starred(id);
     return`<li class="myr${lv?" lv":""}${clutch?" clutch":""}"><button class="star${isS?" on":" tm"}" data-act="star" data-id="${id}" aria-label="${isS?"Unfollow":"Follow"} ${esc(a.n)}">${isS?"★":"☆"}</button>${av(a.n)}<div class="myn" data-act="scfocus" data-id="${id}"><div><b>${esc(a.n)}</b><span class="tag t-${a.d}">${DSHORT[a.d]}</span>${mineIds.includes(id)?'<span class="meta sm"> · your team</span>':""}</div>${stats}${extra?`<div class="mys">${lv?'<span class="lvdot">●</span> ':""}${extra}</div>`:""}</div><span class="mygo" data-act="scfocus" data-id="${id}" aria-hidden="true">›</span></li>`}).join("");
-  return`<section class="myar"><h3>★ Your archers</h3><ul>${rowsHtml}</ul><p class="meta sm" style="margin:6px 0 0">While an archer is still shooting, their rank is the Ringer Power Ranking. "To shoot" is how many archers in their division haven't started yet. Your team's archers show here automatically.</p></section>`}
+  return`<section class="myar"><h3>★ Following</h3><ul>${rowsHtml}</ul><p class="meta sm" style="margin:6px 0 0">While an archer is still shooting, their rank is the Ringer Power Ranking. "To shoot" is how many archers in their division haven't started yet.</p></section>`}
 const PHOTOS=new Set(["aaron-dominey","adam-shackelford","aiden-maloy","alex-gilliam","amy-booth","andy-love","angela-ma","belinda-hale","bill-decker","brian-king","bubba-bateman","caelan-shanklin","carson-krahe","carter-pearson","chase-manor","cheyenne-mcbride","chris-barden","chris-monaco","christine-mitchell","cole-ware","connor-goehring","craig-cato","curtis-belew","dan-weiss","dana-lampman","donnye-mitchell","earle-bateman","ellie-booth","ethan-chan","gene-cross","griffin-witty","hector-leon","jack-krengel","jacob-goff","jason-gilliland","jeremiah-jones","jerry-lambert","jessica-gilliland","jessie-rhodes","jewel-blakey","joel-bonner","john-winker","jon-starks","joshua-poindexter","josiah-herrington","julie-jones","justin-rokohl","justin-sperlazza","kevin-fontenot","kevin-jensen","landry-blakey","lesley-winker","levi-harkey","madelyn-yi","marcel-laurens","marcey-house","matt-bowen","matt-hudson","michael-davenport","michael-veitch","mike-wynn","mollie-mcdonald","nathan-schoeneberg","norelis-medina","paul-batchelder","paul-lemoine","philip-barnes","pierce-mcadam","randall-chesnutt","ray-arquette","ray-veuleman","richard-bolton","richard-hall","riley-childress","rod-shackelford","roger-armendariz","ryan-booth","sarah-phillips","sawyer-sullivan","scooter-farber","scotty-segura","sherry-kessler","sk-jentsch","spanky-brooks","stephen-bonds","stephen-ogden","steve-holbert","suzi-swanson","taylor-duhon","terra-timmerman","tom-calpouzos","tyler-mcdaniel","tyler-toomer","venugopal-kunnavakkam","vivian-wong","zachary-sleigh"]);
 const CARDS=new Set(["alex-gilliam", "amy-booth", "belinda-hale", "caelan-shanklin", "carter-pearson", "cheyenne-mcbride", "chris-monaco", "christine-mitchell", "cole-ware", "connor-goehring", "dana-lampman", "donnye-mitchell", "earle-bateman", "ellie-booth", "gene-cross", "griffin-witty", "hector-leon", "jack-krengel", "jacob-goff", "jason-gilliland", "jeff-dabney", "jeff-shanklin", "jeremiah-jones", "jessica-gilliland", "jessie-rhodes", "jewel-blakey", "joel-bonner", "john-winker", "jon-starks", "julie-jones", "kari-goehring", "kevin-jensen", "landry-blakey", "marcey-house", "michael-davenport", "michelle-dabney", "mike-wynn", "mollie-mcdonald", "nathan-schoeneberg", "paul-batchelder", "randall-chesnutt", "ray-arquette", "richard-bolton", "robin-rodriguez", "rod-shackelford", "ryan-booth", "sarah-phillips", "scooter-farber", "scott-booth", "sherry-kessler", "sk-jentsch", "spanky-brooks", "steve-holbert", "suzi-swanson", "terra-timmerman", "venugopal-kunnavakkam"]);const CSTAFF={"robin-rodriguez": ["Robin Rodriguez", "Director"], "kari-goehring": ["Kari Goehring", "Broadcaster"], "jeff-shanklin": ["Jeff Shanklin", "Judge"], "jeff-dabney": ["Jeff Dabney", "Judge"], "randall-chesnutt": ["Randall Chesnutt", "Compound"], "rod-shackelford": ["Rod Shackelford", "Judge"], "michelle-dabney": ["Michelle Dabney", "Archemon"], "scott-booth": ["Scott Booth", "Architect"]};const cardOf=n=>CARDS.has(slugN(n))?"img/cards/"+slugN(n)+".jpg":null;const PCARDS=new Set(["aaron-dominey", "adam-shackelford", "aiden-maloy", "alex-gilliam", "amy-booth", "andres-molina-maturino", "andy-love", "angela-ma", "belinda-hale", "bill-decker", "brian-king", "carson-krahe", "carter-pearson", "chap-post", "chase-manor", "cheyenne-mcbride", "chris-barden", "chris-monaco", "christine-mitchell", "cole-ware", "connor-goehring", "corbett-post", "craig-cato", "curtis-belew", "dan-weiss", "david-day", "donnye-mitchell", "earle-bateman", "ellie-booth", "gene-cross", "greg-chenoweth", "griffin-witty", "hasan-el-abid", "hector-leon", "jack-krengel", "jacob-goff", "jason-gilliland", "jeremiah-jones", "jerry-lambert", "jessica-gilliland", "jessie-rhodes", "jewel-blakey", "joel-bonner", "john-sligh", "john-winker", "jon-starks", "jordan-sullivan", "joshua-poindexter", "josiah-herrington", "julian-castruita", "julie-jones", "justin-rokohl", "justin-sperlazza", "kevin-fontenot", "kevin-jensen", "khadijah-el-abid", "landry-blakey", "lesley-winker", "levi-harkey", "marcel-laurens", "marcey-house", "mason-travelstead", "matt-bowen", "matt-hudson", "michael-davenport", "michael-veitch", "mike-wynn", "naila-juarez", "nathan-schoeneberg", "nathan-shaw", "norelis-medina", "paul-batchelder", "paul-lemoine", "philip-barnes", "pierce-mcadam", "ray-arquette", "ray-veuleman", "richard-bolton", "richard-hall", "riley-childress", "roger-armendariz", "ryan-booth", "sam-dornan", "sarah-phillips", "sawyer-sullivan", "scooter-farber", "scotty-segura", "sean-towey", "sherry-kessler", "sk-jentsch", "spanky-brooks", "stephen-bonds", "steve-holbert", "suzi-swanson", "taylor-duhon", "terra-timmerman", "tom-calpouzos", "tyler-mcdaniel", "tyler-toomer", "venugopal-kunnavakkam", "vivian-wong", "will-wallace", "william-luo", "zachary-sleigh"]);const pcardOf=n=>PCARDS.has(slugN(n))?"img/pcards/"+slugN(n)+".jpg":null;const anyCard=n=>cardOf(n)||pcardOf(n);const acTab={};const acShow=new Set();let acOnly=false;
 const slugN=n=>String(n||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
@@ -875,7 +896,7 @@ function liveDiv(d){return live&&live.season==season&&live.divs&&live.divs[d]?li
 /* Phone bracket: live strip, round tabs, full-width match cards */
 let rround=null;
 function phCard(m,d,tap){const mine=id=>id&&me.picks.includes(id),cap=id=>id&&me.cap==id;
-  const side=x=>!x?`<div class="phr tbd"><span>${m.bye?"Bye":"TBD"}</span></div>`:`<div class="phr${m.done&&!m.bye?(x.w?" w":" l"):""}${mine(x.id)?" me":""}"><s>${esc(x.sd)}</s>${av(x.n,"phav")}<div class="phn"><b>${esc(x.n)}${cap(x.id)?' <span class="lvcap">C</span>':""}</b><small>On ${bbOwn(x.id)} team${bbOwn(x.id)==1?"":"s"}</small></div><em>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</em></div>`;
+  const side=x=>!x?`<div class="phr tbd"><span>${m.bye?"Bye":"TBD"}</span></div>`:`<div class="phr${m.done&&!m.bye?(x.w?" w":" l"):""}${mine(x.id)?" me":""}"><s>${esc(x.sd)}</s>${av(x.n,"phav")}<div class="phn"><b>${esc(x.n)}</b>${x.id&&BY[x.id]&&qNow(x.id).has?`<small>Qualified ${qNow(x.id).s}</small>`:""}</div><em>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</em></div>`;
   return`<div class="phm${m.lv?" lv":""}"${tap?` data-act="lvgo" data-d="${d}" role="button" tabindex="0"`:""}>${m.lv?`<div class="phlt">● LIVE · end ${m.end} of 3${d?` <span class="tag t-${d}">${DSHORT[d]}</span>`:""}</div>`:""}${side(m.a)}${side(m.b)}</div>`}
 function phLiveNow(){const on=[];ORDER.forEach(d=>{const R=bbRounds(d);if(R)R.forEach(r=>r.ms.forEach(m=>{if(m.lv)on.push([d,m])}))});if(!on.length)return"";
   return`<section class="phlv"><h3>● Live now <span>${on.length} match${on.length==1?"":"es"}</span></h3><div class="phsc">${on.map(([d,m])=>`<div class="phhc">${phCard(m,d,1)}</div>`).join("")}</div>${on.length>1?`<p class="meta sm">Swipe for more → · Tap a match to see its bracket</p>`:`<p class="meta sm">Tap the match to see its bracket</p>`}</section>`}
@@ -886,35 +907,70 @@ function phBracket(d){const R=bbRounds(d);if(!R)return"";const auto=bbCur(R);con
   const meta=r.fin?`Medal matches · ${dn} of ${real.length||2} done`:`${esc(r.t)} · ${dn} of ${real.length} done · winners move on to ${nx?(nx.fin?"the medal matches":esc(nx.t)):"the next round"}`;
   const body=r.fin?r.ms.map((m,k)=>`<p class="phfl">${k?"🥉 Bronze medal match":"🥇 Gold medal match"}</p>${phCard(m)}`).join(""):r.ms.map((m,k)=>`${k%2==0&&k?'<div class="phgap"></div>':""}${phCard(m)}`).join("");
   return`<div class="brph"><div class="phrt">${tabs}</div><p class="phmeta">${meta}</p>${body}</div>`}
+/* ===== Live Scores: what's happening (archery only) ===== */
+let sfMore=false;
+function scoresFeed(){const items=[];const add=(key,ic,cls,html,sub,nm,pin)=>items.push({key,ic,cls,html,sub,nm,pin});
+  for(const d of ORDER){const h=recBest(d);if(h)add("rec"+d+h.a.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":"New National Record"} · ${DIV[d]}</span><b>${esc(h.a.n)} shot ${h.s}</b>`,`${h.tie?"Ties":"Old record:"} ${h.r.s} (${esc(h.r.n)}, ${h.r.y})`,h.a.n,1);
+    const w=recWatch(d);if(w)add("rw"+d+w.a.id,"🔥","",`<b>${esc(w.a.n)}</b> is on pace to break the ${DIV[d]} record`,`On pace for ${w.pace} · needs ${w.need} more with ${w.left} arrow${w.left==1?"":"s"} left`,w.a.n)}
+  for(const d of ORDER){const R=bbRounds(d);if(!R)continue;R.forEach(r=>r.ms.forEach((m,mi)=>{if(!m.a||!m.b)return;const rn=r.fin?(mi?"Bronze match":"Gold match"):r.t;
+      if(m.lv&&m.end>=3&&(m.a.sc??0)==(m.b.sc??0))add("so"+d+m.a.n+m.b.n,"🎯","",`<b>Shoot-off!</b> ${esc(m.a.n)} vs ${esc(m.b.n)}, tied ${m.a.sc??0}–${m.b.sc??0}`,`${DIV[d]} · ${rn}`,m.a.n);
+      if(!m.done||m.bye)return;const W=m.a.w?m.a:m.b,Lo=m.a.w?m.b:m.a;const sc=W.sc!=null&&Lo.sc!=null?`, ${W.sc}–${Lo.sc}${W.sc==Lo.sc?" in a shoot-off":""}`:"";
+      if(r.fin){add((mi?"bz":"gd")+d+W.n,mi?"🥉":"🥇","",`<b>${esc(W.n)}</b> wins ${DIV[d]} ${mi?"bronze":"gold"}${sc}`,`${DIV[d]} · ${rn}`,W.n);return}
+      const sw=+W.sd||99,sl=+Lo.sd||99;if(sw-sl>=4)add("up"+d+W.n+Lo.n,"⚡","",`<b>Upset!</b> #${sw} ${esc(W.n)} knocked out #${sl} ${esc(Lo.n)}${sc}`,`${DIV[d]} · ${rn}`,W.n)}))}
+  const qualMode=!ORDER.some(d=>bbRounds(d));
+  if(qualMode)for(const d of ORDER){const xs=A.filter(a=>a.d==d&&qNow(a.id).has).sort((a,b)=>qNow(b.id).s-qNow(a.id).s);if(xs.length<2)continue;
+    add("ld"+d+xs[0].id,"👑","",`<b>${esc(xs[0].n)}</b> leads ${DIV[d]} qualification with ${qNow(xs[0].id).s}`,"Qualification",xs[0].n);
+    if(xs.length>=3){const gap=qNow(xs[0].id).s-qNow(xs[2].id).s;if(gap<=3&&!xs.slice(0,3).some(a=>{const q=qNow(a.id);return q.of&&q.shot<q.of}))add("cc"+d+gap+xs[0].id+xs[2].id,"≈","",`<b>Close call</b> · ${DIV[d]}: ${gap==0?"1st through 3rd are tied":`only ${gap} point${gap==1?"":"s"} separate 1st and 3rd`}`,"Qualification")}}
+  A.filter(a=>{const q=qNow(a.id);return q.has&&HILITE[a.d]&&q.s>=HILITE[a.d]&&!(RINGER_REC[a.d]&&q.s>=RINGER_REC[a.d].s)&&!(q.of&&q.shot<q.of)}).sort((a,b)=>qNow(b.id).s-qNow(a.id).s).slice(0,6)
+    .forEach(a=>add("hl"+a.id+qNow(a.id).s,"★","",`<b>${esc(a.n)}</b> shoots ${qNow(a.id).s} in ${DIV[a.d]}`,"Qualification",a.n));
+  return stampFeed(items).sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(b.t||0)-(a.t||0)||a.i-b.i)}
+function stampFeed(items){const now=Date.now(),first=!feedInit;feedInit=true;items.forEach((it,i)=>{if(!(it.key in feedSeen))feedSeen[it.key]=first?0:now;it.t=feedSeen[it.key];it.i=i});return items}
+function feedItem(it){return`<div class="sfi${it.cls?" "+it.cls:""}">${it.cls=="rec"&&it.nm?av(it.nm,"sfav"):`<span class="sfic">${it.ic}</span>`}<div>${it.html}<small>${esc(it.sub||"")}${it.t?(it.sub?" · ":"")+ago(it.t):""}</small></div></div>`}
+function scoresFeedView(){const F=scoresFeed();if(!F.length)return"";const pins=F.filter(x=>x.pin),rest=F.filter(x=>!x.pin),n=sfMore?rest.length:Math.max(0,5-pins.length);
+  return`<section class="sfeed"><h3>What's happening <span>newest first</span></h3>${pins.map(feedItem).join("")}${rest.slice(0,n).map(feedItem).join("")}${rest.length>n||sfMore&&rest.length>5?`<button class="sfmore" data-act="sfmore">${sfMore?"Show less":`Show more (${rest.length-n})`}</button>`:""}</section>`}
+function recCards(){return`<h3 class="rch">National Records</h3><div class="rcw">${ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d),w=recWatch(d);
+    if(h)return`<div class="rcc new"><div><span class="tag t-${d}">${DSHORT[d]}</span><span class="rcnew">${h.tie?"TIED":"NEW"}</span></div><div class="rcs">${h.s}</div><div class="rcn">${av(h.a.n,"rcav")}<b>${esc(h.a.n)}</b><span>${esc(season)}</span></div><small class="rcold">${r.s} · ${esc(r.n)} · ${r.y}</small></div>`;
+    return`<div class="rcc"><div><span class="tag t-${d}">${DSHORT[d]}</span></div><div class="rcs">${r.s}</div><div class="rcn">${av(r.n,"rcav")}<b>${esc(r.n)}</b><span>${r.y}</span></div>${w?`<small class="rcwt">🔥 ${esc(w.a.n)} on pace for ${w.pace}</small>`:`<small>${r.s+1}+ breaks it</small>`}</div>`}).join("")}</div>`}
+/* ===== Fantasy Live: feed about your team ===== */
+function fantasyFeed(T,G){const items=[],add=(key,ic,cls,html,sub,nm)=>items.push({key,ic,cls,html,sub,nm});const P=pts(),Y=G?"Their":"Your",y=G?"them":"you";const picks=T.picks.filter(id=>id&&BY[id]);
+  const pv=id=>P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):null;
+  for(const d of ORDER){const h=recBest(d);if(h&&picks.includes(h.a.id))add("frec"+h.a.id+h.s,"🏆","rec",`${Y} ${T.cap==h.a.id?"captain":"archer"} <b>${esc(h.a.n)}</b> ${h.tie?"tied":"set"} the ${DIV[d]} National Record with ${h.s}!`,"",h.a.n)}
+  picks.forEach(id=>{const R=bbRounds(BY[id].d);if(!R)return;R.forEach(r=>r.ms.forEach((m,mi)=>{if(!m.done||m.bye||!m.a||!m.b)return;const me_=m.a.id==id?m.a:m.b.id==id?m.b:null;if(!me_)return;const op=me_==m.a?m.b:m.a;
+      const sc=me_.sc!=null&&op.sc!=null?` ${me_.sc}–${op.sc}${me_.sc==op.sc?" in a shoot-off":""}`:"";const rn=r.fin?(mi?"bronze match":"gold match"):r.t;
+      if(r.fin&&me_.w)add("fmed"+id+mi,mi?"🥉":"🥇","",`<b>${esc(me_.n)}</b> won ${DIV[BY[id].d]} ${mi?"bronze":"gold"}${sc}!`,"",me_.n);
+      else if(me_.w)add("fw"+id+r.t+mi,"✅","",`<b>${esc(me_.n)}</b> beat ${esc(op.n)}${sc} in the ${esc(rn)}`,"",me_.n)}))
+    const e=elimStatus(id);if(e&&e.out){const p=pv(id);add("fout"+id+e.t,/Missed/.test(e.t)?"✖":"💥","",/Missed/.test(e.t)?`<b>${esc(BY[id].n)}</b> missed the cut.${p?` Scored ${y} ${p} pts.`:""}`:`Ouch: <b>${esc(BY[id].n)}</b> is out.${p?` Scored ${y} ${p} pts.`:""}`,"",BY[id].n)}});
+  if(anyScores()&&bbHist.length>1){const r0=bbHist[0].r[T.id],r1=bbHist[bbHist.length-1].r[T.id];if(r0&&r1&&r0!=r1)add("frk"+r1,r1<r0?"▲":"▼","",`${G?"They":"You"} ${r1<r0?"moved up":"dropped"} to <b>${ORD(r1)}</b>`,"")}
+  return stampFeed(items).sort((a,b)=>(b.t||0)-(a.t||0)||a.i-b.i)}
 function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d);const N=teams.filter(t=>t.picks.some(Boolean));
-  const own=id=>N.filter(t=>t.picks.includes(id)).length,showOwn=(L||mode=="local")&&N.length;
+  const own=id=>N.filter(t=>t.picks.includes(id)).length,showOwn=false;
   const mine=id=>id&&me.picks.includes(id),cap=id=>id&&me.cap==id;
   const hasBr=!!(M||(LD&&LD.rounds&&LD.rounds.length)),done=M&&M.f&&M.f.w&&M.b&&M.b.w;
   const v=rview||(done?"p":hasBr?"b":"q");
   const lvNow=liveNow(),upd=live&&live.season==season&&live.at?Math.max(0,Math.round((Date.now()-live.at)/60e3)):null;
-  const head=`<div class="sch2"><h2>Scores</h2>${lvNow?`<span class="lvpill">● Live</span>`:""}${upd!=null?`<span class="meta">Updated ${upd<1?"just now":upd+" min ago"}</span>`:""}</div>`;
+  const head=`<div class="sch2"><h2>Live Scores</h2>${lvNow?`<span class="lvpill">● Live</span>`:""}${upd!=null?`<span class="meta">Updated ${upd<1?"just now":upd+" min ago"}</span>`:""}</div>`;
   const views=`<div class="scv">${[["q","Qualification"],["b","Bracket"],["p","Final placings"]].map(([k,l])=>`<button class="${v==k?"on":""}" data-act="rview" data-v="${k}">${l}</button>`).join("")}</div>`;
-  const key=`<p class="sckey"><span><i></i>Your team</span>${showOwn?"<span>Teams = fantasy teams that picked them</span>":""}<span class="g">Gold = fantasy points</span></p>`;
+  const key=`<p class="sckey"><span><i></i>Your fantasy team</span></p>`;
   let body="";
   if(v=="q"){let rows;
     if(LD)rows=LD.q.map(([id,n,run,shot,of,x,rk])=>({id,n,sc:run,shot,of,x,rk}));
     else rows=qual(d).map(r=>({id:r.id,n:BY[r.id].n,sc:r.s,shot:0,of:0,x:league.xs[r.id]??null,rk:r.rank}));
     rows=rows.filter(r=>r.sc>0||(r.shot>0)).sort(rankAvg&&LD?(a,b)=>(qAvg(b)||0)-(qAvg(a)||0)||(b.sc||0)-(a.sc||0):(a,b)=>(b.sc||0)-(a.sc||0)||(b.x||0)-(a.x||0));const AV=rankAvg&&LD;
     body=!rows.length?`<p class="empty-st">No ${DIV[d]} scores yet. Qualification scores show up here as soon as archers start shooting.</p>`:
-    `${key}<div class="sctw"><table class="sct"><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">7s</th><th class="r">Pts</th></tr></thead><tbody>${rows.map((r,i)=>{const rk=i+1,prog=r.of&&r.shot&&r.shot<r.of;const p=r.id?P[r.id]:null;
-      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${!AV&&rk==CUT?" cut16":""}${!AV&&rk==QCUT?" cut32":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${cap(r.id)?'<span class="lvcap">C</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}${AV?`<div class="avgv">${fmtAvg(qAvg(r))}/arrow</div>`:""}</td><td class="r">${r.x??"–"}</td><td class="r g">${p!=null&&!prog?fmt(cap(r.id)?p*1.5:p):"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="5">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
-      <p class="meta sm">${AV?"Ringer Power Ranking ranks archers by average arrow, so archers still shooting can be compared fairly. Official ranks and fantasy points use total score.":`Dashed line: top ${CUT} go to the bracket. Dotted line: qualification points stop at ${QCUT}${QCUT==32?"nd":"th"}. Ties on score are broken by 7s.`}</p>`}
+    `${key}<div class="sctw"><table class="sct"><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">7s</th></tr></thead><tbody>${rows.map((r,i)=>{const rk=i+1,prog=r.of&&r.shot&&r.shot<r.of;const p=r.id?P[r.id]:null;
+      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${!AV&&rk==CUT?" cut16":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${r.id&&recBest(BY[r.id].d)&&recBest(BY[r.id].d).a.id==r.id?' <span title="National Record">🏆</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}${AV?`<div class="avgv">${fmtAvg(qAvg(r))}/arrow</div>`:""}</td><td class="r">${r.x??"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="4">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
+      <p class="meta sm">${AV?"Ringer Power Ranking ranks archers by average arrow, so archers still shooting can be compared fairly. Official ranks and fantasy points use total score.":`Dashed line: top ${CUT} go to the bracket. Ties on score are broken by 7s.`}</p>`}
   else if(v=="b"){
     if(LD&&LD.rounds&&LD.rounds.length){const cols=LD.rounds.map((rd,ri)=>{const fin=/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n);
         return{t:esc(rd.n.replace(/^1\/8th Round$/,"Round of 16")),f:fin?1:0,m:rd.m.map((m,mi)=>{const [a,b]=m,won=(a&&a[4])||(b&&b[4]),lvm=a&&b&&!won&&((a[5]||0)>0||(b[5]||0)>0);
-          const side=x=>!x?`<div class="sbye"><span>Bye</span></div>`:`<div class="${won?(x[4]?"w":"l"):""}${mine(x[0])?" me":""}"><span class="sbn"><s>${x[2]||""}</s>${av(x[1],"sbav")}<u>${esc(x[1])}</u>${cap(x[0])?' <span class="lvcap">C</span>':""}</span><b>${x[3]!=null&&(won||lvm)?x[3]:"–"}</b></div>`;
+          const side=x=>!x?`<div class="sbye"><span>Bye</span></div>`:`<div class="${won?(x[4]?"w":"l"):""}${mine(x[0])?" me":""}"><span class="sbn"><s>${x[2]||""}</s>${av(x[1],"sbav")}<u>${esc(x[1])}</u></span><b>${x[3]!=null&&(won||lvm)?x[3]:"–"}</b></div>`;
           return`<div class="sbm${lvm?" lv":""}">${lvm?`<div class="sblvt">● LIVE · end ${Math.max(a[5]||0,b[5]||0)}${a[6]?" of "+a[6]:""}</div>`:""}${side(a)}${side(b)}</div>`})}});
-      body=`${key.replace('<span class="g">Gold = fantasy points</span>','<span class="lvk">● Being shot now</span>').replace('<span>Teams = fantasy teams that picked them</span>','')}<div class="sbw brdesk">${brLayout(cols)}</div>${phBracket(d)}`}
+      body=`${key.replace('</p>','<span class="lvk">● Being shot now</span></p>')}<div class="sbw brdesk">${brLayout(cols)}</div>${phBracket(d)}`}
     else body=M?`<div class="brdesk">${bracketHtml(d,false)}</div>${phBracket(d)}`:`<p class="empty-st">The ${DIV[d]} bracket starts after qualification. The top ${CUT} are seeded 1 vs ${CUT}, 8 vs 9, and so on.</p>`}
   else{if(!done)body=`<p class="empty-st">Medals show up here once the ${DIV[d]} gold and bronze matches are done.</p>`;
-    else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${P[id]!=null?fmt(P[id])+" fantasy pts":""}${showOwn?` · on ${own(id)} team${own(id)==1?"":"s"}`:""}</span></div>`;
+    else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${DIV[d]}</span></div>`;
       body=`<div class="pod3">${card("s","2nd",sv)}${card("g","🥇 Champion",g)}${card("bz","3rd",bz)}</div>`}}
-  return`${head}${myArchersView()}${phLiveNow()}${divChips("rdiv",d,1)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button><button class="rpi" data-act="rpinfo" aria-label="What is the Ringer Power Ranking?" aria-expanded="${rpInfo}">ⓘ</button></div>${rpInfo?`<p class="rpt">Ranks archers by average arrow, so you can compare someone mid-round with someone who's finished.</p>`:""}<div style="display:none"></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
+  return`${head}${scoresFeedView()}${recCards()}${myArchersView()}${phLiveNow()}${divChips("rdiv",d,1)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button><button class="rpi" data-act="rpinfo" aria-label="What is the Ringer Power Ranking?" aria-expanded="${rpInfo}">ⓘ</button></div>${rpInfo?`<p class="rpt">Ranks archers by average arrow, so you can compare someone mid-round with someone who's finished.</p>`:""}<div style="display:none"></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
 
 let addDraft={n:"",d:"BB",b:"",t:"F2"},pasteRes=null;
 function nameKey(n){return String(n||"").toLowerCase().replace(/[^a-z]/g,"")}
@@ -1028,6 +1084,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
     if(await saveExtra([...EXTRA,{n:r.n,d:sel.value,b:r.b,t:r.t,out:false}])){pasteRes=pasteRes.filter(x=>x!==r);toast("Added "+r.n+" to "+DIV[sel.value])}return}
   if(act=="exout"){const k=+b.dataset.k;const L=EXTRA.map((e,i)=>i==k?{...e,out:!e.out}:e);await saveExtra(L);return}
   if(act=="devoff"){devOff();return}
+  if(act=="sfmore"){sfMore=!sfMore;render(true);return}
   if(act=="rround"){rround={d:rdiv,i:+b.dataset.i};render(true);return}
   if(act=="lvgo"){rdiv=b.dataset.d;rview="b";rround=null;render(true);setTimeout(()=>{const el=document.querySelector(".brph");if(el)el.scrollIntoView({behavior:"smooth",block:"start"})},80);return}
   if(act=="rpinfo"){rpInfo=!rpInfo;render(true);return}
@@ -1424,8 +1481,16 @@ function bbNextAlert(){if(bbShowing||!bbQ.length||route()!="bigboard")return;con
   setTimeout(()=>{el.classList.remove("on");setTimeout(()=>{el.remove();bbShowing=false;bbNextAlert()},400)},8000)}
 /* Texas Ringer adult records (texasringer.com/records, adult table only) */
 const RINGER_REC={BB:{n:"Jeremiah Jones",s:325,y:2025},TR:{n:"Gene Cross",s:295,y:2025},FC:{n:"Sawyer Sullivan",s:415,y:2025},BH:{n:"Griffin Witty",s:395,y:2025},RC:{n:"Ethan Chan",s:374,y:2025}};
-function recBest(d){const r=RINGER_REC[d];if(!r)return null;const xs=A.filter(a=>a.d==d&&league.scores[a.id]!=null&&league.scores[a.id]>=r.s&&!(season=="2025"&&normN(a.n)==normN(r.n))).sort((a,b)=>league.scores[b.id]-league.scores[a.id]);
-  return xs[0]?{a:xs[0],s:league.scores[xs[0].id],tie:league.scores[xs[0].id]==r.s,r}:null}
+const QMC=new WeakMap();
+function qRow(id){const a=BY[id],LD=a&&liveDiv(a.d);if(!LD||!LD.q)return null;let M=QMC.get(LD);if(!M){M=new Map(LD.q.map(r=>[r[0],r]));QMC.set(LD,M)}return M.get(id)||null}
+/* Qualification score right now: the posted score or the live running total, whichever is higher */
+function qNow(id){const r=qRow(id),p=league.scores[id],run=r?(r[2]||0):0,mid=!!(r&&r[4]&&r[3]>0&&r[3]<r[4]);return{s:mid?run:Math.max(run,p??0),shot:r?(r[3]||0):0,of:r?(r[4]||0):0,has:p!=null||!!(r&&(r[2]>0||r[3]>0))}}
+function recBest(d){const r=RINGER_REC[d];if(!r)return null;const xs=A.filter(a=>a.d==d&&qNow(a.id).has&&qNow(a.id).s>=r.s&&!(season=="2025"&&normN(a.n)==normN(r.n))).sort((a,b)=>qNow(b.id).s-qNow(a.id).s);
+  return xs[0]?{a:xs[0],s:qNow(xs[0].id).s,tie:qNow(xs[0].id).s==r.s,r}:null}
+/* Archer still shooting who is on pace to beat the record */
+function recWatch(d){const r=RINGER_REC[d];if(!r||recBest(d))return null;let best=null;
+  for(const a of A){if(a.d!=d)continue;const q=qNow(a.id);if(!q.of||!q.shot||q.shot>=q.of||q.shot<q.of/3)continue;const pace=Math.round(q.s/q.shot*q.of);
+    if(pace>r.s&&(!best||pace>best.pace))best={a,pace,need:r.s+1-q.s,left:q.of-q.shot}}return best}
 let recSeen=null;
 function bbScanRecords(){const hits=ORDER.map(d=>[d,recBest(d)]).filter(x=>x[1]);const keys=hits.map(([d,h])=>d+h.a.id+h.s);
   if(!recSeen){recSeen=new Set(keys);return}
@@ -1517,28 +1582,26 @@ function natRecView(){return`<section class="lvrec">${ORDER.map(d=>{const r=RING
     if(h)return`<div class="lvrr brk">${av(h.a.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(h.a.n)}</b><small>${h.tie?"Ties":"NEW record! Broke"} ${esc(r.n)}'s ${r.s} (${r.y})</small></div><b class="lvrs">${h.s}</b></div>`;
     const inF=A.some(x=>x.d==d&&normN(x.n)==normN(r.n));
     return`<div class="lvrr">${av(r.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(r.n)}</b><small>Set in ${r.y}${inF?" · defending":""} · ${r.s+1}+ breaks it</small></div><b class="lvrs">${r.s}</b></div>`}).join("")}</section>`}
-function liveView(){const sc=anyScores(),P=pts(),L=locked();const lm=liveMatches();const {fl,live}=flights();
+function liveView(){const sc=anyScores(),P=pts(),L=locked();const lm=liveMatches();const {fl}=flights();
   const hasTeam=(mode=="local"||authUser)&&me&&me.picks.some(Boolean);const fT=!hasTeam&&isGuest()?followT():null;const T=hasTeam?me:fT,G=!!fT;
-  let mine="";
-  if(!hasTeam&&!fT&&isGuest())mine=`<section class="lvcard"><p><b>Lineups are locked for the 2026 Ringer.</b> You're watching as a guest. Follow every match, upset and record below.</p><p class="mut sm">Cheering for someone? Tap <b>Follow</b> on any team in Standings and they'll show up here.</p><a class="btn" href="#standings" style="text-decoration:none;display:inline-block">Pick a team to follow</a></section>`;
-  else if(!T)mine=`<section class="lvcard"><p>${mode=="shared"&&!authUser?"Sign in and make a team":"Make a team"} to see your rank, your archers on the line and what's at stake for you.</p><a class="btn" href="#team" style="text-decoration:none;display:inline-block">${L?"View My Team":"Make a team"}</a></section>`;
-  else{const N=teams.filter(t=>t.picks.some(Boolean));const meT=G?T:(N.find(t=>t.id==me.id||t.id==myId)||me);if(!N.includes(meT))N.push(meT);
-    const v=t=>sc?teamTotal(t,P):teamProj(t);const myV=v(meT),rk=1+N.filter(t=>v(t)>myV+1e-9).length;
-    const past=bbHist[0];const pr=past&&past.r[meT.id];const mv=pr&&sc?pr-rk:0;const mins=past?Math.round((Date.now()-past.t)/60e3):0;
-    const mvTxt=mv>0?`<span class="up">▲ ${mv} in the last ${mins>=55?"hour":mins+" min"}</span>`:mv<0?`<span class="dn">▼ ${-mv} in the last ${mins>=55?"hour":mins+" min"}</span>`:"";
-    const liveIds=new Set(live>=0?fl[live].ids:lm.flatMap(({m})=>[m.a,m.b]));
-    const shoot=T.picks.filter(id=>id&&liveIds.has(id));
-    const busted=sc&&ORDER.some(d=>league.seeds[d])?T.picks.filter(id=>id&&league.seeds[BY[id].d]&&!path(id).alive):[];
-    mine=`<section class="lvcard"><div class="lvme"><div><span class="lvrk">${ORD(rk)}</span><span class="mut"> of ${N.length}${sc?"":" projected"}</span> ${mvTxt}<div class="mut">${G?"Following · ":""}${esc(meT.name||"Your team")}</div></div><div class="lvpts">${sc?fmt(myV):Math.round(myV)}<small>${sc?"points":"projected"}</small></div></div>
-      ${sc?`<div class="lvlbl">Shooting now</div>${shoot.length?shoot.map(id=>{const lmx=lm.find(({m})=>m.a==id||m.b==id);const desc=lmx?`${RLAB[lmx.m.rd]} vs ${BY[lmx.m.a==id?lmx.m.b:lmx.m.a].n}`:`Bale ${BY[id].b}${league.scores[id]!=null?" · scored "+league.scores[id]:" · shooting now"}`;
-        return`<div class="lvar">${av(BY[id].n,"lvav")}<div class="lvan"><span class="tag t-${BY[id].d}">${DSHORT[BY[id].d]}</span><span>${esc(BY[id].n)}${T.cap==id?' <span class="lvcap">C 1.5×</span>':""}</span><small>${esc(desc)}</small></div><b>${P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):"–"}</b></div>`}).join(""):`<p class="mut sm">${G?"None of their":"None of your"} archers are shooting right now.</p>`}`:`<p class="mut sm">${L?"":lockText()+". "}Live updates start with the ${esc((fl[0]&&fl[0].label)||"first")} flight.</p>`}</section>
-      ${sc?myStake(G?T:{...me,id:meT.id},lm,G):""}
-      ${busted.map(id=>`<div class="lvbust">${av(BY[id].n,"lvsm out")}<span>Ouch: <b>${esc(BY[id].n)}</b> is out. ${P[id]?`Scored ${G?"them":"you"} ${fmt(P[id]*(T.cap==id?1.5:1))} pts.`:""}</span></div>`).join("")}`}
-  const feed=liveFeed();
-  return`<div class="lvwrap"><div class="lvhd"><h2>${liveNow()?'<span class="lvdot"></span>':""}Live</h2><span class="mut sm">Updates every minute</span></div>
-    <h3 class="lvh">${G?"Team you follow":isGuest()?"Watching":"Your team"}</h3>${mine}
-    <h3 class="lvh">Texas Ringer National Records</h3>${natRecView()}
-    <h3 class="lvh">Live feed</h3><section class="lvfeed">${feed.length?feed.map(it=>`<div class="lvit"><span class="lvic ${it.cls}">${it.ic}</span>${it.nm?av(it.nm,"lvsm"):""}<div>${it.html}<span class="lvtm">${it.t?ago(it.t)+" · ":""}${esc(it.sub||"")}</span></div></div>`).join(""):`<p class="mut">Live updates start with the ${esc((fl[0]&&fl[0].label)||"first")} flight. Records, upsets and big scores will show up here.</p>`}</section></div>`}
+  const head=`<div class="lvwrap"><div class="lvhd"><h2>${liveNow()?'<span class="lvdot"></span>':""}Fantasy Live</h2><span class="mut sm">Updates every minute</span></div>`;
+  const toScores=`<p class="mut sm" style="margin-top:14px">Every match, record and upset is on <a href="#results">Live Scores</a>.</p>`;
+  if(!T){const msg=isGuest()?`<section class="lvcard"><p><b>Lineups are locked for the 2026 Ringer.</b> You're watching as a guest.</p><p class="mut sm">Cheering for someone? Tap <b>Follow</b> on any team in Standings and their team shows up here.</p><a class="btn" href="#standings" style="text-decoration:none;display:inline-block">Pick a team to follow</a></section>`
+      :`<section class="lvcard"><p>${mode=="shared"&&!authUser?"Sign in and make a team":"Make a team"} to see your rank, your archers and what's at stake for you.</p><a class="btn" href="#team" style="text-decoration:none;display:inline-block">${L?"View My Team":"Make a team"}</a></section>`;
+    return`${head}${msg}${toScores}</div>`}
+  const N=teams.filter(t=>t.picks.some(Boolean));const meT=G?T:(N.find(t=>t.id==me.id||t.id==myId)||me);if(!N.includes(meT))N.push(meT);
+  const v=t=>sc?teamTotal(t,P):teamProj(t);const myV=v(meT),rk=1+N.filter(t=>v(t)>myV+1e-9).length;
+  const past=bbHist[0];const pr=past&&past.r[meT.id];const mv=pr&&sc?pr-rk:0;const mins=past?Math.round((Date.now()-past.t)/60e3):0;
+  const mvTxt=mv>0?`<span class="up">▲ ${mv} in the last ${mins>=55?"hour":mins+" min"}</span>`:mv<0?`<span class="dn">▼ ${-mv} in the last ${mins>=55?"hour":mins+" min"}</span>`:"";
+  const card=`<section class="lvcard"><div class="lvme"><div><span class="lvrk">${ORD(rk)}</span><span class="mut"> of ${N.length}${sc?"":" projected"}</span> ${mvTxt}<div class="mut">${G?"Following · ":""}${esc(meT.name||"Your team")}</div></div><div class="lvpts">${sc?fmt(myV):Math.round(myV)}<small>${sc?"points":"projected"}</small></div></div></section>`;
+  const picks=T.picks.filter(id=>id&&BY[id]);const elimOn=ORDER.some(d=>bbRounds(d));
+  const lines=picks.map(id=>({id,l:archerLine(id)}));const alive=lines.filter(x=>!x.l.out).length,shooting=lines.filter(x=>x.l.lv).length;
+  lines.sort((a,b)=>(a.l.out?1:0)-(b.l.out?1:0)||(b.l.lv?1:0)-(a.l.lv?1:0));
+  const arch=`<section class="lvcard"><div class="lvah"><b>${G?"Their":"Your"} archers</b><span class="mut sm">${elimOn?`${alive} of ${picks.length} alive`:shooting?`${shooting} shooting now`:""}</span></div>${lines.map(({id,l})=>`<div class="lvar2${l.out?" o":""}">${av(BY[id].n,"lvav")}<div class="lvan"><span>${esc(BY[id].n)}${T.cap==id?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${BY[id].d}">${DSHORT[BY[id].d]}</span></span><small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small></div><b>${P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):"–"}</b></div>`).join("")}</section>`;
+  const stake=sc?myStake(G?T:{...me,id:meT.id},lm,G):"";
+  const F=fantasyFeed({...T,id:meT.id},G);
+  const feed=`<h3 class="lvh">${G?"Their":"Your"} feed</h3><section class="lvfeed">${F.length?F.slice(0,12).map(feedItem).join(""):`<p class="mut">${sc?"Nothing yet. Records, wins and knockouts for "+(G?"their":"your")+" archers show up here.":"Live updates start with the "+esc((fl[0]&&fl[0].label)||"first")+" flight."}</p>`}</section>`;
+  return`${head}<h3 class="lvh">${G?"Team you follow":"Your team"}</h3>${card}${arch}${stake}${feed}${toScores}</div>`}
 /* Rotating spotlight */
 let spI=0;
 function bbSpot(sc,P,liveIds){const N=teams.filter(t=>t.picks.some(Boolean)),L=locked(),cards=[];
