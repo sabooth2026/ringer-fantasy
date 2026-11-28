@@ -403,6 +403,18 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .myr.clutch .mste{animation:clp 1.4s ease-in-out infinite}.myr.clutch .mys{color:#ffc72c}@keyframes clp{0%,100%{box-shadow:0 0 0 0 rgba(255,199,44,0)}50%{box-shadow:0 0 0 3px rgba(255,199,44,.45)}}@media(prefers-reduced-motion:reduce){.myr.clutch .mste{animation:none}}
 .exf{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.exf input,.exf select{background:#151517;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 10px;font:inherit}.exf input#exn{flex:1 1 180px}.expaste{margin:8px 0}.expaste textarea{width:100%;background:#151517;border:1px solid #333;color:#fff;border-radius:8px;padding:8px;font:13px/1.4 system-ui}.exnew li,.exlist li{margin:6px 0}.exnew select{background:#151517;border:1px solid #333;color:#fff;border-radius:6px;padding:4px}
 
+
+/* Phone bracket */
+.brph,.phlv{display:none}.chlv{color:#ff4d4d;font-style:normal;font-size:.7em}
+@media(max-width:640px){.brdesk{display:none!important}.brph{display:block}.phlv{display:block}}
+.phlv{background:#120707;border:1px solid #5a1a1a;border-radius:14px;padding:10px 0 4px;margin:12px 0}.phlv h3{margin:0 12px 8px;font-size:15px;color:#ff6b6b;display:flex;justify-content:space-between;align-items:baseline}.phlv h3 span{color:#aaa;font-weight:400;font-size:13px}.phlv .meta{margin:6px 12px}
+.phsc{display:flex;gap:10px;overflow-x:auto;padding:0 12px 2px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}.phhc{flex:0 0 86%;scroll-snap-align:start}.phhc .phm{margin:0;cursor:pointer}.phsc .phhc:only-child{flex-basis:100%}
+.phrt{display:flex;gap:4px;background:#111113;border-radius:12px;padding:4px;margin:10px 0 8px}.phrt button{flex:1;border:none;background:none;color:#ccc;border-radius:9px;padding:9px 4px;font:600 14px inherit;font-family:inherit;cursor:pointer}.phrt button.on{background:#2a2a2e;color:#fff}.phrt i{color:#ff4d4d;font-style:normal;font-size:10px}
+.phmeta{color:var(--mut);font-size:13px;margin:2px 0 10px}.phfl{margin:12px 0 6px;font-size:13px;color:#e8b93a}
+.phm{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}.phm.lv{border-color:#7a1a1a;box-shadow:inset 0 0 0 1px #7a1a1a}.phlt{font-size:12px;color:#ff8a8a;padding:7px 12px 0;display:flex;align-items:center;gap:6px}.phlt .tag{font-size:10px;margin-left:auto}
+.phr{display:flex;align-items:center;gap:10px;padding:9px 12px}.phr+.phr{border-top:1px solid #222}.phr s{text-decoration:none;color:#777;font-size:12px;width:16px;flex:none}.av.phav{width:36px;height:36px;flex:none}
+.phn{flex:1;min-width:0}.phn b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.phn small{color:#888;font-size:12px}
+.phr em{font-family:Forum,serif;font-size:26px;font-style:normal}.phr.l{opacity:.5}.phr.w em{color:#ffc72c}.phr.me{box-shadow:inset 4px 0 0 var(--red)}.phr.tbd{color:#666;font-size:14px}.phgap{height:8px}
 /* Big Board eliminations */
 .bbld{color:#ff4d4d;font-weight:700}.bbdv i.on .bbld{color:#c00}.bbenote{margin:-.6vh 0 .6vh;color:var(--mut);font-size:.8vw}
 .bbw.em .bbsh h2{font-size:1.7vw;white-space:nowrap}.bbw.em .bbsh>span{font-size:.8vw}.bbn2 .bbal{font-size:.85vw;color:#9fe3b7}.bbn2 .bbdots{font-size:inherit}
@@ -788,7 +800,7 @@ function qualTable(d,edit){const Q=qual(d),P=pts();const done=new Set(Q.map(r=>r
     return cutRow+`<tr><td class="n">${r?r.rank:"–"}</td><td>${esc(a.n)}</td>${edit?`<td class="n"><input type="number" inputmode="numeric" min="0" step="1" data-sid="${a.id}" value="${league.scores[a.id]??""}" aria-label="Score for ${esc(a.n)}"></td><td class="n"><input class="xi" type="number" inputmode="numeric" min="0" step="1" data-xid="${a.id}" value="${league.xs[a.id]??""}" aria-label="7s for ${esc(a.n)}"></td>`:`<td class="n">${league.scores[a.id]}</td><td class="n">${league.xs[a.id]??"–"}</td><td class="n">${P[a.id]!=null?fmt(P[a.id]):""}</td><td class="n pjc">${projR(a.id)}</td>`}</tr>`}).join("");
   if(!rows)return`<div class="empty-st">No qualification scores posted yet.</div>`;
   return`<table class="qt"><thead><tr><th class="n">Rank</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th>${edit?"":`<th class="n">Fantasy pts</th><th class="n pjc">Projected</th>`}</tr></thead><tbody>${rows}</tbody></table>`}
-function divChips(act,cur){return`<div class="chips">${ORDER.map(d=>`<button class="chip${cur==d?" on":""}" data-act="${act}" data-d="${d}">${DIV[d]}</button>`).join("")}</div>`}
+function divChips(act,cur,lvd){const L=lvd?new Set(ORDER.filter(d=>{const R=bbRounds(d);return R&&R.some(r=>r.ms.some(m=>m.lv))})):null;return`<div class="chips">${ORDER.map(d=>`<button class="chip${cur==d?" on":""}" data-act="${act}" data-d="${d}">${DIV[d]}${L&&L.has(d)?' <i class="chlv" aria-label="shooting now">●</i>':""}</button>`).join("")}</div>`}
 let rview=null,rfocus=null;let rankAvg=false,rpInfo=false;try{rankAvg=localStorage.getItem("rfRankAvg")=="1"}catch{}
 const qAvg=r=>r.shot>0?r.sc/r.shot:(r.of>0&&r.sc>0?r.sc/r.of:null);const fmtAvg=v=>v==null?"–":v.toFixed(2);let stars=[];try{stars=JSON.parse(localStorage.getItem("rfStars")||"[]").filter(x=>typeof x=="string")}catch{}
 const starred=id=>stars.includes(id);
@@ -860,6 +872,20 @@ const CARDS=new Set(["alex-gilliam", "amy-booth", "belinda-hale", "caelan-shankl
 const slugN=n=>String(n||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 function av(n,cls){const s=slugN(n),cu=CARDS.has(s)?`img/cards/${s}.jpg`:PCARDS.has(s)?`img/pcards/${s}.jpg`:"",ca=cu?` data-act="acbig" data-src="${cu}" title="See ${esc(n)}'s card"`:"";return PHOTOS.has(s)?`<img class="av${cls?" "+cls:""}${ca?" hc":""}" src="img/players/${s}.webp" alt=""${ca} loading="lazy">`:`<span class="av ini${cls?" "+cls:""}">${esc(String(n||"").split(/\s+/).map(w=>w[0]||"").slice(0,2).join("").toUpperCase())}</span>`}
 function liveDiv(d){return live&&live.season==season&&live.divs&&live.divs[d]?live.divs[d]:null}
+/* Phone bracket: live strip, round tabs, full-width match cards */
+let rround=null;
+function phCard(m,d,tap){const mine=id=>id&&me.picks.includes(id),cap=id=>id&&me.cap==id;
+  const side=x=>!x?`<div class="phr tbd"><span>${m.bye?"Bye":"TBD"}</span></div>`:`<div class="phr${m.done&&!m.bye?(x.w?" w":" l"):""}${mine(x.id)?" me":""}"><s>${esc(x.sd)}</s>${av(x.n,"phav")}<div class="phn"><b>${esc(x.n)}${cap(x.id)?' <span class="lvcap">C</span>':""}</b><small>On ${bbOwn(x.id)} team${bbOwn(x.id)==1?"":"s"}</small></div><em>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</em></div>`;
+  return`<div class="phm${m.lv?" lv":""}"${tap?` data-act="lvgo" data-d="${d}" role="button" tabindex="0"`:""}>${m.lv?`<div class="phlt">● LIVE · end ${m.end} of 3${d?` <span class="tag t-${d}">${DSHORT[d]}</span>`:""}</div>`:""}${side(m.a)}${side(m.b)}</div>`}
+function phLiveNow(){const on=[];ORDER.forEach(d=>{const R=bbRounds(d);if(R)R.forEach(r=>r.ms.forEach(m=>{if(m.lv)on.push([d,m])}))});if(!on.length)return"";
+  return`<section class="phlv"><h3>● Live now <span>${on.length} match${on.length==1?"":"es"}</span></h3><div class="phsc">${on.map(([d,m])=>`<div class="phhc">${phCard(m,d,1)}</div>`).join("")}</div>${on.length>1?`<p class="meta sm">Swipe for more → · Tap a match to see its bracket</p>`:`<p class="meta sm">Tap the match to see its bracket</p>`}</section>`}
+function phBracket(d){const R=bbRounds(d);if(!R)return"";const auto=bbCur(R);const i=rround&&rround.d==d&&R[rround.i]?rround.i:auto,r=R[i],nx=R[i+1];
+  const nm=x=>x.fin?"Medals":/16|1\/8/.test(x.t)?"R16":/quarter/i.test(x.t)?"QF":/semi/i.test(x.t)?"SF":esc(x.t);
+  const tabs=R.map((x,k)=>`<button class="${k==i?"on":""}" data-act="rround" data-i="${k}">${nm(x)}${x.ms.some(m=>m.lv)?' <i>●</i>':""}</button>`).join("");
+  const real=r.ms.filter(m=>!m.bye&&!m.tbd),dn=real.filter(m=>m.done).length;
+  const meta=r.fin?`Medal matches · ${dn} of ${real.length||2} done`:`${esc(r.t)} · ${dn} of ${real.length} done · winners move on to ${nx?(nx.fin?"the medal matches":esc(nx.t)):"the next round"}`;
+  const body=r.fin?r.ms.map((m,k)=>`<p class="phfl">${k?"🥉 Bronze medal match":"🥇 Gold medal match"}</p>${phCard(m)}`).join(""):r.ms.map((m,k)=>`${k%2==0&&k?'<div class="phgap"></div>':""}${phCard(m)}`).join("");
+  return`<div class="brph"><div class="phrt">${tabs}</div><p class="phmeta">${meta}</p>${body}</div>`}
 function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d);const N=teams.filter(t=>t.picks.some(Boolean));
   const own=id=>N.filter(t=>t.picks.includes(id)).length,showOwn=(L||mode=="local")&&N.length;
   const mine=id=>id&&me.picks.includes(id),cap=id=>id&&me.cap==id;
@@ -883,12 +909,12 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
         return{t:esc(rd.n.replace(/^1\/8th Round$/,"Round of 16")),f:fin?1:0,m:rd.m.map((m,mi)=>{const [a,b]=m,won=(a&&a[4])||(b&&b[4]),lvm=a&&b&&!won&&((a[5]||0)>0||(b[5]||0)>0);
           const side=x=>!x?`<div class="sbye"><span>Bye</span></div>`:`<div class="${won?(x[4]?"w":"l"):""}${mine(x[0])?" me":""}"><span class="sbn"><s>${x[2]||""}</s>${av(x[1],"sbav")}<u>${esc(x[1])}</u>${cap(x[0])?' <span class="lvcap">C</span>':""}</span><b>${x[3]!=null&&(won||lvm)?x[3]:"–"}</b></div>`;
           return`<div class="sbm${lvm?" lv":""}">${lvm?`<div class="sblvt">● LIVE · end ${Math.max(a[5]||0,b[5]||0)}${a[6]?" of "+a[6]:""}</div>`:""}${side(a)}${side(b)}</div>`})}});
-      body=`${key.replace('<span class="g">Gold = fantasy points</span>','<span class="lvk">● Being shot now</span>').replace('<span>Teams = fantasy teams that picked them</span>','')}<div class="sbw">${brLayout(cols)}</div>`}
-    else body=M?bracketHtml(d,false):`<p class="empty-st">The ${DIV[d]} bracket starts after qualification. The top ${CUT} are seeded 1 vs ${CUT}, 8 vs 9, and so on.</p>`}
+      body=`${key.replace('<span class="g">Gold = fantasy points</span>','<span class="lvk">● Being shot now</span>').replace('<span>Teams = fantasy teams that picked them</span>','')}<div class="sbw brdesk">${brLayout(cols)}</div>${phBracket(d)}`}
+    else body=M?`<div class="brdesk">${bracketHtml(d,false)}</div>${phBracket(d)}`:`<p class="empty-st">The ${DIV[d]} bracket starts after qualification. The top ${CUT} are seeded 1 vs ${CUT}, 8 vs 9, and so on.</p>`}
   else{if(!done)body=`<p class="empty-st">Medals show up here once the ${DIV[d]} gold and bronze matches are done.</p>`;
     else{const g=M.f.w,sv=M.f.a==g?M.f.b:M.f.a,bz=M.b.w;const card=(cls,lab,id)=>`<div class="pod1 ${cls}${mine(id)?" me":""}"><span>${lab}</span>${av(BY[id].n,"lg")}<b>${esc(BY[id].n)}</b><span class="meta sm">${P[id]!=null?fmt(P[id])+" fantasy pts":""}${showOwn?` · on ${own(id)} team${own(id)==1?"":"s"}`:""}</span></div>`;
       body=`<div class="pod3">${card("s","2nd",sv)}${card("g","🥇 Champion",g)}${card("bz","3rd",bz)}</div>`}}
-  return`${head}${myArchersView()}${divChips("rdiv",d)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button><button class="rpi" data-act="rpinfo" aria-label="What is the Ringer Power Ranking?" aria-expanded="${rpInfo}">ⓘ</button></div>${rpInfo?`<p class="rpt">Ranks archers by average arrow, so you can compare someone mid-round with someone who's finished.</p>`:""}<div style="display:none"></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
+  return`${head}${myArchersView()}${phLiveNow()}${divChips("rdiv",d,1)}${views}${v=="q"&&LD?`<div class="rkm"><span class="meta sm">Rank by</span><button class="${rankAvg?"":"on"}" data-act="rankm" data-v="0">Total score</button><button class="${rankAvg?"on":""}" data-act="rankm" data-v="1">Ringer Power Ranking</button><button class="rpi" data-act="rpinfo" aria-label="What is the Ringer Power Ranking?" aria-expanded="${rpInfo}">ⓘ</button></div>${rpInfo?`<p class="rpt">Ranks archers by average arrow, so you can compare someone mid-round with someone who's finished.</p>`:""}<div style="display:none"></div><p class="meta sm">Tap a name to see arrow-by-arrow scores. Tap ☆ to follow an archer.</p>`:""}${body}`}
 
 let addDraft={n:"",d:"BB",b:"",t:"F2"},pasteRes=null;
 function nameKey(n){return String(n||"").toLowerCase().replace(/[^a-z]/g,"")}
@@ -1002,6 +1028,8 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
     if(await saveExtra([...EXTRA,{n:r.n,d:sel.value,b:r.b,t:r.t,out:false}])){pasteRes=pasteRes.filter(x=>x!==r);toast("Added "+r.n+" to "+DIV[sel.value])}return}
   if(act=="exout"){const k=+b.dataset.k;const L=EXTRA.map((e,i)=>i==k?{...e,out:!e.out}:e);await saveExtra(L);return}
   if(act=="devoff"){devOff();return}
+  if(act=="rround"){rround={d:rdiv,i:+b.dataset.i};render(true);return}
+  if(act=="lvgo"){rdiv=b.dataset.d;rview="b";rround=null;render(true);setTimeout(()=>{const el=document.querySelector(".brph");if(el)el.scrollIntoView({behavior:"smooth",block:"start"})},80);return}
   if(act=="rpinfo"){rpInfo=!rpInfo;render(true);return}
   if(act=="rankm"){rankAvg=b.dataset.v=="1";try{localStorage.setItem("rfRankAvg",rankAvg?"1":"0")}catch{}render(true);return}
   if(act=="star"){toggleStar(b.dataset.id);render(true);return}
