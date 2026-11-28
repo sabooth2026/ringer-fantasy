@@ -390,6 +390,7 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .sda{display:inline-block;min-width:20px;text-align:center;margin-right:3px;border-radius:4px;background:#222;padding:1px 0}.sda.s7{background:#ffc72c;color:#111;font-weight:700}.sdn td{color:#555}
 .rkm{display:flex;align-items:center;gap:5px;margin:8px 0 2px;flex-wrap:nowrap}.rkm>.meta{white-space:nowrap}.rkm button{background:none;border:1px solid #444;color:#ddd;border-radius:99px;padding:6px 10px;font:600 12px/1.1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}.rkm button.on{background:#ffc72c;border-color:#ffc72c;color:#111}.avgv{font-size:11px;color:var(--mut);white-space:nowrap}
 .rkm .rpi{border:0;background:none;color:#ffc72c;font-size:18px;padding:2px 4px;line-height:1}.rpt{background:#1a1408;border:1px solid #c99a1e;border-radius:10px;padding:8px 12px;margin:6px 0 4px;font-size:13px}
+.devbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0d2a52;border:1px solid #2f6fd0;border-radius:12px;padding:8px 12px;margin:0 0 14px;font-size:14px}.devbar .btn{padding:6px 14px;font-size:14px}
 </style>
 </head>
 <body>
@@ -568,13 +569,14 @@ const ROUTES=["team","live","archers","results","standings","awards","rules","co
 const isGuest=()=>mode=="shared"&&!authUser&&locked();
 let follow=null;try{follow=localStorage.getItem("rfFollow")}catch{}
 const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
+function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null}}let devApplied=false;
 function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isGuest()?"live":"team")}
 
-function render(force){const ae=document.activeElement;
+function render(force){devApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard");if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitTalk();bbDemoCheck();bbNextAlert();return}
-  view.innerHTML=notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():commishView());
+  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():commishView());
 }
 
 function notes(){let s="";
@@ -838,9 +840,10 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
   <div class="row"><button class="btn" data-act="import">Import pasted results</button></div></details></div>
   <h3 class="sec">Test mode</h3>
   ${season=="2025"?`<p class="meta">You're testing with the 2025 field. Load the real 2025 results, or just the qualification scores and click through the brackets yourself.</p>
-    <div class="row"><button class="btn" data-act="t25all">Load all 2025 results</button><button class="btn ghost" data-act="t25q">Load 2025 qualification only</button><button class="btn ${testArm?"danger":"ghost"}" data-act="t26">${testArm?"Click again: back to 2026 and erase test results":"Back to the 2026 field"}</button></div>`
+    <div class="row"><button class="btn" data-act="t25all">Load all 2025 results</button><button class="btn ghost" data-act="t25q">Load 2025 qualification only</button><button class="btn ${testArm?"danger":"ghost"}" data-act="t26">${devTest?"Turn off test mode (this device only)":testArm?"Click again: back to 2026 and erase test results":"Back to the 2026 field"}</button></div>${devTest?`<p class="meta">Test mode is on <b>for this device only</b>. Players still see the real 2026 site, and nothing you do here is saved to the league.</p>`:`<p class="meta">Test mode is on <b>for everyone</b>. Switch back before the event.</p>`}`
   :`<p class="meta">Try the whole site with last year's real archers and results. Teams and results made in test mode should be cleared before the real event.</p>
-    <div class="row"><button class="btn ${testArm?"danger":"ghost"}" data-act="t25">${testArm?"Click again: switch to 2025 test data (erases current results)":"Switch to 2025 test data"}</button></div>`}
+    <div class="row"><button class="btn" data-act="devon">Test on this device only</button></div><p class="meta"><b>Recommended.</b> Uses 2025 archers and results on this computer only. Players keep seeing the real site, and teams and scores aren't touched. Safe to use anytime.</p>
+    <div class="row"><button class="btn ${testArm?"danger":"ghost"}" data-act="t25">${testArm?"Click again: switch everyone to 2025 test data":"Switch everyone to 2025 test data"}</button></div><p class="meta">Switches the whole site for all players. It clears 2026 scores (there are none until the event starts). Teams and picks aren't affected, and players can't change picks while it's on.</p>`}
   ${divChips("cdiv",d)}
   <h3 class="sec">1. ${DIV[d]} qualification</h3><p class="meta">${done} of ${xs.length} scores posted. Type scores by hand, or use the Eyes on Score import above. Leave blank if they didn't shoot.</p>
   ${qualTable(d,true)}
@@ -858,8 +861,15 @@ async function writeTeam(){if(season!="2026"&&mode=="shared"){setStatus("Test mo
   catch(e){if(e&&e.code=="permission-denied"){setStatus(locked()?"Lineups are locked, so changes can't be saved.":"Couldn't save. Check that the security rules from firestore.rules are published (setup step 5).")}else setStatus("Couldn't save yet. Check your connection and try again.")}}
 function schedSave(){setStatus("Saving…");clearTimeout(saveT);saveT=setTimeout(writeTeam,700)}
 function setStatus(t){const s=$("#status");if(s)s.textContent=t}
-async function writeLeague(next){if(mode=="local"){league=cleanLeague(next);saveLocal();render(true);return true}
+async function writeLeague(next){if(devTest){devSave({league:next});league=cleanLeague(next);render(true);return true}if(mode=="local"){league=cleanLeague(next);saveLocal();render(true);return true}
   try{await fs.setDoc(fs.doc(db,"league","state"),next);league=cleanLeague(next);render(true);return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner's email (set in firestore.rules) can post scores.":"Couldn't save. Try again.");return false}}
+/* Test mode on this device only: the commissioner tries the site with 2025 data. Nothing is written to the shared league, so players see no change. */
+let devTest=false,realLeague=null,realLive=null;try{devTest=localStorage.getItem("rfDevTest")=="1"}catch{}
+function devLoad(){try{return JSON.parse(localStorage.getItem("rfDevTestData")||"{}")}catch{return{}}}
+function devSave(p){try{localStorage.setItem("rfDevTestData",JSON.stringify({...devLoad(),...p}))}catch{}}
+function devOn(){devTest=true;try{localStorage.setItem("rfDevTest","1")}catch{}const st={season:"2025",link:"",scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"locked",bbTalk:league.bbTalk};
+  try{localStorage.setItem("rfDevTestData",JSON.stringify({league:st}))}catch{}league=cleanLeague(st);live=null;render(true);toast("Test mode is on for this device only. Players see the real site.")}
+function devOff(){devTest=false;try{localStorage.removeItem("rfDevTest");localStorage.removeItem("rfDevTestData")}catch{}league=cleanLeague(realLeague);live=cleanLive(realLive);render(true);toast("Test mode off. You're back on the real site.")}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({me,league}))}catch{}}
 
 function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast("Name your team first");location.hash="team";return}if(me.picks.includes(id))return toast(a.n+" is already on your team");
@@ -878,6 +888,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="mshare"){shareModal();return}
   if(act=="react"){react(b.dataset.p,b.dataset.k);return}
   if(act=="rview"){rview=b.dataset.v;render(true);return}
+  if(act=="devoff"){devOff();return}
   if(act=="rpinfo"){rpInfo=!rpInfo;render(true);return}
   if(act=="rankm"){rankAvg=b.dataset.v=="1";try{localStorage.setItem("rfRankAvg",rankAvg?"1":"0")}catch{}render(true);return}
   if(act=="star"){toggleStar(b.dataset.id);render(true);return}
@@ -926,10 +937,11 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   else if(act=="savelink"){const v=$("#eoslink").value.trim();if(v&&!/^https:\/\//.test(v))return toast("The link should start with https://");linkDraft=null;if(await writeLeague({...league,link:v}))toast(v?"Link saved":"Link removed")}
   else if(act=="pull")doPull(true);
   else if(act=="import"){const txt=$("#eos").value;if(!txt.trim())return toast("Paste the Eyes on Score page first");const P=parseEOS(txt);const [L,rep]=applyImport(P);lastRep=rep;if(L)await writeLeague(L);render(true)}
-  else if(act=="t25"||act=="t26"){if(!testArm){testArm=true;render(true);return}testArm=false;lastRep="";const sn=act=="t25"?"2025":"2026";
+  else if(act=="t25"||act=="t26"){if(act=="t26"&&devTest){devOff();return}if(!testArm){testArm=true;render(true);return}testArm=false;lastRep="";const sn=act=="t25"?"2025":"2026";
     if(await writeLeague({season:sn,link:league.link,scores:{},xs:{},qr:{},seeds:{},elim:{},lock:league.lock}))toast(sn=="2025"?"Switched to 2025 test data":"Back to the 2026 field")}
   else if(act=="t25all"||act=="t25q"){const T=TEST25;const next={...league,qr:{},scores:{...T.scores},xs:{...T.xs},seeds:act=="t25all"?JSON.parse(JSON.stringify(T.seeds)):{},elim:act=="t25all"?JSON.parse(JSON.stringify(T.elim)):{}};
     if(await writeLeague(next))toast(act=="t25all"?"Loaded all 2025 results":"Loaded 2025 qualification scores")}
+  else if(act=="devon"){devOn()}
   else if(act=="clear"){if(!clearArm){clearArm=true;render(true);return}clearArm=false;if(await writeLeague({season:league.season,link:league.link,scores:{},xs:{},qr:{},seeds:{},elim:{},lock:league.lock}))toast("All results erased")}});
 document.addEventListener("submit",async e=>{if(e.target.id=="wf"){e.preventDefault();const ta=$("#wtext"),v=ta.value.trim().slice(0,280);if(!v)return;
     if(postBusy)return;const last=+(sessionStorage.getItem("rfLastPost")||0);if(Date.now()-last<15000)return toast("Easy there. Wait a few seconds between posts.");
@@ -1054,7 +1066,7 @@ function buildLive(ev){const divs={};
     divs[d]={q,rounds}}
   return{season,divs}}
 async function writeLive(L){const body=JSON.stringify(L.divs);if(live&&live.season==L.season&&JSON.stringify(live.divs)==body)return;const doc={season:L.season,at:Date.now(),divs:body};
-  if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(fs.doc(db,"league","live"),doc)}catch(e){console.warn("live",e&&e.code)}}
+  if(devTest){devSave({live:doc});live=cleanLive(doc);return}if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(fs.doc(db,"league","live"),doc)}catch(e){console.warn("live",e&&e.code)}}
 function cleanLive(d){if(!d||!d.divs)return null;try{return{season:String(d.season||""),at:+d.at||0,divs:typeof d.divs=="string"?JSON.parse(d.divs):d.divs}}catch{return null}}
 async function doPullEOS(loud){if(eosPulling||!isAdmin)return;eosPulling=true;if(route()=="commish")render(true);
   try{const ev=await fetchEOS();const [L,h]=applyFeed(ev);eosLast=Date.now();await writeLive(buildLive(ev));
@@ -1523,8 +1535,8 @@ buildProj();render(true);
       if(authUser&&!loadedMine&&teamsLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
       overlayMine();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
-  fs.onSnapshot(fs.doc(db,"league","state"),s=>{league=cleanLeague(s.exists()?s.data():null);render()},e=>console.error(e));
-  fs.onSnapshot(fs.doc(db,"league","live"),s=>{live=cleanLive(s.exists()?s.data():null);if(["results","live","bigboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
+  fs.onSnapshot(fs.doc(db,"league","state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=cleanLeague(realLeague);render()},e=>console.error(e));
+  fs.onSnapshot(fs.doc(db,"league","live"),s=>{realLive=s.exists()?s.data():null;if(devTest)return;live=cleanLive(realLive);if(["results","live","bigboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
   fs.onSnapshot(fs.query(fs.collection(db,"posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
   fs.onSnapshot(fs.collection(db,"reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
   fa.onAuthStateChanged(auth,u=>{authUser=u;myId=u?u.uid:null;loadedMine=false;
