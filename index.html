@@ -788,7 +788,7 @@ function resultsView(){const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d
   let body="";
   if(v=="q"){let rows;
     if(LD)rows=LD.q.map(([id,n,run,shot,of,x,rk])=>({id,n,sc:run,shot,of,x,rk}));
-    else rows=qual(d).map(r=>({id:r.id,n:BY[r.id].n,sc:r.score,shot:0,of:0,x:league.xs[r.id],rk:r.rank}));
+    else rows=qual(d).map(r=>({id:r.id,n:BY[r.id].n,sc:r.s,shot:0,of:0,x:league.xs[r.id]??null,rk:r.rank}));
     rows=rows.filter(r=>r.sc>0||(r.shot>0)).sort(rankAvg&&LD?(a,b)=>(qAvg(b)||0)-(qAvg(a)||0)||(b.sc||0)-(a.sc||0):(a,b)=>(b.sc||0)-(a.sc||0)||(b.x||0)-(a.x||0));const AV=rankAvg&&LD;
     body=!rows.length?`<p class="empty-st">No ${DIV[d]} scores yet. Qualification scores show up here as soon as archers start shooting.</p>`:
     `${key}<div class="sctw"><table class="sct"><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">7s</th><th class="r">Pts</th></tr></thead><tbody>${rows.map((r,i)=>{const rk=i+1,prog=r.of&&r.shot&&r.shot<r.of;const p=r.id?P[r.id]:null;
