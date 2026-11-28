@@ -805,6 +805,13 @@ function matchStory(id,LD){let hit=null;LD.rounds.forEach((rd,ri)=>rd.m.forEach(
   if(E>=of)return{t:`Shoot-off! ${df?lead.toLowerCase()+" ":""}vs ${esc(op[1])}`,lv:1,cl:1};
   if(E==of-1)return{t:`${lead} going into the final end · vs ${esc(op[1])}`,lv:1,cl:Math.abs(df)<=3};
   return{t:`${lead} after end ${E} · vs ${esc(op[1])}`,lv:1}}
+/* Same story line when results were posted without live match scores (backup entry or test mode) */
+function matchStoryB(id){const R=elimRounds(BY[id].d);if(!R)return null;let hit=null;R.forEach(rd=>rd.ms.forEach(m=>{if(m.a==id||m.b==id)hit={k:rd.k,m}}));if(!hit)return null;
+  const {k,m}=hit,op=m.a==id?m.b:m.a,on=op&&BY[op]?esc(BY[op].n):"",rn={R:"Round of 16",Q:"quarterfinals",S:"semifinals"}[k],nx={R:"quarterfinals",Q:"semifinals",S:"the gold match"}[k];
+  if(!op)return{t:`Bye in the ${rn||"bracket"} · moving to ${nx||"next round"}`};
+  if(!m.w)return{t:k=="F"?`In the ${m.bz?"bronze":"gold"} match · vs ${on}`:`In the ${rn} · vs ${on}`};const won=m.w==id;
+  if(k=="F")return{t:m.bz?(won?`🥉 Won bronze over ${on}`:`4th place · lost to ${on}`):(won?`🥇 Won gold over ${on}`:`🥈 Silver · lost to ${on}`)};
+  if(won)return{t:`Won over ${on} · moving to ${nx}`};return{t:k=="S"?`Lost to ${on} · moving to the bronze match`:`Lost in the ${rn} to ${on}`}}
 function myArchersView(){const mineIds=(me&&me.picks||[]).filter(Boolean),ids=[...new Set([...stars,...mineIds])].filter(id=>BY[id]);
   if(!ids.length)return`<section class="myar empty"><p class="meta">☆ Tap the star next to any archer to follow them. They'll stay here at the top of Scores with their rank, score and arrows left.</p></section>`;
   const qrows=d=>{const LD=liveDiv(d);if(LD)return LD.q.filter(r=>r[2]>0||r[3]>0).map(r=>({id:r[0],sc:r[2],shot:r[3],of:r[4],x:r[5]}));
@@ -817,7 +824,7 @@ function myArchersView(){const mineIds=(me&&me.picks||[]).filter(Boolean),ids=[.
       const left=r.of?Math.max(0,r.of-r.shot):0,av_=qAvg(r);const tot=A.filter(o=>o.d==a.d&&!o.out).length,still=Math.max(0,tot-Q.length);
       stats=`<div class="mst"><div><small>${useAvg?"Power rank":"Rank"}</small><b>#${k}</b></div><div><small>Score</small><b>${r.sc||0}</b></div><div><small>Arrows left</small><b>${prog?left:"Done"}</b></div>${elimOn?(()=>{const e=elimStatus(id);return e?`<div class="mste${e.out?" out":e.lv?" go":""}"><small>Eliminations</small><b>${e.t}</b></div>`:""})():`${av_!=null?`<div><small>Avg</small><b>${fmtAvg(av_)}</b></div>`:""}${still>0?`<div class="mstl"><small>To shoot</small><b>${still}</b></div>`:""}`}</div>`;
       if(prog)extra=`Shooting now · ${r.shot} of ${r.of} arrows${useAvg?" · Ringer Power Ranking until done":""}`}
-    let clutch=false;if(LD&&LD.rounds&&LD.rounds.length){const st=matchStory(id,LD);if(st){extra=st.t;lv=st.lv;clutch=st.cl}}
+    let clutch=false;if(LD&&LD.rounds&&LD.rounds.length){const st=matchStory(id,LD);if(st){extra=st.t;lv=st.lv;clutch=st.cl}}else if(league.seeds[a.d]){const st=matchStoryB(id);if(st)extra=st.t}
     if(!stats&&!extra)extra=`<span class="meta">${a.t?"Bale "+a.b+" · "+(SEASONS[season].times[a.t]||a.t):"No score yet"}</span>`;
     const isS=starred(id);
     return`<li class="myr${lv?" lv":""}${clutch?" clutch":""}"><button class="star${isS?" on":" tm"}" data-act="star" data-id="${id}" aria-label="${isS?"Unfollow":"Follow"} ${esc(a.n)}">${isS?"★":"☆"}</button>${av(a.n)}<div class="myn" data-act="scfocus" data-id="${id}"><div><b>${esc(a.n)}</b><span class="tag t-${a.d}">${DSHORT[a.d]}</span>${mineIds.includes(id)?'<span class="meta sm"> · your team</span>':""}</div>${stats}${extra?`<div class="mys">${lv?'<span class="lvdot">●</span> ':""}${extra}</div>`:""}</div><span class="mygo" data-act="scfocus" data-id="${id}" aria-hidden="true">›</span></li>`}).join("");
