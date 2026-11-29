@@ -672,7 +672,7 @@ function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isG
 function render(force){devApply();if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
-  document.body.classList.toggle("bb",r=="bigboard");if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();bbDemoCheck();bbNextAlert();return}
+  document.body.classList.toggle("bb",r=="bigboard");if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();tickSpeed();bbDemoCheck();bbNextAlert();return}
   view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():commishView());
 }
 
@@ -1746,6 +1746,9 @@ function bbRight(sc,P,liveIds){const F=scoresFeed();const items=[...F.filter(x=>
   let bottom;if(!items.length&&locked()){const sp=bbSpot(sc,P,liveIds);bottom=sp?`<div class="bbfsp">${sp}</div>`:""}else if(!locked())bottom=`<section class="bbqrbox"><div id="bbqr" role="img" aria-label="QR code for ${esc(siteHost())}"></div><div><div class="bbq1">Scan to join</div><div class="bbq2">${esc(siteHost())}</div></div></section>`;
   else{const sp=Math.floor(Date.now()/6e4)%2?bbSpot(sc,P,liveIds):"";bottom=sp?`<div class="bbfsp">${sp}</div>`:`<div class="nrbox"><h3>National Records</h3>${bbRecList()}</div>`}
   return`<aside class="bbfd">${feed}${bottom}</aside>`}
+/* Ticker moves at a steady reading speed however much text it has */
+const TICK_PX_PER_SEC=55;
+function tickSpeed(){document.querySelectorAll(".tickin").forEach(el=>{const w=el.scrollWidth/2;if(w>0)el.style.animationDuration=Math.max(30,Math.round(w/TICK_PX_PER_SEC))+"s"})}
 function bbFitFeed(){const box=$(".bbff");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
 function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=ES.ds.length>0;const qualMode=!em&&!ORDER.some(d=>league.seeds[d]);const maxRows=10;
   const list=teams.filter(t=>t.picks.some(Boolean)).map(t=>({...t,v:sc?teamTotal(t,P):teamProj(t)})).sort((a,b)=>b.v-a.v);
