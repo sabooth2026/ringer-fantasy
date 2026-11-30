@@ -1076,8 +1076,9 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
   const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["tools","⚙️ Tools"]];
-  const pullAge=eosLast?Math.round((Date.now()-eosLast)/60e3):null,stale=eosT&&pullAge!=null&&pullAge>6;
-  const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${eosT?(stale?"🔴 Auto-pull on but no pull for "+pullAge+" min":"🟢 Auto-pull on"):"⚪ Auto-pull off"}${eosLast?" · last pull "+(pullAge<1?"just now":pullAge+" min ago"):""}</span><span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
+  const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
+  const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
+  const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
   const nav=`<div class="cmtabs" role="tablist">${tabsDef.map(([k,l])=>`<button role="tab" aria-selected="${C==k}" class="${C==k?"on":""}" data-act="cmtab" data-t="${k}">${l}</button>`).join("")}</div>`;
   const intro=t=>`<p class="cmint">${t}</p>`;
   let body;
@@ -1115,8 +1116,12 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
   else body=intro("What you need during the tournament. Keep this open on the event laptop.")+`<h3 class="sec">Live scores from Eyes on Score</h3>
   <div class="imp eosbox"><p class="meta">Connected to the Eyes on Score scoreboard for <b>${esc((EOS_EVENT[season]||EOS_EVENT["2026"]).name)}</b>. Pulls adult qualification scores and bracket results straight from Eyes on Score.</p>
     <div class="row"><button class="btn" data-act="eospull" ${eosPulling?"disabled":""}>${eosPulling?"Pulling…":"Pull scores now"}</button>
-    <label class="chk"><input type="checkbox" id="eosauto" ${eosT?"checked":""}> Auto-pull every 2 minutes while the site is open on this device</label></div>
-    <p class="meta">${eosT?"Auto-pull is on. It keeps running on the Big Board too, so a laptop signed in as commissioner keeps scores updated by itself.":"Tip: turn on auto-pull on the laptop running the Big Board."}${eosLast?" Last pull: "+new Date(eosLast).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".":""}</p>
+    <label class="chk"><input type="checkbox" id="eosauto" ${eosT?"checked":""}> Auto-pull on this device</label></div>
+    <p class="meta">Pulls every minute while new scores are coming in, then slows to every 2–4 minutes when nothing changes (during shooting and between flights). Phones and TVs update the moment new scores are saved.</p>
+    ${eosT?`<p class="meta"><b>${iHoldPull()?"This device is pulling.":`Standby: ${esc((pullHolder()||{}).name||"another device")} is pulling. This device takes over automatically if that one stops for 5 minutes.`}</b>${iHoldPull()&&eosNext?" Next pull in about "+Math.max(1,Math.round((eosNext-Date.now())/60e3))+" min.":""}</p>`:""}
+    <p class="meta"><b>Backup:</b> turn on Auto-pull on a second device signed in as commissioner (another laptop, or your phone with this page open). Only one pulls at a time; the other takes over if the first goes to sleep or loses Wi-Fi.</p>
+    <div class="row"><label for="devname">This device's name</label><input id="devname" value="${esc(devName())}" maxlength="40" style="max-width:220px"><button class="btn ghost sm" data-act="devname">Save name</button></div>
+    <p class="meta sm">Keep the pulling laptop plugged in with sleep turned off. While Auto-pull is on and this page is showing, the site also asks the screen to stay awake.</p>
     ${eosRep?`<div class="rep">${eosRep}</div>`:""}</div>
 `+newsView()+`<h3 class="sec">TV screens</h3><p class="meta">Open this on a laptop connected to the TV at the venue and click Full screen. It updates itself every minute. Have a second TV? Put the Live Scoreboard on it: archery scores only, no fantasy.</p><div class="row"><a class="btn" href="#bigboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Big Board</a><a class="btn" href="#scoreboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Live Scoreboard</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemo" style="display:inline-flex;align-items:center;text-decoration:none">Preview an upset alert</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemorec" style="display:inline-flex;align-items:center;text-decoration:none">Preview a record alert</a></div>
 <label class="row" style="gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="bbtalk"${league.bbTalk?" checked":""} style="width:20px;height:20px"> Show trash talk on the Big Board <span class="meta">(it stays on the website either way)</span></label>
@@ -1258,6 +1263,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
     if(await saveExtra([...EXTRA,{n:r.n,d:sel.value,b:r.b,t:r.t,out:false}])){pasteRes=pasteRes.filter(x=>x!==r);toast("Added "+r.n+" to "+DIV[sel.value])}return}
   if(act=="exout"){const k=+b.dataset.k;const L=EXTRA.map((e,i)=>i==k?{...e,out:!e.out}:e);await saveExtra(L);return}
   if(act=="devoff"){devOff();return}
+  if(act=="devname"){const v=(document.getElementById("devname").value||"").trim().slice(0,40);try{v?localStorage.setItem("rfDevName",v):localStorage.removeItem("rfDevName")}catch{}toast("Device name saved");if(eosT&&iHoldPull())pullBeat();render(true);return}
   if(act=="cmtab"){e.preventDefault();schedRead();infoRead();cmTab=b.dataset.t;try{localStorage.setItem("rfCmTab",cmTab)}catch{}schedSkip=true;render(true);scrollTo(0,0);return}
   if(act=="evsched"||act=="evpay"){evTab=act=="evpay"?"pay":"sched";if(route()!="schedule"){e.preventDefault();location.hash="#schedule"}render(true);return}
   if(act=="ifsave"){infoRead();if(await saveInfo(infoDraft)){infoDraft=null;toast("Prizes and payouts saved")}schedSkip=true;render(true);return}
@@ -1423,7 +1429,24 @@ const divName=n=>{const k=String(n||"").toLowerCase();return k.startsWith("trad"
    Public scoreboard key from the EOS Scoreboard Site API documentation. Read-only. */
 const EOS_API="https://api.eyesonscore.com/api/",EOS_KEY="08a42685c4d02c948fd16848e38e194bab23d2ba90d390e14b772122f631c3b0b18f8cc3170040fa";
 const EOS_EVENT={"2026":{name:"2026 Texas Ringer"},"2025":{id:"V0V0bVVGaUNzUjZrajNQN0p4eUU3QT09",name:"2025 Texas Ringer"}};
-const eosIds={};let eosPulling=false,eosRep="",eosLast=0,eosT=null;
+const eosIds={};let eosPulling=false,eosRep="",eosLast=0,eosT=null,eosQuiet=0,eosNext=0,PULL=null,wakeL=null;
+/* Smart auto-pull: every 1 min while new scores are arriving, slowing to 2 then 4 min when quiet.
+   Any number of devices can have Auto-pull on; only one pulls at a time. The others stand by and
+   take over if the active one hasn't pulled for 5 minutes (laptop asleep, Wi-Fi down, page closed). */
+const PULL_FAST=60e3,PULL_MID=2*60e3,PULL_SLOW=4*60e3,PULL_TAKEOVER=5*60e3;
+const devId=(()=>{try{let v=localStorage.getItem("rfDevId");if(!v){v=Math.random().toString(36).slice(2,10);localStorage.setItem("rfDevId",v)}return v}catch{return "x"+Math.random().toString(36).slice(2,8)}})();
+function devName(){try{const v=localStorage.getItem("rfDevName");if(v)return v}catch{}const u=navigator.userAgent;return /iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android phone":/Mac/.test(u)?"Mac":/Windows/.test(u)?"Windows laptop":"This device"}
+const pullShared=()=>mode=="shared"&&!devTest;
+function pullHolder(){return PULL&&PULL.dev?PULL:null}
+function iHoldPull(){const h=pullHolder();return !pullShared()||!h||h.dev==devId||Date.now()-(h.at||0)>PULL_TAKEOVER}
+async function pullBeat(){if(!pullShared())return;const d={dev:devId,name:devName().slice(0,40),at:Date.now()};PULL=d;try{await fs.setDoc(fs.doc(db,"league","pull"),d)}catch(e){console.warn("pull beat",e&&e.code)}}
+function eosSchedule(ms){clearTimeout(eosT);eosNext=Date.now()+ms;eosT=setTimeout(eosTick,ms)}
+async function eosTick(){if(!eosAutoOn()){eosT=null;return}
+  if(!iHoldPull()){const h=pullHolder();eosSchedule(Math.max(15e3,Math.min(PULL_FAST,(h.at+PULL_TAKEOVER)-Date.now()+2e3)));if(route()=="commish")render(true);return}
+  const changed=await doPullEOS(false);eosQuiet=changed?0:eosQuiet+1;
+  eosSchedule(changed?PULL_FAST:eosQuiet<3?PULL_MID:PULL_SLOW)}
+async function wakeOn(){try{if(navigator.wakeLock&&!wakeL&&document.visibilityState=="visible"){wakeL=await navigator.wakeLock.request("screen");wakeL.addEventListener("release",()=>{wakeL=null})}}catch{}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"&&eosAutoOn()&&eosT){wakeOn();if(Date.now()>eosNext)eosSchedule(1e3)}});
 async function eosPost(path){const r=await fetch(EOS_API+path,{method:"POST",headers:{Authorization:"Bearer "+EOS_KEY},cache:"no-store"});const j=await r.json();if(j.status_code&&j.status_code!=200)throw new Error(j.message||"Eyes on Score error");return j.data}
 async function eosEventId(){const ev=EOS_EVENT[season]||EOS_EVENT["2026"];if(ev.id)return ev.id;if(eosIds[season])return eosIds[season];
   for(const st of ["ongoing","upcoming","completed"]){const d=await eosPost(`tournament_list?is_private=false&page=1&tournament_status=${st}&source=globalSearch&search=${encodeURIComponent(ev.name)}`);
@@ -1458,13 +1481,13 @@ function buildLive(ev){const divs={};
 async function writeLive(L){const body=JSON.stringify(L.divs);if(live&&live.season==L.season&&JSON.stringify(live.divs)==body)return;const doc={season:L.season,at:Date.now(),divs:body};
   if(devTest){devSave({live:doc});live=cleanLive(doc);return}if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(fs.doc(db,"league","live"),doc)}catch(e){console.warn("live",e&&e.code)}}
 function cleanLive(d){if(!d||!d.divs)return null;try{return{season:String(d.season||""),at:+d.at||0,divs:typeof d.divs=="string"?JSON.parse(d.divs):d.divs}}catch{return null}}
-async function doPullEOS(loud){if(eosPulling||!isAdmin)return;eosPulling=true;if(route()=="commish")render(true);
-  try{const ev=await fetchEOS();const [L,h]=applyFeed(ev);eosLast=Date.now();await writeLive(buildLive(ev));
+async function doPullEOS(loud){if(eosPulling||!isAdmin)return false;eosPulling=true;let changed=false;if(route()=="commish")render(true);
+  try{const ev=await fetchEOS();const [L,h]=applyFeed(ev);eosLast=Date.now();const lv=buildLive(ev);changed=!(live&&live.season==lv.season&&JSON.stringify(live.divs)==JSON.stringify(lv.divs));await writeLive(lv);
     if(!L)eosRep="<b>Connected to Eyes on Score.</b> No qualification scores have been posted for this event yet.";
-    else{const same=["scores","xs","qr","seeds","elim"].every(k=>JSON.stringify(L[k])==JSON.stringify(league[k]));if(!same)await writeLeague(L);eosRep=h+(same?" Nothing new since the last pull.":"")}}
+    else{const same=["scores","xs","qr","seeds","elim"].every(k=>JSON.stringify(L[k])==JSON.stringify(league[k]));if(!same){changed=true;await writeLeague(L)}eosRep=h+(same?" Nothing new since the last pull.":"")}}
   catch(e){eosRep=`<b>Couldn't get scores from Eyes on Score.</b> ${esc(e&&e.message||"Check your connection and try again.")}`}
-  eosPulling=false;if(route()=="commish")render(true)}
-function eosAutoSet(on){clearInterval(eosT);eosT=null;try{localStorage.setItem("rfEOSAuto",on?"1":"")}catch{}if(on){eosT=setInterval(()=>doPullEOS(false),2*60e3);doPullEOS(false)}}
+  await pullBeat();eosPulling=false;if(route()=="commish")render(true);return changed}
+function eosAutoSet(on){clearTimeout(eosT);eosT=null;eosQuiet=0;try{localStorage.setItem("rfEOSAuto",on?"1":"")}catch{}if(on){wakeOn();eosSchedule(500)}else{try{wakeL&&wakeL.release()}catch{}wakeL=null}}
 function eosAutoOn(){try{return localStorage.getItem("rfEOSAuto")=="1"}catch{return false}}
 function applyFeed(ev){const L={...league,scores:{...league.scores},xs:{...league.xs},qr:{...league.qr},seeds:{...league.seeds},elim:JSON.parse(JSON.stringify(league.elim))};
   let nq=0,nw=0;const miss=new Set(),unplaced=[],seeded=[];const real=p=>p&&p.name&&p.name.toUpperCase()!="BYE";
@@ -2054,6 +2077,7 @@ buildProj();render(true);
       if(authUser&&!loadedMine&&teamsLoaded&&extrasLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
       overlayMine();if(devTest)devTeamsApply();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
+  fs.onSnapshot(fs.doc(db,"league","pull"),s=>{PULL=s.exists()?s.data():null;if(route()=="commish")render()},e=>console.warn("pull",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","info"),s=>{realInfo=cleanInfo(s.exists()?s.data():null);if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","schedule"),s=>{const d=s.exists()?s.data():null;realSched=cleanSched(d);if(!devTest){SCHED=realSched;schedAt=d&&d.at||0}if(["schedule","commish"].includes(route())&&!schedDraft)render()},e=>console.warn("schedule",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","news"),s=>{realNews=cleanNews(s.exists()?s.data():null);NEWS=devTest?devNews():realNews;if(["results","commish","bigboard","scoreboard"].includes(route()))render()},e=>console.warn("news",e&&e.code));
