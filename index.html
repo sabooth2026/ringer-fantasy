@@ -458,6 +458,14 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .bbw.v2.em .bbst{flex:0 0 24%}.bbw.v2.em .bbfd{flex:0 0 20%}.bbw.v2.em .bbm{display:none}.bbw.v2.em .bbd{width:.78vw;height:.78vw;font-size:.7vw}.bbw.v2.em .bbd.md{width:.95vw}.bbw.v2.em .bbdots{gap:.22vw}.bbw.v2.em .bbn2 .bbal{font-size:.7vw;margin-left:.35vw}
 .bbw.v2 .bbhalf .bbown.z{display:none}.bbw.v2 .bbhalf .bbbr .sbav{width:1.3vw;height:1.3vw}.bbw.v2 .bbhalf{padding:1vh .6vw}.bbw.v2 .bbsplit{gap:.8vw}.bbw.v2 .bbmt tbody th .tag{font-size:.7vw}.bbw.v2 .bbmc b{font-size:1.05vw}
 .qx{justify-content:flex-start;gap:.2vh}.qx .qe{margin:.1vh 0 .3vh;font-size:.72vw}.qx .qxt{font-size:.9vw}.qlr{padding:0;line-height:1.25}
+/* Schedule */
+.schw{max-width:760px}.schh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.schh h2{margin:0}.schnote{background:#1a1406;border:1px solid #6b5310;border-radius:10px;padding:10px 14px;color:#f3dfa0}
+.schd{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0}.schd h3{margin:0 0 4px;font-size:20px}.schd h3 span{font-weight:400;color:var(--red);font-size:15px;margin-left:6px;text-transform:uppercase;letter-spacing:.06em}
+.schdn{color:var(--mut);font-size:14px;margin:2px 0 8px}.schl{list-style:none;margin:0;padding:0}.schl li{display:flex;align-items:baseline;gap:14px;padding:9px 0;border-top:1px solid #222}.schl li:first-child{border-top:none}
+.schl b{flex:0 0 108px;font-family:Forum,serif;font-weight:400;font-size:20px;color:#ffc72c}.schl span{flex:1}.schl li.on{background:linear-gradient(90deg,rgba(225,6,0,.15),transparent);margin:0 -16px;padding:9px 16px}
+.schl .schnow{flex:none;color:#ff6b6b;font-weight:700;font-size:13px}.schl .schnx{flex:none;color:#e8b93a;font-weight:700;font-size:13px}
+.sced{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}.sceday{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.scer{display:flex;gap:6px;align-items:center}.sce.t{flex:0 0 120px;min-width:0}.sce.w2{flex:1;min-width:0}.sce.w{width:100%;box-sizing:border-box}
+.schl b{white-space:nowrap}@media(max-width:560px){.schl b{flex-basis:104px;font-size:16px}.schl li{gap:10px}.scer{flex-wrap:wrap}.scer .sce.t{flex:1 1 40%}.scer .sce.w2{flex:1 1 100%;order:3}}
 /* Live Scoreboard */
 .sbw .bbmain{gap:1.2vw;padding:1.3vh 2vw 1vh}.sbw .qe{color:#888;font-size:.8vw}
 .sbq{flex:1;min-width:0;display:grid;grid-template-columns:repeat(5,1fr);gap:.8vw}
@@ -681,22 +689,22 @@ function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");cl
 function lockText(){if(locked())return"Lineups locked";const ms=LOCK-Date.now();const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);
   return"Lineups lock in "+(d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m")}
 function header(){$("#sub").textContent=SEASONS[season].label+" · "+A.length+" archers across 5 adult divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
-  const r=route();const tabs=[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["archers","Archers"],["standings","Standings"]];tabs.push(["awards","Awards"]);tabs.push(["rules","How it works"]);
+  const r=route();const tabs=[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Schedule"],["archers","Archers"],["standings","Standings"]];tabs.push(["awards","Awards"]);tabs.push(["rules","How it works"]);
   if(isAdmin||mode=="local")tabs.push(["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())} · <button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk" href="#team">Sign in</a>`:"");
   $("#nav").innerHTML=tabs.map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}${h=="live"&&liveNow()?" lvon":""}">${h=="live"&&liveNow()?'<span class="lvdot" aria-hidden="true"></span>':""}${l}${h=="standings"&&wallNew()?`<span class="ndot" aria-label="${wallNew()} new trash talk posts"></span>`:""}</a>`).join("")}
-const ROUTES=["team","live","archers","results","standings","awards","rules","commish","bigboard","scoreboard"];
+const ROUTES=["team","live","archers","results","schedule","standings","awards","rules","commish","bigboard","scoreboard"];
 const isGuest=()=>mode=="shared"&&!authUser&&locked();
 let follow=null;try{follow=localStorage.getItem("rfFollow")}catch{}
 const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isGuest()?"live":"team")}
 
-function render(force){devApply();if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
+function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard");if(r=="scoreboard"){view.innerHTML=scoreBoardView();sbFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();tickSpeed();bbDemoCheck();bbNextAlert();return}
-  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():commishView());
+  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():commishView());
 }
 
 function notes(){let s="";
@@ -1053,7 +1061,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
     <details class="emd" id="rmd"${rmOpen?" open":""}><summary>${rmOpen?"Hide":"Show"} the list: ${rmRows.length} team${rmRows.length==1?"":"s"}</summary>
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
-  return`<h2>Commissioner</h2>${newsView()}${check}${season=="2026"?extraView():""}${emails}${remove}<h3 class="sec">Big Board (TV mode)</h3><p class="meta">Open this on a laptop connected to the TV at the venue and click Full screen. It updates itself every minute. Have a second TV? Put the Live Scoreboard on it: archery scores only, no fantasy.</p><div class="row"><a class="btn" href="#bigboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Big Board</a><a class="btn" href="#scoreboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Live Scoreboard</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemo" style="display:inline-flex;align-items:center;text-decoration:none">Preview an upset alert</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemorec" style="display:inline-flex;align-items:center;text-decoration:none">Preview a record alert</a></div>
+  return`<h2>Commissioner</h2>${newsView()}${schedEditView()}${check}${season=="2026"?extraView():""}${emails}${remove}<h3 class="sec">Big Board (TV mode)</h3><p class="meta">Open this on a laptop connected to the TV at the venue and click Full screen. It updates itself every minute. Have a second TV? Put the Live Scoreboard on it: archery scores only, no fantasy.</p><div class="row"><a class="btn" href="#bigboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Big Board</a><a class="btn" href="#scoreboard" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Open the Live Scoreboard</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemo" style="display:inline-flex;align-items:center;text-decoration:none">Preview an upset alert</a><a class="btn ghost" href="#bigboard" target="_blank" rel="noopener" data-act="bbdemorec" style="display:inline-flex;align-items:center;text-decoration:none">Preview a record alert</a></div>
 <label class="row" style="gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="bbtalk"${league.bbTalk?" checked":""} style="width:20px;height:20px"> Show trash talk on the Big Board <span class="meta">(it stays on the website either way)</span></label>
   <div class="row"><label for="lock">Lineup lock</label><select id="lock"><option value="auto"${league.lock=="auto"?" selected":""}>Automatic (Fri 2:00 PM)</option><option value="locked"${league.lock=="locked"?" selected":""}>Locked now</option><option value="open"${league.lock=="open"?" selected":""}>Keep open</option></select></div>
   <h3 class="sec">Live scores from Eyes on Score</h3>
@@ -1102,15 +1110,54 @@ async function writeLeague(next){if(devTest){devSave({league:next});league=clean
 let devTest=false,realLeague=null,realLive=null;try{devTest=localStorage.getItem("rfDevTest")=="1"}catch{}
 function devLoad(){try{return JSON.parse(localStorage.getItem("rfDevTestData")||"{}")}catch{return{}}}
 function devSave(p){try{localStorage.setItem("rfDevTestData",JSON.stringify({...devLoad(),...p}))}catch{}}
-function devOn(){devTest=true;NEWS=devNews();try{localStorage.setItem("rfDevTest","1")}catch{}const T=TEST25;const st={season:"2025",link:"",scores:{...T.scores},xs:{...T.xs},qr:{},seeds:JSON.parse(JSON.stringify(T.seeds)),elim:JSON.parse(JSON.stringify(T.elim)),lock:"locked",bbTalk:league.bbTalk};
+function devOn(){devTest=true;NEWS=devNews();SCHED=loadLocalSched();schedDraft=null;try{localStorage.setItem("rfDevTest","1")}catch{}const T=TEST25;const st={season:"2025",link:"",scores:{...T.scores},xs:{...T.xs},qr:{},seeds:JSON.parse(JSON.stringify(T.seeds)),elim:JSON.parse(JSON.stringify(T.elim)),lock:"locked",bbTalk:league.bbTalk};
   try{localStorage.setItem("rfDevTestData",JSON.stringify({league:st}))}catch{}league=cleanLeague(st);live=null;devTeamsApply();buildProj();render(true);toast("Test mode is on for this device only, with 2025 results and sample teams loaded.")}
-function devOff(){NEWS=realNews;devTest=false;try{localStorage.removeItem("rfDevTest");localStorage.removeItem("rfDevTestData")}catch{}league=cleanLeague(realLeague);live=cleanLive(realLive);if(typeof teamsRaw!="undefined"&&teamsRaw&&mode=="shared")teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));if(authUser)adoptMine();else if(realMe)me=realMe;realMe=null;if(mode=="local"){me=cleanTeam(me,"me");me.id="me";teams=[me]}overlayMine();buildProj();render(true);toast("Test mode off. You're back on the real site.")}
+function devOff(){NEWS=realNews;SCHED=realSched;schedDraft=null;devTest=false;try{localStorage.removeItem("rfDevTest");localStorage.removeItem("rfDevTestData")}catch{}league=cleanLeague(realLeague);live=cleanLive(realLive);if(typeof teamsRaw!="undefined"&&teamsRaw&&mode=="shared")teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));if(authUser)adoptMine();else if(realMe)me=realMe;realMe=null;if(mode=="local"){me=cleanTeam(me,"me");me.id="me";teams=[me]}overlayMine();buildProj();render(true);toast("Test mode off. You're back on the real site.")}
 let realMe=null;
 function devTeamsApply(){if(!devTest||season!="2025")return;if(!realMe)realMe=me;const ds=ORDER.map(d=>A.filter(a=>a.d==d));
   const NM=["Bale Raisers","Quiver Kings","Nock Outs","Arrow Heads","Paper Punchers","Fletch Life","X Marks","Ringer Rookies","Spot On"];
   const mk=k=>{const p=ds.map(l=>l[(k*3+1)%l.length].id);p.push(ds[k%5][(k*5+3)%ds[k%5].length].id,ds[(k+2)%5][(k*7+2)%ds[(k+2)%5].length].id);return[...new Set(p)].concat(Array(7).fill(null)).slice(0,7)};
   teams=NM.map((n,k)=>{const picks=mk(k+1);return{id:"dev"+k,name:n,owner:"Sample "+(k+1),picks,cap:picks[k%7]||picks[0],at:1000+k}});
   const mp=mk(0);me={name:"My test team",picks:mp,cap:mp[0]};const mid=(typeof myId!="undefined"&&myId)||"me";teams.push({id:mid,owner:"You",name:me.name,picks:[...mp],cap:mp[0],at:999})}
+/* ===== Event schedule (commissioner can edit) ===== */
+const SCHED_DEFAULT={note:"",days:[
+ {h:"Friday/Saturday, Dec 4–5, 2026",sub:"Qualifications",note:"Qualification line times",items:[{t:"Fri 2:00 PM",w:"Qualification line"},{t:"Fri 6:00 PM",w:"Qualification line"},{t:"Sat 8:00 AM",w:"Qualification line"},{t:"Sat 12:00 PM",w:"Qualification line"},{t:"Sat 4:00 PM",w:"Qualification line"}]},
+ {h:"Sunday, Dec 6, 2026",sub:"Eliminations",note:"Tentative top 3 finals schedule. Times and elimination rounds can still change.",items:[{t:"7:00 AM",w:"Barebow and Traditional Top 16"},{t:"9:00 AM",w:"Finals: Barebow"},{t:"9:45 AM",w:"Finals: Traditional"},{t:"10:30 AM",w:"Recurve / Bowhunter Top 16"},{t:"1:00 PM",w:"Finals: Recurve"},{t:"1:45 PM",w:"Finals: Bowhunter"},{t:"3:00 PM",w:"Freestyle Compound Top 16"},{t:"4:30 PM",w:"Finals: Freestyle Compound"}]}]};
+let SCHED=null,realSched=null,schedDraft=null,schedAt=0,schedSkip=false;
+const cleanSched=d=>{if(!d||!Array.isArray(d.days))return null;const S=(x,n)=>String(x??"").trim().slice(0,n);
+  return{note:S(d.note,300),days:d.days.slice(0,10).map(x=>({h:S(x?.h,80),sub:S(x?.sub,60),note:S(x?.note,300),items:(Array.isArray(x?.items)?x.items:[]).slice(0,40).map(i=>({t:S(i?.t,30),w:S(i?.w,140)})).filter(i=>i.t||i.w)})).filter(x=>x.h||x.items.length)}};
+const devSchedKey=()=>mode=="local"&&!devTest?"rfSched":"rfDevSched";
+const loadLocalSched=()=>{try{return cleanSched(JSON.parse(localStorage.getItem(devSchedKey())||"null"))}catch{return null}};
+const sched=()=>SCHED||SCHED_DEFAULT;
+function saveSched(d){d=cleanSched(d);if(!d)return Promise.resolve(false);
+  if(mode=="local"||devTest){try{localStorage.setItem(devSchedKey(),JSON.stringify(d))}catch{}SCHED=d;schedAt=Date.now();return Promise.resolve(true)}
+  return fs.setDoc(fs.doc(db,"league","schedule"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit the schedule.":"Couldn't save. Try again.");return false})}
+/* Read times like "Fri 2:00 PM" or "9:45 AM" (day taken from the section heading) to tag Now / Up next */
+function schedTimes(){const S=sched(),out=[];const base={fri:[2026,11,4],sat:[2026,11,5],sun:[2026,11,6]};
+  S.days.forEach((d,di)=>{const dh=(d.h||"").toLowerCase();const dk=/sun/.test(dh)?"sun":/sat/.test(dh)&&!/fri/.test(dh)?"sat":"fri";
+    d.items.forEach((it,ii)=>{const m=String(it.t).match(/^\s*(fri|sat|sun)?[a-z]*\.?\s*(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m/i);if(!m)return;const k=(m[1]||dk).toLowerCase();
+      const b=base[k];const h=(+m[2])%12+(/p/i.test(m[4])?12:0);out.push({di,ii,ms:new Date(b[0],b[1],b[2],h,+(m[3]||0)).getTime()})})});
+  return out.sort((a,b)=>a.ms-b.ms)}
+function schedNow(){const T=schedTimes(),now=Date.now();let cur=null,nx=null;for(const x of T){if(x.ms<=now)cur=x;else{nx=x;break}}if(cur&&now-cur.ms>3*3600e3)cur=null;return{cur,nx}}
+function scheduleView(){const S=sched(),{cur,nx}=schedNow();const isC=mode=="local"||isAdmin;
+  const on=(x,di,ii)=>x&&x.di==di&&x.ii==ii;
+  return`<div class="schw"><div class="schh"><h2>Schedule</h2><span class="mut sm">All times Central${schedAt?` · updated ${ago(schedAt)}`:""}</span></div>
+  ${S.note?`<p class="schnote">${esc(S.note)}</p>`:""}
+  ${S.days.map((d,di)=>`<section class="schd"><h3>${esc(d.h)}${d.sub?` <span>${esc(d.sub)}</span>`:""}</h3>${d.note?`<p class="schdn">${esc(d.note)}</p>`:""}
+    <ol class="schl">${d.items.map((it,ii)=>`<li class="${on(cur,di,ii)?"on":""}"><b>${esc(it.t)}</b><span>${esc(it.w)}</span>${on(cur,di,ii)?'<span class="schnow">● Now</span>':on(nx,di,ii)?'<span class="schnx">Up next</span>':""}</li>`).join("")}</ol></section>`).join("")}
+  ${isC?`<p class="meta sm">Commissioner: edit this on the <a href="#commish">Commissioner</a> tab.</p>`:""}</div>`}
+function schedEditView(){const D=schedDraft||(schedDraft=JSON.parse(JSON.stringify(sched())));
+  const inp=(id,v,ph,cls="")=>`<input class="sce ${cls}" data-k="${id}" value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
+  return`<h3 class="sec">Schedule</h3><p class="meta">Shows on the Schedule tab for everyone. Edit any time, add or remove rows, then click Save. Times written like "9:45 AM" or "Fri 2:00 PM" get a "Now" / "Up next" tag automatically.${devTest?" Test mode: changes stay on this device.":""}</p>
+  <div class="sced">${inp("note",D.note,"Note at the top (optional), e.g. Times can change. Check back here.","w")}
+  ${D.days.map((d,di)=>`<div class="sceday"><div class="scer">${inp(`d${di}.h`,d.h,"Day, e.g. Sunday, Dec 6, 2026","w2")}${inp(`d${di}.sub`,d.sub,"Label, e.g. Eliminations","t")}<button class="btn ghost sm" data-act="scedel" data-d="${di}">Remove day</button></div>
+    ${inp(`d${di}.note`,d.note,"Day note (optional)","w")}
+    ${d.items.map((it,ii)=>`<div class="scer">${inp(`d${di}.i${ii}.t`,it.t,"Time","t")}${inp(`d${di}.i${ii}.w`,it.w,"What's happening","w2")}<button class="btn ghost sm" data-act="sceup" data-d="${di}" data-i="${ii}" aria-label="Move up"${ii?"":" disabled"}>↑</button><button class="btn ghost sm" data-act="scerm" data-d="${di}" data-i="${ii}" aria-label="Remove this time">✕</button></div>`).join("")}
+    <div><button class="btn ghost sm" data-act="sceadd" data-d="${di}">+ Add a time</button></div></div>`).join("")}
+  <div class="row"><button class="btn ghost sm" data-act="sceday">+ Add a day</button></div>
+  <div class="row"><button class="btn" data-act="scesave">Save schedule</button><button class="btn ghost" data-act="scereset">Undo changes</button><a class="btn ghost" href="#schedule" style="text-decoration:none;display:inline-flex;align-items:center">View Schedule tab</a></div></div>`}
+function schedRead(){if(!schedDraft)return;document.querySelectorAll(".sce").forEach(el=>{const k=el.dataset.k,v=el.value;if(k=="note"){schedDraft.note=v;return}
+  const m=k.match(/^d(\d+)\.(?:i(\d+)\.)?(\w+)$/);if(!m)return;const d=schedDraft.days[+m[1]];if(!d)return;if(m[2]!=null){const it=d.items[+m[2]];if(it)it[m[3]]=v}else d[m[3]]=v})}
 /* Commissioner posts in Live Scores "What's happening" */
 const NEWS_IC=[["📣","Announcement"],["🏆","Record"],["🔥","Hot"],["⚡","Upset"],["🎯","Shoot-off"],["👑","Leader"],["🥇","Medal"],["⭐","Shout-out"],["⏰","Schedule"],["🌧️","Weather"]];
 let NEWS=[],realNews=[];
@@ -1154,6 +1201,15 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
     if(await saveExtra([...EXTRA,{n:r.n,d:sel.value,b:r.b,t:r.t,out:false}])){pasteRes=pasteRes.filter(x=>x!==r);toast("Added "+r.n+" to "+DIV[sel.value])}return}
   if(act=="exout"){const k=+b.dataset.k;const L=EXTRA.map((e,i)=>i==k?{...e,out:!e.out}:e);await saveExtra(L);return}
   if(act=="devoff"){devOff();return}
+  if(act&&act.startsWith("sce")){schedRead();const D=schedDraft,di=+b.dataset.d,ii=+b.dataset.i;
+    if(act=="sceadd")D.days[di].items.push({t:"",w:""});
+    else if(act=="scerm")D.days[di].items.splice(ii,1);
+    else if(act=="sceup"&&ii>0){const x=D.days[di].items;[x[ii-1],x[ii]]=[x[ii],x[ii-1]]}
+    else if(act=="scedel"){if(D.days[di].items.some(i=>i.t||i.w)&&b.dataset.sure!="1"){b.dataset.sure="1";b.textContent="Click again to remove";return}D.days.splice(di,1)}
+    else if(act=="sceday")D.days.push({h:"",sub:"",note:"",items:[{t:"",w:""}]});
+    else if(act=="scereset")schedDraft=null;
+    else if(act=="scesave"){if(await saveSched(D)){schedDraft=null;toast("Schedule saved")}}
+    schedSkip=true;render(true);return}
   if(act=="cnpost"){const g=id=>document.getElementById(id);const n={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ic:g("cni").value,h:g("cnh").value.trim(),sub:g("cns").value.trim(),pin:g("cnpin").checked,at:Date.now()};
     if(!n.h){toast("Type a headline first.");return}newsDraft={ic:n.ic,h:n.h,sub:n.sub,pin:n.pin};if(await saveNews([n,...NEWS])){newsDraft={ic:"📣",h:"",sub:"",pin:false};toast("Posted to What's happening");render(true)}return}
   if(act=="cndel"){await saveNews(NEWS.filter(n=>n.id!=b.dataset.id));return}
@@ -1913,7 +1969,7 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);toast("Cop
   const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Copied. Paste into the BCC line of your email.")}catch{toast("Couldn't copy. Select the emails and copy them yourself.")}ta.remove()}
 
 function startLocal(){if(mode=="shared")return;mode="local";isAdmin=true;
-  try{EXTRA=cleanExtra({list:JSON.parse(localStorage.getItem("rfExtra")||"[]")});extrasLoaded=true;buildPool(season||"2026")}catch{extrasLoaded=true}NEWS=devNews();
+  try{EXTRA=cleanExtra({list:JSON.parse(localStorage.getItem("rfExtra")||"[]")});extrasLoaded=true;buildPool(season||"2026")}catch{extrasLoaded=true}NEWS=devNews();SCHED=loadLocalSched();
   try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d){league=cleanLeague(d.league);me=cleanTeam(d.me,"me")}}catch{}
   try{const d=JSON.parse(localStorage.getItem(LSP)||"null");if(d){posts=(d.posts||[]).map(p=>cleanPost(p,p.id));reacts=d.reacts||[]}}catch{}
   me.id="me";teams=[me];render(true)}
@@ -1935,6 +1991,7 @@ buildProj();render(true);
       if(authUser&&!loadedMine&&teamsLoaded&&extrasLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
       overlayMine();if(devTest)devTeamsApply();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
+  fs.onSnapshot(fs.doc(db,"league","schedule"),s=>{const d=s.exists()?s.data():null;realSched=cleanSched(d);if(!devTest){SCHED=realSched;schedAt=d&&d.at||0}if(["schedule","commish"].includes(route())&&!schedDraft)render()},e=>console.warn("schedule",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","news"),s=>{realNews=cleanNews(s.exists()?s.data():null);NEWS=devTest?devNews():realNews;if(["results","commish","bigboard","scoreboard"].includes(route()))render()},e=>console.warn("news",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","extra"),s=>{const L=cleanExtra(s.exists()?s.data():null);const first=!extrasLoaded;extrasLoaded=true;
       if(first||JSON.stringify(L)!=JSON.stringify(EXTRA))applyExtra(L);
