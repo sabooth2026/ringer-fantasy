@@ -139,9 +139,9 @@ body.bb header,body.bb footer{display:none}body.bb main.band{padding:0}body.bb .
 .stl{font-size:1.15vw;margin:.6vh 0 .4vh;color:#ffd0d0}.stl b{color:#fff}
 .stm{font-size:.9vw;color:var(--mut)}
 .bbst{display:flex;flex-direction:column;min-height:0}
-.bbrest{position:relative;height:4.6vh;border-bottom:1px solid #222;flex:none}
-.rsp{position:absolute;inset:0;display:none;align-items:center;gap:2.2vw;padding:0 .6vw;font-size:1.15vw;color:#cfcfcf;white-space:nowrap;overflow:hidden}.rsp.on{display:flex}
-.rsp i{font-style:normal;color:var(--mut);font-family:Forum,serif;font-size:1.4vw}.rsp b{font-family:Forum,serif;font-weight:400;font-size:1.4vw;color:#fff;margin-left:.3vw}
+.bbrest{position:relative;height:13vh;border-bottom:1px solid #222;flex:none;overflow:hidden}
+.rsp{position:absolute;inset:0;display:none;grid-template-columns:1fr;grid-template-rows:auto 1fr 1fr 1fr;align-items:center;padding:.4vh .6vw;font-size:1.05vw;color:#cfcfcf;white-space:nowrap;animation:rsin .5s ease}.rsh{grid-column:1/-1;font-size:.7vw;color:var(--mut);letter-spacing:.04em}.rsp span{display:flex;align-items:baseline;gap:.4vw;min-width:0;line-height:1.05}.bbrest .rsp i,.bbrest .rsp b{font-size:1.15vw}.bbrest .rsp{padding:.3vh .6vw .6vh;row-gap:.2vh}.rsp u{text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}@keyframes rsin{from{opacity:0;transform:translateY(.8vh)}to{opacity:1;transform:none}}.rsp.on{display:grid}
+.rsp i{font-style:normal;color:var(--mut);font-family:Forum,serif;font-size:1.4vw}.rsp b{font-family:Forum,serif;font-weight:400;font-size:1.3vw;color:#fff;flex:none}
 .bbw.tk .bbr{height:5.4vh}.bbw.tk .bbr .bbk{font-size:2.2vw}.bbw.tk .bbr .bbn b{font-size:1.5vw}.bbw.tk .bbr .bbp{font-size:2vw}
 .bbtalk{flex:1;min-height:0;overflow:hidden;margin-top:1.4vh;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1vh 1.3vw}
 .bbtalk .bbsh h2{font-size:1.9vw;margin:0}.bbtalk .bbsh span{color:var(--mut);font-size:.95vw}
@@ -440,7 +440,7 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .bbw.v2 .bbmain{gap:1.2vw;padding:1.3vh 2vw 1vh}
 .bbw.v2 .bbst{flex:0 0 27%}.bbw.v2 .bbsh h2{font-size:1.6vw;white-space:nowrap}.bbw.v2 .bbsh>span{font-size:.75vw}
 .bbw.v2 .bbr{height:6.2vh}.bbw.v2 .bbr .bbk{font-size:2vw;width:2.6vw}.bbw.v2 .bbr .bbn b{font-size:1.3vw;max-width:100%;overflow:hidden;text-overflow:ellipsis}.bbw.v2 .bbr .bbn>span{display:none}.bbw.v2 .bbr .bbn>.bbdots{display:flex}.bbw.v2 .bbr .bbp{font-size:1.75vw;width:5.4vw}.bbw.v2 .bbr .bbm{width:2.6vw;font-size:.85vw}
-.bbw.v2.em .bbr{height:6.4vh}.bbw.v2 .bbhd{font-size:.75vw}
+.bbw.v2.em .bbr{height:6.4vh}.bbw.v2 .bbst:has(.bbrest) .bbr{height:5.5vh}.bbw.v2 .bbst:has(.bbrest) .bbr .bbk{font-size:1.8vw}.bbw.v2 .bbst:has(.bbrest) .bbr .bbp{font-size:1.6vw}.bbw.v2 .bbhd{font-size:.75vw}
 .bbct{flex:1;min-width:0;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.2vh 1.1vw;display:flex;flex-direction:column;overflow:hidden}
 .bbch{display:flex;align-items:baseline;gap:1vw;white-space:nowrap}.bbch h2{font-size:1.8vw;margin:0}.bbch .lv{color:#ff6b6b;font-weight:700;font-size:.95vw}.bbch .nx{color:#e8b93a;font-weight:700;font-size:.95vw}.bbcs{color:var(--mut);font-size:.75vw;margin:.2vh 0 1vh}
 .qg{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:.9vh .8vw}.qd{background:#0d0d0f;border:1px solid #222;border-radius:10px;padding:.8vh .7vw;display:flex;flex-direction:column;justify-content:space-around;min-height:0;overflow:hidden}
@@ -1740,9 +1740,9 @@ let stI=0;
 setInterval(()=>{const cs=document.querySelectorAll(".bbstk .spc");if(cs.length<2)return;stI=(stI+1)%cs.length;cs.forEach((c,i)=>c.classList.toggle("on",i==stI));document.querySelectorAll(".bbstk .spd i").forEach((d,i)=>d.classList.toggle("on",i==stI))},15e3);
 /* Standings beyond the top 8, cycling */
 let rsI=0;
-function bbRest(list,cur,sc,from){const rest=list.slice(from);if(!rest.length)return"";const pages=[];for(let i=0;i<rest.length;i+=4)pages.push(rest.slice(i,i+4));rsI%=pages.length;
-  return`<div class="bbrest">${pages.map((pg,i)=>`<div class="rsp${i==rsI?" on":""}">${pg.map(t=>`<span><i>${cur[t.id]}.</i> ${esc(t.name||"Unnamed team")} <b>${sc?fmt(t.v):Math.round(t.v)}</b></span>`).join("")}</div>`).join("")}</div>`}
-setInterval(()=>{const cs=document.querySelectorAll(".bbrest .rsp");if(cs.length<2)return;rsI=(rsI+1)%cs.length;cs.forEach((c,i)=>c.classList.toggle("on",i==rsI))},6e3);
+function bbRest(list,cur,sc,from){const rest=list.slice(from);if(!rest.length)return"";const pages=[];for(let i=0;i<rest.length;i+=3)pages.push(rest.slice(i,i+3));rsI%=pages.length;
+  return`<div class="bbrest">${pages.map((pg,i)=>`<div class="rsp${i==rsI?" on":""}"><div class="rsh">Ranks ${cur[pg[0].id]}–${cur[pg[pg.length-1].id]} of ${list.length}${pages.length>1?` · page ${i+1}/${pages.length}`:""}</div>${pg.map(t=>`<span><i>${cur[t.id]}.</i><u>${esc(t.name||"Unnamed team")}</u><b>${sc?fmt(t.v):Math.round(t.v)}</b></span>`).join("")}</div>`).join("")}</div>`}
+setInterval(()=>{const cs=document.querySelectorAll(".bbrest .rsp");if(cs.length<2)return;rsI=(rsI+1)%cs.length;cs.forEach((c,i)=>c.classList.toggle("on",i==rsI))},5e3);
 /* Trash talk box under the standings */
 let talkLast=null,talkAt=0;
 function bbFitTalk(){const box=$(".bbtalk");if(!box)return;const lim=box.getBoundingClientRect().bottom-4;box.querySelectorAll(".tkp").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
