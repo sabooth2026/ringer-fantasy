@@ -277,7 +277,7 @@ ol.roster{list-style:none;margin:14px 0 0;padding:0}
 ul.list{list-style:none;margin:0;padding:0}
 .ar,.st{display:grid;grid-template-columns:minmax(0,1fr) auto auto;}.ar{grid-template-columns:auto minmax(0,1fr) auto auto}.ar,.st{gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
 .tag{display:inline-block;color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:5px;margin-right:6px}
-.t-BB{background:#2c4f9e}.t-TR{background:#8a5a2b}.t-FC{background:#c40000}.t-BH{background:#4d6a29}.t-RC{background:#8f6500}
+.t-BB{background:#2c4f9e}.t-TR{background:#8a5a2b}.t-FC{background:#c40000}.t-BH{background:#4d6a29}.t-RC{background:#6d3fb0}
 .stat{text-align:right;font-size:14px;color:var(--mut);max-width:220px}
 .stat b{font-family:Forum,serif;font-size:24px;font-weight:400;color:var(--ink);display:block}
 .add{background:var(--red);color:#fff;border:0;border-radius:20px;padding:0 16px;min-height:44px;font-weight:700;white-space:nowrap}
@@ -1655,7 +1655,7 @@ async function doPull(loud){if(pulling)return;const url=league.link;if(!isFeed(u
 
 /* ================= Share cards (team card, awards card) ================= */
 const DSHORT={BB:"Barebow",TR:"Traditional",FC:"Compound",BH:"Bowhunter",RC:"Recurve"};
-const TAGC={BB:"#2c4f9e",TR:"#8a5a2b",FC:"#c40000",BH:"#4d6a29",RC:"#8f6500"};
+const TAGC={BB:"#2c4f9e",TR:"#8a5a2b",FC:"#c40000",BH:"#4d6a29",RC:"#6d3fb0"};
 const siteHost=()=>(location.host&&!/^(localhost|127\.)/.test(location.host)&&location.protocol.startsWith("http"))?location.host:"ringerfantasygames.com";
 const siteUrl=()=>location.protocol.startsWith("http")?location.origin+location.pathname:"https://ringerfantasygames.com/";
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
