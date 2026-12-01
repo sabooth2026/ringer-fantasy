@@ -2036,11 +2036,10 @@ function pcPool(){let ids=[],label="on the line";try{const S=bbElimState();if(S.
       if(!ids.length){label="still alive";S.ds.forEach(d=>{const R=S.RR[d],c=R[bbCur(R)];if(c)c.ms.forEach(m=>{if(!m.done){if(m.a&&m.a.id)ids.push(m.a.id);if(m.b&&m.b.id)ids.push(m.b.id)}})})}}
     else{ids=A.filter(a=>{const q=qNow(a.id);return q.of&&q.shot>0&&q.shot<q.of}).map(a=>a.id);
       if(!ids.length){const {fl}=flights();const f=fl.find(x=>x.state=="live")||fl.find(x=>x.state=="next");if(f){ids=f.ids.slice();label=f.state=="live"?"on the line":"up next · "+f.label}}}}catch{}
-  ids=[...new Set(ids)].filter(id=>BY[id]&&!BY[id].out);if(!ids.length){ids=A.filter(a=>!a.out&&hasPC(a)).map(a=>a.id);label="meet the field"}
+  ids=[...new Set(ids)].filter(id=>BY[id]&&!BY[id].out);
   ids.sort((x,y)=>hasPC(BY[y])-hasPC(BY[x])||ORDER.indexOf(BY[x].d)-ORDER.indexOf(BY[y].d)||String(BY[x].b).localeCompare(String(BY[y].b)));return{ids,label}}
 function pcSlot(fan){const {ids,label}=pcPool();if(!ids.length)return"";
-  if(fan&&pcArgs&&pcI%4==3){const sp=bbSpot(...pcArgs);if(sp)return sp}
-  const k=fan?pcI-Math.floor((pcI+1)/4):pcI;const a=BY[ids[((k%ids.length)+ids.length)%ids.length]];return pcMini(a,{fan,label,count:ids.length>1?`${(((k%ids.length)+ids.length)%ids.length)+1} of ${ids.length}`:""})}
+  const k=pcI;const a=BY[ids[((k%ids.length)+ids.length)%ids.length]];return pcMini(a,{fan,label,count:ids.length>1?`${(((k%ids.length)+ids.length)%ids.length)+1} of ${ids.length}`:""})}
 function pcFit(){const el=document.getElementById("pcslot");const c=el&&el.querySelector(".pcm");if(!c)return;for(const sel of [".pcmx:last-of-type",".pcmg",".pcmx",".pcmhist"]){if(c.scrollHeight<=c.clientHeight+1)break;c.querySelectorAll(sel).forEach(x=>x.style.display="none")}}
 setInterval(()=>{const r=route();if(r!="bigboard"&&r!="scoreboard")return;const el=document.getElementById("pcslot");if(!el)return;pcI++;el.innerHTML=pcSlot(r=="bigboard");pcFit()},15e3);
 
@@ -2127,7 +2126,7 @@ function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=E
   const cnTk=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at).slice(0,3).map(n=>`<span><b>${n.ic} ${esc(n.h)}</b>${n.sub?" · "+esc(n.sub):""}</span><span class="dot">•</span>`).join("");const cut=(t,n)=>t.length>n?t.slice(0,n-1).trimEnd()+"…":t;const talkTk=league.bbTalk?posts.slice(0,5).map(p=>`<span>💬 <b>${esc(p.team||p.name||"Someone")}:</b> ${esc(cut(String(p.text||""),100))}</span><span class="dot">•</span>`).join(""):"";const siteTk=`<span>${locked()?"Follow every team, score and bracket live at":"Build your team at"} <b>${esc(siteHost())}</b></span><span class="dot">•</span>`;const tk=siteTk+cnTk+recTicker(true)+talkTk+(qualMode?liveTicker():"")+tkp+recTicker(false);
   const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});const Q=qualMode?bbQual():null;
   const liveIds=new Set(qualMode?(()=>{const {fl,live:lv}=flights();return lv>=0?fl[lv].ids:[]})():live.flatMap(({m})=>[m.a,m.b]));
-  const spot=em?"":bbSpot(sc,P,liveIds);
+  
   return`<div class="bbw v2${qualMode?" qm":""}${em?" em":""}"><div class="bbs"><i></i><i></i><i></i></div>
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Ringer <span>Fantasy Games</span></div><span class="bblive"><i></i>LIVE</span>
     <div class="bbinfo"><b>${esc(SEASONS[season].label)}</b><span>Updated ${now} · refreshes every minute</span></div>
