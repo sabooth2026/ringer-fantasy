@@ -469,6 +469,25 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .bbxr{display:flex;align-items:center;gap:.5vw;font-size:.8vw;border-bottom:1px solid #222;padding-bottom:.5vh}.bbxr i{font-style:normal;font-family:Forum,serif;color:#ffc72c;font-size:1.1vw;width:1vw}.bbxr span:not(.av){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bbxr em{font-style:normal;color:#e8b93a;max-width:50%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.av.bbxav{width:1.6vw;height:1.6vw}
 .bbpod{display:grid;grid-template-columns:repeat(3,1fr);gap:.4vw;align-items:end;margin:.6vh 0}.bbpd{border-radius:8px 8px 0 0;text-align:center;padding:.6vh .3vw;display:flex;flex-direction:column;justify-content:flex-end;min-width:0}.bbpd span{font-size:.65vw;color:#ffe9b0}.bbpd b{font-family:Forum,serif;font-weight:400;font-size:.9vw;line-height:1.1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}.bbpd small{font-size:.6vw;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bbpd.p1{background:#8a6a10;height:14vh}.bbpd.p2{background:#5a5a60;height:10.5vh}.bbpd.p3{background:#6a3a1a;height:8vh}
+/* Sponsors */
+.spby .spl.tall{height:4.6vh}.pcmk .spby .spl.tall{height:3.4vh}.spblk .spby .spl.tall{height:5vh}.spbar .spl.tall{height:5.6vh}
+.spl.tx b{font-family:system-ui,sans-serif}
+.spe{display:flex;flex-direction:column;gap:6px}.sper{display:grid;grid-template-columns:1.2fr 1fr 1.4fr auto;gap:6px;align-items:center}.sper input,.sper select{min-width:0}.sperb{display:flex;gap:2px}.sperb .btn{padding:4px 8px}
+@media(max-width:700px){.sper{grid-template-columns:1fr 1fr}.sperb{grid-column:1/-1}}
+
+.spblk{display:block;line-height:1}.spblk .spby{margin:.2vh 0 0}
+.spbar{flex:none;height:6.4vh;display:flex;align-items:center;gap:1.2vw;padding:0 3vw;background:#0b0b0c;border-top:1px solid #222}
+.spk{font-size:.75vw;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#bbb;white-space:nowrap}
+.spg{flex:1;display:flex;justify-content:space-around;align-items:center;gap:1vw;transition:opacity .45s;min-width:0}.spg.out{opacity:0}
+.spl{display:inline-flex;align-items:center;justify-content:center;gap:.45em;height:4.8vh;vertical-align:middle;background:none}
+.spl img{height:100%;max-width:12vw;object-fit:contain}.spl.tx b{color:#fff;font-weight:800;font-size:.95vw;white-space:nowrap;letter-spacing:.02em}
+.spby{display:inline-flex;align-items:center;gap:.4vw;font-size:.6vw;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#999;vertical-align:middle;margin-left:.5vw;font-family:system-ui,sans-serif}
+.spby .spl{height:3.4vh}.spby .spl img{max-width:8vw}.spby .spl.tx b{font-size:.7vw}
+.pcmk .spby{margin-left:.3vw;color:#ff9a9a}.pcmk .spby .spl{height:2.8vh}
+.spby.hd{font-size:.7vw}.spby.hd .spl{height:4.4vh}
+.spthx{position:fixed;inset:0;z-index:50;background:#0b0b0c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh}
+.spthx h2{font-family:Forum,serif;font-weight:400;font-size:3.4vw;margin:0}.spthx .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3vh 2vw;width:86vw}
+.spthx .spl{height:12vh}.spthx .spl img{max-width:15vw}.spthx .spl.tx b{font-size:1.8vw}
 /* Player cards */
 .pcslot{display:flex;min-height:0}.pcslot>.pcm,.pcslot>.bbsp{flex:1;margin:0}
 .pcm{background:linear-gradient(165deg,#3a0d0d 0%,#141416 46%);border:1px solid #5a1a1a;border-radius:14px;padding:1vh .8vw;display:flex;flex-direction:column;gap:.75vh;overflow:hidden;min-width:0}
@@ -1243,17 +1262,18 @@ function baleBoardView(){const {fl}=flights();const now=new Date().toLocaleTimeS
   const chips=fl.map((f,k)=>`<i class="${shown.includes(f)?"on":""}">${f.state=="live"?'<b class="bbld">●</b> ':""}${esc(f.label)}</i>`).join("");
   return`<div class="bbw v2 blw"><div class="bbs"><i></i><i></i><i></i></div>
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Texas Ringer <span>Bales</span></div>
-    <div class="bbinfo"><b>Find your bale</b><span>Updated ${now} · changes on Eyes on Score show here automatically</span></div>
+    ${spList().some(s=>s.seg=="bales")?`<span class="spby hd">Bale assignments presented by ${spLogo(spList().find(s=>s.seg=="bales"))}</span>`:""}<div class="bbinfo"><b>Find your bale</b><span>Updated ${now} · changes on Eyes on Score show here automatically</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#schedule" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="blchips">${chips}</div>
   <div class="blmain${shown.length==1?" one":shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
-  <div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
+  ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
 const PAY_DEFAULT={BB:[1300,775,520],TR:[1125,675,450],FC:[1210,725,275],BH:[700,410,275],RC:[475,285,190]};
 let INFO=null,realInfo=null,infoDraft=null,evTab="sched";
 const cleanInfo=d=>{if(!d)return null;const pz={};[1,2,3].forEach(k=>pz[k]=String(d.prizes?.[k]??"").trim().slice(0,120));const pay={};
   ORDER.forEach(dv=>{const a=Array.isArray(d.pay?.[dv])?d.pay[dv]:[];pay[dv]=[0,1,2].map(i=>{const n=Math.round(+String(a[i]??"").replace(/[$,\s]/g,""));return n>0&&n<1e7?n:0})});
-  return{prizes:pz,pay,tent:d.tent!==false,note:String(d.note??"").trim().slice(0,200)}};
+  const SEGOK=["","stand","line","feed","prize","scout","bracket","strip","medal","live","happen","record","bales"];const sp=Array.isArray(d.sp)?d.sp.slice(0,30).map(x=>({n:String(x?.n??"").trim().slice(0,60),k:/^[a-z0-9-]{0,40}$/.test(String(x?.k??""))?String(x.k??""):"",seg:SEGOK.includes(x?.seg)?x.seg:""})).filter(x=>x.n):null;
+  return{prizes:pz,pay,tent:d.tent!==false,note:String(d.note??"").trim().slice(0,200),...(sp?{sp}:{})}};
 const infoKey=()=>mode=="local"&&!devTest?"rfInfo":"rfDevInfo";
 const loadLocalInfo=()=>{try{return cleanInfo(JSON.parse(localStorage.getItem(infoKey())||"null"))}catch{return null}};
 const info=()=>INFO||{prizes:{1:AWARD_PRIZES[1]||"",2:AWARD_PRIZES[2]||"",3:AWARD_PRIZES[3]||""},pay:PAY_DEFAULT,tent:true,note:""};
@@ -1275,9 +1295,12 @@ function infoEditView(){const D=infoDraft||(infoDraft=JSON.parse(JSON.stringify(
   <div class="ifp"><span></span><b>🥇 1st</b><b>🥈 2nd</b><b>🥉 3rd</b>${ORDER.map(d=>`<span class="tag t-${d}">${DSHORT[d]}</span>${[0,1,2].map(i=>pin(`p.${d}.${i}`,D.pay[d]&&D.pay[d][i]||"","$")).join("")}`).join("")}</div>
   <label class="cnp" style="margin:8px 0;align-items:flex-start"><input type="checkbox" class="ife" data-k="tent"${D.tent?" checked":""}><span>Mark payouts as <b>Tentative</b> (uncheck when the numbers are official)</span></label>
   <div style="margin-bottom:8px">${pin("note",D.note,"Extra payout note (optional)").replace('class="ife"','class="ife" style="width:100%;box-sizing:border-box"')}</div>
-  <div class="row"><button class="btn" data-act="ifsave">Save prizes &amp; payouts</button><button class="btn ghost" data-act="ifreset">Undo changes</button><a class="btn ghost" href="#schedule" data-act="evpay" style="text-decoration:none;display:inline-flex;align-items:center">View payouts</a></div>`}
+  <h3 class="sec">Sponsors</h3><p class="meta">Every sponsor shows in the sponsor bar and on the thank-you screen. Pick a section to make it "presented by" that sponsor (one sponsor per section). A new logo file has to be added to the site's img/sponsors folder first. Until then, pick "No logo, show name".</p>
+  <div class="spe">${(D.sp||SP_DEFAULT).map((x,i,L)=>`<div class="sper"><input class="ife" data-k="sp.${i}.n" value="${esc(x.n)}" placeholder="Sponsor name" aria-label="Sponsor name"><select class="ife" data-k="sp.${i}.k" aria-label="Logo"><option value="">No logo, show name</option>${[...new Set([...SP_LOGOS,x.k].filter(Boolean))].map(k=>`<option value="${esc(k)}"${k==x.k?" selected":""}>${esc(k)}</option>`).join("")}</select><select class="ife" data-k="sp.${i}.seg" aria-label="Section">${SP_SEGS.map(([v,l])=>`<option value="${v}"${v==(x.seg||"")?" selected":""}>${esc(l)}</option>`).join("")}</select><span class="sperb"><button class="btn ghost sm" data-act="spmv" data-i="${i}" data-d="-1"${i?"":" disabled"} aria-label="Move up">↑</button><button class="btn ghost sm" data-act="spmv" data-i="${i}" data-d="1"${i<L.length-1?"":" disabled"} aria-label="Move down">↓</button><button class="btn ghost sm" data-act="spdel" data-i="${i}" aria-label="Remove sponsor">✕</button></span></div>`).join("")}</div>
+  <div class="row" style="margin:6px 0 12px"><button class="btn ghost" data-act="spadd">+ Add sponsor</button></div>
+  <div class="row"><button class="btn" data-act="ifsave">Save prizes, payouts &amp; sponsors</button><button class="btn ghost" data-act="ifreset">Undo changes</button><a class="btn ghost" href="#schedule" data-act="evpay" style="text-decoration:none;display:inline-flex;align-items:center">View payouts</a></div>`}
 function infoRead(){if(!infoDraft)return;document.querySelectorAll(".ife").forEach(el=>{const k=el.dataset.k;if(k=="tent"){infoDraft.tent=el.checked;return}if(k=="note"){infoDraft.note=el.value;return}
-  if(/^pz\d$/.test(k)){infoDraft.prizes[k[2]]=el.value;return}const m=k.match(/^p\.(\w+)\.(\d)$/);if(m){(infoDraft.pay[m[1]]=infoDraft.pay[m[1]]||[0,0,0])[+m[2]]=el.value}})}
+  if(/^pz\d$/.test(k)){infoDraft.prizes[k[2]]=el.value;return}const q=k.match(/^sp\.(\d+)\.(n|k|seg)$/);if(q){if(!infoDraft.sp)infoDraft.sp=JSON.parse(JSON.stringify(SP_DEFAULT));(infoDraft.sp[+q[1]]=infoDraft.sp[+q[1]]||{n:"",k:"",seg:""})[q[2]]=el.value;return}const m=k.match(/^p\.(\w+)\.(\d)$/);if(m){(infoDraft.pay[m[1]]=infoDraft.pay[m[1]]||[0,0,0])[+m[2]]=el.value}})}
 /* ===== Event schedule (commissioner can edit) ===== */
 const SCHED_DEFAULT={note:"",days:[
  {h:"Friday/Saturday, Dec 4–5, 2026",sub:"Qualifications",note:"Qualification line times",items:[{t:"Fri 2:00 PM",w:"Qualification line"},{t:"Fri 6:00 PM",w:"Qualification line"},{t:"Sat 8:00 AM",w:"Qualification line"},{t:"Sat 12:00 PM",w:"Qualification line"},{t:"Sat 4:00 PM",w:"Qualification line"}]},
@@ -1368,8 +1391,11 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="devname"){const v=(document.getElementById("devname").value||"").trim().slice(0,40);try{v?localStorage.setItem("rfDevName",v):localStorage.removeItem("rfDevName")}catch{}toast("Device name saved");if(eosT&&iHoldPull())pullBeat();render(true);return}
   if(act=="cmtab"){e.preventDefault();schedRead();infoRead();cmTab=b.dataset.t;try{localStorage.setItem("rfCmTab",cmTab)}catch{}schedSkip=true;render(true);scrollTo(0,0);return}
   if(act=="evsched"||act=="evpay"){evTab=act=="evpay"?"pay":"sched";if(route()!="schedule"){e.preventDefault();location.hash="#schedule"}render(true);return}
-  if(act=="ifsave"){infoRead();if(await saveInfo(infoDraft)){infoDraft=null;toast("Prizes and payouts saved")}schedSkip=true;render(true);return}
+  if(act=="ifsave"){infoRead();if(await saveInfo(infoDraft)){infoDraft=null;toast("Saved")}schedSkip=true;render(true);return}
   if(act=="ifreset"){infoDraft=null;schedSkip=true;render(true);return}
+  if(act=="spadd"||act=="spmv"||act=="spdel"){infoRead();const L=infoDraft.sp=infoDraft.sp||JSON.parse(JSON.stringify(SP_DEFAULT)),i=+b.dataset.i;
+    if(act=="spadd")L.push({n:"",k:"",seg:""});else if(act=="spdel")L.splice(i,1);else{const j=i+(+b.dataset.d);if(j>=0&&j<L.length)[L[i],L[j]]=[L[j],L[i]]}
+    schedSkip=true;render(true);return}
   if(act&&act.startsWith("sce")){schedRead();const D=schedDraft,di=+b.dataset.d,ii=+b.dataset.i;
     if(act=="sceadd")D.days[di].items.push({t:"",w:""});
     else if(act=="scerm")D.days[di].items.splice(ii,1);
@@ -2015,7 +2041,7 @@ function pcMini(a,o={}){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a);const 
   const hist=S.H.slice(0,2).map(e=>`<div class="pcmhr"><span>${RH_EV[e[0]]}</span><span>${esc(pcGroup(RHIST.G[e[1]]))}</span><b>${e[2]}</b><span>#${e[3]}</span><i>${pcFinish(e).lab}</i></div>`).join("");
   const own=o.fan?bbOwn(a.id):0,P=o.fan?pts():{};
   return`<div class="pcm">
-  <div class="pcmk"><span>Scouting report · ${esc(o.label||"on the line")}</span>${o.count?`<i>${o.count}</i>`:""}</div>
+  <div class="pcmk"><span>Scouting report ${spBy("scout")}</span>${o.count?`<i>${o.count}</i>`:""}</div>
   <div class="pcmh">${av(a.n,"pcmav")}<div class="pcmid"><div class="pcmt">${esc(p.t||"Free Agent")}</div><div class="pcmn${(first+last).length>12?" lng":""}">${esc(first)} <b>${esc(last)}</b></div><div class="pcmm"><span class="tag t-${a.d}">${DSHORT[a.d]}</span>${p.s?`<span class="pcst">${esc(p.s)}</span>`:""}<span>${esc(pcCity(p).replace(/,\s*[A-Z]{2}$/,""))}</span></div></div></div>
   <div class="pcml ${lv.cls}"><div><span>${lv.lab}</span>${lv.sub?`<small>${lv.sub}</small>`:""}</div>${lv.big!==""?`<b>${lv.big}</b>`:""}</div>
   <div class="pcms"><div><small>Experience</small><b>${esc(p.y||"–")}</b></div><div><small>Ringers</small><b>${S.n}</b></div><div><small>Best finish</small><b>${S.best?esc(S.best.f.short):"Debut"}</b></div></div>
@@ -2049,6 +2075,34 @@ function pcSlot(fan){const {ids,label}=pcPool();if(!ids.length)return"";
 function pcFit(){const el=document.getElementById("pcslot");const c=el&&el.querySelector(".pcm");if(!c)return;for(const sel of [".pcmx:last-of-type",".pcmg",".pcmx",".pcmhist"]){if(c.scrollHeight<=c.clientHeight+1)break;c.querySelectorAll(sel).forEach(x=>x.style.display="none")}}
 setInterval(()=>{const r=route();if(r!="bigboard"&&r!="scoreboard")return;const el=document.getElementById("pcslot");if(!el)return;pcI++;el.innerHTML=pcSlot(r=="bigboard");pcFit()},15e3);
 
+/* ===== Sponsors ===== */
+const SP_DEFAULT=[
+ {k:"texas-archery",n:"Texas Archery",seg:"stand"},
+ {k:"eyes-on-score",n:"Eyes on Score",seg:"live"},
+ {k:"gas",n:"GAS Bowstrings",seg:"scout"},
+ {k:"raising-an-archer",n:"Raising an Archer",seg:"bracket"},
+ {k:"ew-bateman",n:"E.W. Bateman & Co.",seg:"record"},
+ {k:"darkside",n:"Darkside Systems",seg:"feed"},
+ {k:"trad-tour",n:"Trad Tour",seg:"line"},
+ {k:"specialty-archery",n:"Specialty Archery",seg:"happen"},
+ {k:"spidersilk",n:"Spidersilk Strings",seg:"bales"},
+ {k:"ttt-strings",n:"TTT Strings",seg:"medal"},
+ {k:"art-of-letting-go",n:"Archery: The Art of Letting Go",seg:"strip"},
+ {k:"garcia",n:"Garcia Primitives",seg:"prize"},
+ {k:"zbros",n:"Z-Bros Archery"},
+ {k:"cd-archery",n:"CD Archery"}];
+const SP_SEGS=[["","Sponsor bar only"],["stand","League standings (Fantasy)"],["line","On the line now (Fantasy, qualification)"],["feed","Fantasy feed"],["prize","What's at stake / podium (Fantasy)"],["scout","Scouting Report"],["bracket","Brackets"],["strip","\"On the line\" strip (eliminations)"],["medal","Medal tracker"],["live","Live scoring (Texas Ringer Live header)"],["happen","What's happening (Texas Ringer Live)"],["record","Record Watch"],["bales","Bale assignments (Bale Board)"]];
+const SP_LOGOS=["texas-archery","eyes-on-score","gas","raising-an-archer","ew-bateman","darkside","trad-tour","specialty-archery","spidersilk","ttt-strings","art-of-letting-go","garcia","zbros","cd-archery"];
+const SP_TALL=new Set(["texas-archery","eyes-on-score","art-of-letting-go","garcia","ew-bateman","specialty-archery","ttt-strings","zbros"]);
+const spList=()=>(INFO&&Array.isArray(INFO.sp)&&INFO.sp.length?INFO.sp:SP_DEFAULT).filter(x=>x&&x.n);
+const spLogo=(x,cls="")=>!x?"":x.k?`<span class="spl${SP_TALL.has(x.k)?" tall":""}${cls?" "+cls:""}" title="${esc(x.n)}"><img src="img/sponsors/${esc(x.k)}.webp" alt="${esc(x.n)}"></span>`:`<span class="spl tx${cls?" "+cls:""}"><b>${esc(x.n)}</b></span>`;
+function spBy(seg){const x=spList().find(s=>s.seg==seg);return x?`<span class="spby">presented by ${spLogo(x)}</span>`:""}
+let spRot=0;const SP_PER=7;
+function spGroup(){const L=spList(),n=L.length,g=Math.max(1,Math.ceil(n/SP_PER)),i=spRot%g;return L.slice(i*SP_PER,i*SP_PER+SP_PER).map(x=>spLogo(x)).join("")}
+function spBar(){return`<div class="spbar"><span class="spk">Thank you to our sponsors</span><div class="spg" id="spg">${spGroup()}</div></div>`}
+function spThanks(){const r=route();if(!['bigboard','scoreboard','bales'].includes(r)||document.querySelector('.spthx'))return;const L=spList();if(!L.length)return;const o=document.createElement('div');o.className='spthx';o.innerHTML=`<h2>Thank you to our sponsors</h2><div class="grid">${L.map(x=>spLogo(x)).join('')}</div>`;document.body.appendChild(o);setTimeout(()=>o.remove(),8e3)}
+setInterval(spThanks,10*60e3);
+setInterval(()=>{const el=document.getElementById("spg");if(!el)return;spRot++;el.classList.add("out");setTimeout(()=>{el.innerHTML=spGroup();el.classList.remove("out")},450)},10e3);
 /* ===== Big Board v2: center panel for qualification, right column feed ===== */
 function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{const q=qNow(a.id);return q.of&&q.shot>0&&q.shot<q.of});
   let li=lt;if(prog.length){const c={};prog.forEach(a=>c[a.tc]=(c[a.tc]||0)+1);const tc=Object.keys(c).sort((x,y)=>c[y]-c[x])[0];const k=fl.findIndex(f=>f.c==tc);if(k>=0)li=k}
@@ -2072,7 +2126,7 @@ function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{con
   const title=mode=="live"?`On the line now`:mode=="next"?`Up next`:`Qualification final`;
   const tag=mode=="live"?`● ${esc(f.label)} flight`:mode=="next"?`${esc(nx.label)} flight`:"";
   const sub=mode=="live"?"Top 3 in each division this flight · live running scores, in Ringer Power Ranking order":mode=="next"?"Top projected archers in each division":"Top 3 in each division";
-  return`<div class="bbch"><h2>${title}</h2>${tag?`<span class="${mode=="live"?"lv":"nx"}">${tag}</span>`:""}</div><p class="bbcs">${sub}</p><div class="qg">${ORDER.map(box).join("")}${sixth}</div>`}
+  return`<div class="bbch"><h2>${title} ${spBy("line")}</h2>${tag?`<span class="${mode=="live"?"lv":"nx"}">${tag}</span>`:""}</div><p class="bbcs">${sub}</p><div class="qg">${ORDER.map(box).join("")}${sixth}</div>`}
 function bbRecList(){return ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d),w=recWatch(d);
     return`<div class="nr${h?" new":""}"><span class="tag t-${d}">${DSHORT[d]}</span><b class="nrs">${h?h.s:r.s}</b><span class="nrn">${esc(h?h.a.n:r.n)}${h?` <em>${h.tie?"TIED":"NEW"}</em>`:""}</span>${w?`<span class="nrw">🔥 ${esc(w.a.n)} on pace for ${w.pace}</span>`:h?`<span class="nro">was ${r.s} · ${esc(r.n)}</span>`:`<span class="nro">since ${r.y} · ${r.s+1}+ breaks it</span>`}</div>`}).join("")}
 /* ===== Big Board top right: countdown before lock, fantasy feed during, podium at the end ===== */
@@ -2085,7 +2139,7 @@ function bbPreLock(){const ms=Math.max(0,LOCK-Date.now()),d=Math.floor(ms/864e5)
   return`<div class="bbff bbx"><div class="bbxk">Lineups lock ${esc(lt)}</div>
   <div class="bbcd"><div><b>${d}</b><small>day${d==1?"":"s"}</small></div><div><b>${h}</b><small>hr${h==1?"":"s"}</small></div><div><b>${m}</b><small>min</small></div></div>
   <div class="bbxs"><span>Teams entered</span><b>${n}</b></div>
-  <h3>What's at stake</h3>${[1,2,3].map(i=>`<div class="bbxr"><i>${i}</i><span>${["","1st","2nd","3rd"][i]} place</span><em>${esc(Z[i]||"To be announced")}</em></div>`).join("")}
+  <h3>What's at stake ${spBy("prize")}</h3>${[1,2,3].map(i=>`<div class="bbxr"><i>${i}</i><span>${["","1st","2nd","3rd"][i]} place</span><em>${esc(Z[i]||"To be announced")}</em></div>`).join("")}
   ${cl.length?`<h3>Top captain picks</h3>${cl.map(([id,c])=>`<div class="bbxr">${av(BY[id].n,"bbxav")}<span>${esc(BY[id].n)}</span><em>${c}</em></div>`).join("")}`:""}</div>`}
 function bbFanFeed(){const items=[],add=(key,ic,cls,html,sub,nm)=>items.push({key,ic,cls,html,sub,nm});const P=pts(),sc=anyScores();
   for(const d of ORDER){const h=recBest(d);if(h)add("lfr"+d+h.a.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":"New National Record"} · ${DIV[d]}</span><b>${esc(h.a.n)} shot ${h.s}</b>`,`On ${bbOwn(h.a.id)} fantasy team${bbOwn(h.a.id)==1?"":"s"}`,h.a.n)}
@@ -2103,12 +2157,12 @@ function bbFanFeed(){const items=[],add=(key,ic,cls,html,sub,nm)=>items.push({ke
   return out.sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(b.cls=="rec"?1:0)-(a.cls=="rec"?1:0)||(b.t||0)-(a.t||0)||a.i-b.i)}
 function bbPodium(P){const Z=(INFO&&INFO.prizes)||{};const T=teams.filter(t=>t.picks.some(Boolean)).map(t=>({t,v:teamTotal(t,P)})).sort((a,b)=>b.v-a.v||atv(a.t)-atv(b.t)).slice(0,3);
   const col=i=>{const x=T[i];return x?`<div class="bbpd p${i+1}"><span>${["1st","2nd","3rd"][i]}</span><b>${bbTn(x.t)}</b><small>${esc(x.t.owner||"")}</small></div>`:`<div class="bbpd p${i+1}"></div>`};
-  return`<div class="bbff bbx"><div class="bbxk">Final · ${esc(season)} champions</div><div class="bbpod">${col(1)}${col(0)}${col(2)}</div>
+  return`<div class="bbff bbx"><div class="bbxk">Final · ${esc(season)} champions ${spBy("prize")}</div><div class="bbpod">${col(1)}${col(0)}${col(2)}</div>
   ${T.map((x,i)=>`<div class="bbxr"><i>${i+1}</i><span>${bbTn(x.t)} · ${fmt(x.v)} pts</span><em>${esc(Z[i+1]||"")}</em></div>`).join("")}
   <p class="bbmsg" style="margin-top:auto">Fun awards are on the Prizes tab. Ties go to the team submitted first.</p></div>`}
 function bbRight(sc,P,liveIds){let top;
   if(!locked())top=bbPreLock();else if(bbFinal())top=bbPodium(P);
-  else{const items=bbFanFeed().slice(0,7);top=`<div class="bbff"><h3>Fantasy feed</h3>${items.length?items.map(feedItem).join(""):`<p class="bbmsg">Lead changes, big climbs and captain scores show up here once shooting starts.</p>`}</div>`}
+  else{const items=bbFanFeed().slice(0,7);top=`<div class="bbff"><h3>Fantasy feed ${spBy("feed")}</h3>${items.length?items.map(feedItem).join(""):`<p class="bbmsg">Lead changes, big climbs and captain scores show up here once shooting starts.</p>`}</div>`}
   pcArgs=[sc,P,liveIds];const sp=pcSlot(true);
   return`<aside class="bbfd">${top}${sp?`<div class="bbfsp pcslot" id="pcslot">${sp}</div>`:""}</aside>`}
 /* Ticker moves at a steady reading speed however much text it has */
@@ -2130,20 +2184,20 @@ function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)retur
   const pairs=[];for(let i=0;i<list.length;i+=2)pairs.push(list.slice(i,i+2));const fixed=S.lv.length>0&&S.lv.length<=2;
   sbRotOn=!fixed&&pairs.length>1;const pr=fixed?S.lv:(pairs[sbRot%pairs.length]||[]);
   const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="lvd">${n?`● ${n} live`:bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,0):bbCols(R,from,2,1)}</div>`};
-  return`<div class="sbeh"><h2>Eliminations</h2><span class="sbdv">${S.ds.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
+  return`<div class="sbeh"><h2>Eliminations ${spBy("bracket")}</h2><span class="sbdv">${S.ds.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
-  return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening</h3>${items.map(feedItem).join("")}`:`<h3>National Records</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>National Records</h3>${bbRecList()}</div>`})()}</aside>`}
+  return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening ${spBy("happen")}</h3>${items.map(feedItem).join("")}`:`<h3>Record Watch ${spBy("record")}</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>Record Watch ${spBy("record")}</h3>${bbRecList()}</div>`})()}</aside>`}
 function sbFit(){const box=$(".sbf");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
 function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length>0;const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
   const cnTk=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at).slice(0,3).map(n=>`<span><b>${n.ic} ${esc(n.h)}</b>${n.sub?" · "+esc(n.sub):""}</span><span class="dot">•</span>`).join("");
   const tk=cnTk+recTicker(true)+`<span>Live scores at ${esc(siteHost())}</span><span class="dot">•</span>`+recTicker(false);
   const center=em?`<section class="sbe" id="sbel">${sbElimPanel()}</section>`:sbQual();
   return`<div class="bbw v2 sbw${em?" em":""}"><div class="bbs"><i></i><i></i><i></i></div>
-  <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Texas Ringer <span>Live</span></div><span class="bblive"><i></i>LIVE</span>
+  <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Texas Ringer <span>Live</span></div><span class="bblive"><i></i>LIVE</span>${spList().some(s=>s.seg=="live")?`<span class="spby hd">Live scoring presented by ${spLogo(spList().find(s=>s.seg=="live"))}</span>`:""}
     <div class="bbinfo"><b>${esc(SEASONS[season].label)}</b><span>Updated ${now} · refreshes every minute</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#results" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="bbmain">${center}${sbRight()}</div>${em?bbOnLine(ES,1):""}
-  <div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
+  ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
 setInterval(()=>{if(route()=="scoreboard"&&sbRotOn){const el=$("#sbel");if(el){sbRot++;el.innerHTML=sbElimPanel()}}},20e3);
 function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=ES.ds.length>0;const qualMode=!em&&!ORDER.some(d=>league.seeds[d]);const maxRows=10;
   const list=teams.filter(t=>t.picks.some(Boolean)).map(t=>({...t,v:sc?teamTotal(t,P):teamProj(t)})).sort((a,b)=>b.v-a.v);
@@ -2168,10 +2222,10 @@ function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=E
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Ringer <span>Fantasy Games</span></div><span class="bblive"><i></i>LIVE</span>
     <div class="bbinfo"><b>${esc(SEASONS[season].label)}</b><span>Updated ${now} · refreshes every minute</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#standings" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
-  <div class="bbmain"><section class="bbst"><div class="bbsh"><h2>${sc?"League standings":"Projected standings"}</h2><span>${em?`<i class="bbleg"><i class="bbd al"></i>alive<i class="bbd out"></i>out<i class="bbd mc"></i>cut</i>`:`${list.length} team${list.length==1?"":"s"}${list.length>maxRows?" · top "+maxRows+", the rest below":""}`}</span></div>
+  <div class="bbmain"><section class="bbst"><div class="bbsh"><h2>${sc?"League standings":"Projected standings"}<span class="spblk">${spBy("stand")}</span></h2><span>${em?`<i class="bbleg"><i class="bbd al"></i>alive<i class="bbd out"></i>out<i class="bbd mc"></i>cut</i>`:`${list.length} team${list.length==1?"":"s"}${list.length>maxRows?" · top "+maxRows+", the rest below":""}`}</span></div>
     <div class="bbhd"><span class="bbk">Rank</span><span class="bbn">Team</span><span class="bbm">Move</span><span class="bbp">${sc?"Points":"Projected"}</span></div>${rows||`<p class="bbmsg">No teams yet.${locked()?"":` Build yours at ${esc(siteHost())}`}</p>`}${bbRest(list,cur,sc,maxRows)}</section>
     ${em?`<section class="bbel" id="bbel">${bbElimPanel()}</section>`:`<section class="bbct">${bbQualCenter()}</section>`}${bbRight(sc,P,liveIds)}</div>
-  ${qualMode?Q.band:""}${em?bbOnLine(ES):""}<div class="bbtick"><span class="bbtl">Ringer Fantasy Games</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
+  ${qualMode?Q.band:""}${em?bbOnLine(ES):""}${spBar()}<div class="bbtick"><span class="bbtl">Ringer Fantasy Games</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
 /* ================= Big Board: eliminations ================= */
 /* One shape for every division's bracket, from live Eyes on Score data or posted results */
 function bbRounds(d){const LD=liveDiv(d);let R=null;
@@ -2204,21 +2258,21 @@ function bbMedalPanel(S,noF){const cell=(x,lab)=>x?`<div class="bbmc">${av(x.n,"
     const gc=g&&g.lv?`<td colspan="2">${live(g)}</td>`:`<td>${cell(W(g),g&&g.a&&g.b?"Gold match up next":"TBD")}</td><td>${cell(L(g))}</td>`;
     const bc=bz&&bz.lv?`<td>${live(bz)}</td>`:`<td>${cell(W(bz),bz&&bz.a&&bz.b?"Bronze match up next":"TBD")}</td>`;
     return`<tr><th><span class="tag t-${d}">${DSHORT[d]}</span></th>${gc}${bc}</tr>`}).join("");
-  return`<div class="bbeh"><h2>Medal tracker</h2><span class="mut">Fills in as the gold and bronze matches finish</span></div><table class="bbmt"><colgroup><col style="width:12%"><col><col><col></colgroup><thead><tr><th></th><th>🥇 Gold</th><th>🥈 Silver</th><th>🥉 Bronze</th></tr></thead><tbody>${rows}</tbody></table>`}
+  return`<div class="bbeh"><h2>Medal tracker ${spBy("medal")}</h2><span class="mut">Fills in as the gold and bronze matches finish</span></div><table class="bbmt"><colgroup><col style="width:12%"><col><col><col></colgroup><thead><tr><th></th><th>🥇 Gold</th><th>🥈 Silver</th><th>🥉 Bronze</th></tr></thead><tbody>${rows}</tbody></table>`}
 function bbElimPanel(){const S=bbElimState();bbRotOn=false;if(!S.ds.length)return"";
   if(S.medal)return bbMedalPanel(S);
   const chips=on=>`<span class="bbdv">${S.ds.map(d=>`<i class="${on.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>`;
   const note=`<p class="bbenote">Gold numbers = how many fantasy teams picked that archer</p>`;
   if(S.lv.length==2){const half=d=>{const R=S.RR[d],ci=Math.min(bbCur(R),R.length-1);const from=R[ci].fin?Math.max(0,ci-1):ci;
       return`<div class="bbhalf"><div class="bbeh"><h3>${DIV[d]}</h3><span class="bblvn">● ${bbLiveN(R)} live</span></div>${bbCols(R,from,2,1)}</div>`};
-    return`<div class="bbeh"><h2>On the line now</h2>${chips(S.lv)}</div>${note}<div class="bbsplit">${half(S.lv[0])}${half(S.lv[1])}</div>`}
+    return`<div class="bbeh"><h2>On the line now ${spBy("bracket")}</h2>${chips(S.lv)}</div>${note}<div class="bbsplit">${half(S.lv[0])}${half(S.lv[1])}</div>`}
   let list=S.lv.length?S.lv:S.ds.filter(d=>!bbDone(S.RR[d]));if(!list.length)list=S.ds;
   bbRotOn=list.length>1;const d=list[bbRot%list.length],R=S.RR[d];
-  return`<div class="bbeh"><h2>${DIV[d]} bracket</h2>${chips([d])}${bbRotOn?`<span class="mut">Rotates every 20 sec</span>`:""}</div>${note}${bbCols(R,0)}`}
+  return`<div class="bbeh"><h2>${DIV[d]} bracket ${spBy("bracket")}</h2>${chips([d])}${bbRotOn?`<span class="mut">Rotates every 20 sec</span>`:""}</div>${note}${bbCols(R,0)}`}
 function bbOnLine(S,noF){const on=[];S.ds.forEach(d=>S.RR[d].forEach(r=>r.ms.forEach(m=>{if(m.lv)on.push({d,m})})));
-  if(!on.length)return`<div class="bbol"><b class="bbolh">ON THE LINE</b><span class="mut">No matches being shot right now</span></div>`;
+  if(!on.length)return`<div class="bbol"><b class="bbolh">ON THE LINE ${spBy("strip")}</b><span class="mut">No matches being shot right now</span></div>`;
   const show=on.slice(0,2),more=on.length-show.length;
-  return`<div class="bbol"><b class="bbolh">ON THE LINE</b>${show.map(({d,m})=>{const n=bbOwn(m.a.id)+bbOwn(m.b.id);
+  return`<div class="bbol"><b class="bbolh">ON THE LINE ${spBy("strip")}</b>${show.map(({d,m})=>{const n=bbOwn(m.a.id)+bbOwn(m.b.id);
     return`<div class="bbolm"><span class="tag t-${d}">${DSHORT[d]}</span>${av(m.a.n,"bbolav")}<u>${esc(m.a.n)}</u><em>${m.a.sc??0}</em><span class="vs">–</span><em>${m.b.sc??0}</em><u>${esc(m.b.n)}</u>${av(m.b.n,"bbolav")}${noF?"":`<span class="bbolr">${n} team${n==1?"":"s"}</span>`}</div>`}).join("")}${more>0?`<span class="bbolmore">+${more} more</span>`:""}</div>`}
 /* Survivor dots for a fantasy team during eliminations */
 function bbDots(t){let alive=0,med=0;const dots=t.picks.map(id=>{if(!id||!BY[id])return'<i class="bbd mc"></i>';const e=elimStatus(id);if(!e)return'<i class="bbd wt" title="Waiting for bracket"></i>';
