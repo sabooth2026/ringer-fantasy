@@ -477,7 +477,7 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .pcmg{display:grid;grid-template-columns:1fr 1fr;gap:.4vw}.pcmg div{font-size:.66vw;line-height:1.2;color:#eee;border-left:2px solid #7a1a1a;padding-left:.35vw;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.pcmg small{display:block;font-size:.5vw;color:#999;letter-spacing:.06em;text-transform:uppercase}
 .pcmx{font-size:.64vw;line-height:1.25;color:#ddd;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .pcmf{margin-top:auto;font-size:.64vw;color:#e8b93a}.pcmf b{color:#ffc72c}
-.sbpc{flex:none;height:46vh;display:flex}
+.sbpc{flex:none;height:46vh;display:flex}.sbf.rec{flex:none}.sbf.rec~.sbpc{flex:1 1 0;height:auto;min-height:0}
 .scxh{margin:12px 0 4px;font-size:15px}
 .pcf{background:#141416;border:1px solid #2a2a2d;border-radius:14px;overflow:hidden;margin:6px 0 10px}.pcfh{text-align:center;font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:14px;padding:8px;background:#0a0a0b}.pcfh::after{content:"";}
 .pcfw{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px;padding:14px}
@@ -759,7 +759,7 @@ function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isG
 function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
-  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();sbFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();tickSpeed();bbDemoCheck();bbNextAlert();return}
+  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
   view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():commishView());
 }
 
@@ -2041,7 +2041,8 @@ function pcPool(){let ids=[],label="on the line";try{const S=bbElimState();if(S.
 function pcSlot(fan){const {ids,label}=pcPool();if(!ids.length)return"";
   if(fan&&pcArgs&&pcI%4==3){const sp=bbSpot(...pcArgs);if(sp)return sp}
   const k=fan?pcI-Math.floor((pcI+1)/4):pcI;const a=BY[ids[((k%ids.length)+ids.length)%ids.length]];return pcMini(a,{fan,label,count:ids.length>1?`${(((k%ids.length)+ids.length)%ids.length)+1} of ${ids.length}`:""})}
-setInterval(()=>{const r=route();if(r!="bigboard"&&r!="scoreboard")return;const el=document.getElementById("pcslot");if(!el)return;pcI++;el.innerHTML=pcSlot(r=="bigboard")},15e3);
+function pcFit(){const el=document.getElementById("pcslot");const c=el&&el.querySelector(".pcm");if(!c)return;for(const sel of [".pcmx:last-of-type",".pcmg",".pcmx",".pcmhist"]){if(c.scrollHeight<=c.clientHeight+1)break;c.querySelectorAll(sel).forEach(x=>x.style.display="none")}}
+setInterval(()=>{const r=route();if(r!="bigboard"&&r!="scoreboard")return;const el=document.getElementById("pcslot");if(!el)return;pcI++;el.innerHTML=pcSlot(r=="bigboard");pcFit()},15e3);
 
 /* ===== Big Board v2: center panel for qualification, right column feed ===== */
 function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{const q=qNow(a.id);return q.of&&q.shot>0&&q.shot<q.of});
@@ -2095,7 +2096,7 @@ function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)retur
   const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="lvd">${n?`● ${n} live`:bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,0):bbCols(R,from,2,1)}</div>`};
   return`<div class="sbeh"><h2>Eliminations</h2><span class="sbdv">${S.ds.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
-  return`<aside class="sbr"><div class="sbf">${items.length?`<h3>What's happening</h3>${items.map(feedItem).join("")}`:`<h3>National Records</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>National Records</h3>${bbRecList()}</div>`})()}</aside>`}
+  return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening</h3>${items.map(feedItem).join("")}`:`<h3>National Records</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>National Records</h3>${bbRecList()}</div>`})()}</aside>`}
 function sbFit(){const box=$(".sbf");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
 function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length>0;const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
   const cnTk=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at).slice(0,3).map(n=>`<span><b>${n.ic} ${esc(n.h)}</b>${n.sub?" · "+esc(n.sub):""}</span><span class="dot">•</span>`).join("");
