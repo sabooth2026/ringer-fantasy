@@ -1988,7 +1988,7 @@ const FLIGHT_AT={F2:"2026-12-04T14:00:00-06:00",F6:"2026-12-04T18:00:00-06:00",S
   F6P:"2025-09-19T18:00:00-05:00",S9A:"2025-09-20T09:00:00-05:00",S1P:"2025-09-20T13:00:00-05:00",S5P:"2025-09-20T17:00:00-05:00"};
 const FLIGHT_LEN=3.5*36e5;
 function flights(){const codes=[...new Set(A.map(a=>a.tc))].filter(c=>TORD[c]!=null).sort((x,y)=>TORD[x]-TORD[y]);const now=Date.now();
-  const fl=codes.map(c=>{const ids=A.filter(a=>a.tc==c).map(a=>a.id),scored=ids.filter(id=>league.scores[id]!=null).length,at=Date.parse(FLIGHT_AT[c]||"");
+  const fl=codes.map(c=>{const ids=A.filter(a=>a.tc==c&&!a.out).map(a=>a.id),scored=ids.filter(id=>league.scores[id]!=null).length,at=Date.parse(FLIGHT_AT[c]||"");
     return{c,label:SEASONS[season].times[c]||c,ids,scored,at,started:scored>0||(at&&now>=at)}});
   let live=-1;fl.forEach((f,i)=>{if(f.at&&now>=f.at&&now<f.at+FLIGHT_LEN)live=i});
   fl.forEach((f,i)=>{f.state=i==live?"live":(f.scored&&(i<live||live<0))||(f.at&&now>=f.at+FLIGHT_LEN&&f.scored)?"final":f.started?"final":"next"});
@@ -2121,7 +2121,7 @@ function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{con
   const mode=f?"live":nx&&!fl.every(x=>x.scored)?"next":"done",F=mode=="live"?f:mode=="next"?nx:null;
   const avg=q=>q.shot?q.s/q.shot:0;
   const best=d=>A.filter(a=>a.d==d&&qNow(a.id).has).sort((a,b)=>qNow(b.id).s-qNow(a.id).s)[0];
-  const box=d=>{const r=RINGER_REC[d];const ids=F?F.ids.filter(id=>BY[id]&&BY[id].d==d):A.filter(a=>a.d==d).map(a=>a.id);let rows;
+  const box=d=>{const r=RINGER_REC[d];const ids=F?F.ids.filter(id=>BY[id]&&BY[id].d==d):A.filter(a=>a.d==d&&!a.out).map(a=>a.id);let rows;
     if(mode=="next")rows=[...ids].sort((a,b)=>(PROJ[b]||0)-(PROJ[a]||0)).slice(0,3).map(id=>({id,sub:`Bale ${esc(BY[id].b||"–")}`,big:projR(id),sm:"projected"}));
     else{const L=ids.filter(id=>qNow(id).has).map(id=>({id,q:qNow(id)}));
       L.sort(mode=="live"?(a,b)=>prCmp({sc:a.q.s,shot:a.q.shot,of:a.q.of},{sc:b.q.s,shot:b.q.shot,of:b.q.of}):(a,b)=>b.q.s-a.q.s||(league.xs[b.id]||0)-(league.xs[a.id]||0));
