@@ -489,6 +489,15 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .spthx h2{font-family:Forum,serif;font-weight:400;font-size:3.4vw;margin:0}.spthx .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3vh 2vw;width:86vw}
 .spthx .spl{height:12vh}.spthx .spl img{max-width:15vw}.spthx .spl.tx b{font-size:1.8vw}
 /* Player cards */
+.welc{max-width:460px;margin:20px auto;text-align:center}.welc h2 span{color:var(--red,#e70000)}.welc .wbig{display:block;width:100%;padding:14px;font-size:17px;margin-top:14px}.welc .wsub{margin:6px 0 0}
+.gjoin{color:#ffc72c!important;font-weight:700}
+.gl{list-style:none;margin:8px 0 0;padding:0}.glr{display:flex;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line,#26262a)}.glr.pin{background:#2a2410;border-radius:10px}
+.glst{background:none;border:0;color:#666;font-size:20px;padding:8px 6px;cursor:pointer}.glst.on{color:#ffc72c}
+.glmain{flex:1;display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;padding:10px 6px;text-align:left;cursor:pointer;min-width:0;font:inherit}.glmain:disabled{cursor:default}
+.glrk{width:26px;font-family:Forum,serif;font-size:20px;color:#ffc72c;text-align:center}.glnm{flex:1;min-width:0}.glnm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.glnm small{color:#999;font-size:12px}
+.glpt{font-family:Forum,serif;font-size:22px;text-align:right}.glpt small{display:block;font-size:11px;color:#999;font-family:inherit}
+.glx{flex-basis:100%;padding:0 10px 10px 44px}.glxr{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:14px}.glxr.o{opacity:.5}.glxn{flex:1;min-width:0}.glxn small{display:block;font-size:12px;color:#999}.glxn small.lv{color:#ff8a8a}.glxn small.gd{color:#ffc72c}.av.glav{width:30px;height:30px}
+
 .tgrp{list-style:none;display:flex;justify-content:space-between;align-items:baseline;padding:14px 4px 6px;border-bottom:2px solid var(--red,#b3201c);margin-top:6px}.tgrp b{font-family:Forum,serif;font-size:20px;font-weight:400}.tgrp span{font-size:13px;color:#999}
 .pcflag{flex:none;display:flex;flex-direction:column;align-items:center;gap:.3vh;width:4.6vw}.pcflag img{width:4.2vw;aspect-ratio:3/2;object-fit:cover;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}.pcflag span{font-size:.62vw;font-weight:700;color:#ddd;text-align:center;line-height:1.1;letter-spacing:.02em}
 .pcflag.big{width:auto;flex-direction:row;gap:10px;justify-content:center;background:#0d0d0f;border-radius:10px;padding:8px}.pcflag.big img{width:66px}.pcflag.big span{font-size:15px}
@@ -776,22 +785,23 @@ function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");cl
 function lockText(){if(locked())return"Lineups locked";const ms=LOCK-Date.now();const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);
   return"Lineups lock in "+(d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m")}
 function header(){$("#sub").textContent=SEASONS[season].label+" · "+A.length+" archers across 5 adult divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
-  const r=route();const tabs=[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"]];tabs.push(["awards","Prizes"]);tabs.push(["rules","How it works"]);
+  const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","How it works"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","How it works"]];
   if(isAdmin||mode=="local")tabs.push(["commish","Commissioner"]);
-  const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())} · <button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk" href="#team">Sign in</a>`:"");
+  const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())} · <button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk${G?" gjoin":""}" href="#team" data-act="wantsignin">${G&&!locked()?"Join the league":"Sign in"}</a>`:"");
   $("#nav").innerHTML=tabs.map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}${h=="live"&&liveNow()?" lvon":""}">${h=="live"&&liveNow()?'<span class="lvdot" aria-hidden="true"></span>':""}${l}${h=="standings"&&wallNew()?`<span class="ndot" aria-label="${wallNew()} new trash talk posts"></span>`:""}</a>`).join("")}
 const ROUTES=["team","live","archers","results","schedule","bales","standings","awards","rules","commish","bigboard","scoreboard"];
-const isGuest=()=>mode=="shared"&&!authUser&&locked();
+let guestPref=false,showSignin=false;try{guestPref=localStorage.getItem("rfGuest")=="1"}catch{}
+const isGuest=()=>mode=="shared"&&!authUser&&(locked()||guestPref);
 let follow=null;try{follow=localStorage.getItem("rfFollow")}catch{}
 const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
-function route(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:(isGuest()?"live":"team")}
+function route(){const h=location.hash.slice(1);if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
 
 function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
-  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(isGuest()&&r!="team"?`<div class="gbar"><span>Playing? Sign in to see your team.</span><a class="btn sm" href="#team">Sign in</a></div>`:"")+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():commishView());
+  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():commishView());
 }
 
 function notes(){let s="";
@@ -800,15 +810,19 @@ function notes(){let s="";
   if(mode=="local")s+=`<p class="note warn">Setup isn't finished, so this is practice mode: picks are saved in this browser only. Fill in config.js with your Firebase settings to turn on the shared league.</p>`;
   return s}
 function ownerName(){return authUser?(authUser.displayName||(authUser.email||"Player").split("@")[0]).slice(0,60):""}
+function lockShort(){return LOCK.toLocaleString("en-US",{weekday:"short",hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"}).replace(",","")}
+function welcomeView(){const lk=locked();return`<div class="card welc"><h2>Welcome to the <span>${esc(season)} Texas Ringer</span></h2><p class="meta">${lk?"Lineups are locked, but anyone can follow along live.":"Play the fantasy league, or just follow the tournament live. You can switch any time."}</p>
+  <button class="btn wbig" data-act="wantsignin">${lk?"I have a team · Sign in":"Build a team"}</button><p class="meta sm wsub">${lk?"Sign in with the account you used to make your team.":"Pick 7 archers · free · lineups lock "+esc(lockShort())}</p>
+  <button class="btn ghost wbig" data-act="goguest">Watch as a guest</button><p class="meta sm wsub">Live scores, brackets and the fantasy league. No account needed.</p></div>`}
 function guestView(){return`<div class="gchoice"><div class="card gopt"><h2>Just watching?</h2><p class="meta">Lineups are locked for the 2026 Ringer, but anyone can follow along. See every match, upset and record live, and follow any team in the league.</p><a class="btn" href="#live" style="text-decoration:none;display:inline-block">Continue as guest</a></div>${signInView()}</div>`}
-function signInView(){const lk=locked();const up=authMode=="up"&&!lk;return`<div class="card signin"><h2>${lk?"I have a team":"Join the league"}</h2><p class="meta">${lk?"Sign in with the account you used to make your team.":"Sign in to build your team. Anyone can browse the archers and standings."}</p>${lk?"":`<p class="meta privn">${PRIV_NOTE}</p>`}
+function signInView(back){const lk=locked();const up=authMode=="up"&&!lk;return`<div class="card signin"><h2>${lk?"I have a team":"Join the league"}</h2><p class="meta">${lk?"Sign in with the account you used to make your team.":"Sign in to build your team. Anyone can browse the archers and standings."}</p>${lk?"":`<p class="meta privn">${PRIV_NOTE}</p>`}
   <button class="btn gbtn" data-act="google">Continue with Google</button><div class="or">or use email</div>
   <form id="ef">${up?`<label>Your name<input type="text" id="en" maxlength="40" autocomplete="name" required></label>`:""}
   <label>Email<input type="email" id="ee" autocomplete="email" required></label>
   <label>Password<input type="password" id="ep" minlength="6" autocomplete="${up?"new-password":"current-password"}" required></label>
   <button class="btn" type="submit">${up?"Create account":"Sign in"}</button></form>
   <p class="row" style="margin:12px 0 0">${lk?"":`<button class="lnk" data-act="authmode">${up?"Have an account? Sign in":"New here? Create an account"}</button>`}${up?"":`<button class="lnk" data-act="reset">Forgot password?</button>`}</p>
-  <p class="err" id="aerr" role="alert"></p></div>`}
+  ${back?`<p class="meta sm" style="margin:10px 0 0"><button class="lnk" data-act="goguest">← Just watching? Continue as a guest</button></p>`:""}<p class="err" id="aerr" role="alert"></p></div>`}
 const AERR={"auth/invalid-credential":"That email and password don't match.","auth/wrong-password":"That email and password don't match.","auth/user-not-found":"No account with that email yet. Create one instead.","auth/email-already-in-use":"That email already has an account. Sign in instead.","auth/weak-password":"Use at least 6 characters for the password.","auth/invalid-email":"That email doesn't look right.","auth/unauthorized-domain":"This web address isn't on Firebase's authorized domains list yet (setup step 4).","auth/operation-not-allowed":"That sign-in method isn't turned on in Firebase yet (setup step 4).","auth/too-many-requests":"Too many tries. Wait a minute and try again."};
 function aerr(e){if(e&&(e.code=="auth/popup-closed-by-user"||e.code=="auth/cancelled-popup-request"))return;const el=$("#aerr");if(el)el.textContent=AERR[e&&e.code]||"Something went wrong: "+(e&&e.code||e)}
 // Tournament tracker: each archer's path Qualified -> Top 16 -> R16 -> QF -> SF -> Medal
@@ -855,7 +869,7 @@ const named=()=>me.name.trim().length>=2;
 function nameView(){return`<div class="card namebox"><h2>First, name your team</h2><p class="meta">Every team needs a name to enter the league. It's what everyone sees in the standings.</p><p class="meta privn">${mode=="shared"?PRIV_NOTE:""}</p>
   <form id="nf"><label for="nf-name" class="tn">Team name</label><div class="row" style="margin:6px 0 0"><input type="text" id="nf-name" maxlength="40" minlength="2" required placeholder="e.g. Bale 4 Bandits" autocomplete="off"><button class="btn" type="submit">Save and pick archers</button></div></form>
   <p class="err" id="nf-err" role="alert"></p></div>`}
-function teamView(){if(mode=="shared"&&!authUser)return locked()?guestView():signInView();if(!named()&&!locked()&&mode!="loading")return nameView();const P=pts(),L=locked(),dis=L||!canWrite||mode=="loading";
+function teamView(){if(mode=="shared"&&!authUser)return (isGuest()||showSignin)?signInView(true):welcomeView();if(!named()&&!locked()&&mode!="loading")return nameView();const P=pts(),L=locked(),dis=L||!canWrite||mode=="loading";
   const needCap=!L&&!me.cap&&me.picks.some(Boolean);
   const rows=SLOTS.map((s,i)=>{const id=me.picks[i],a=id&&BY[id],lab=s=="FLEX"?"Flex":DIV[s];
     if(!a)return`<li class="slot empty"><span class="num">${i+1}</span><div class="who"><small>${lab}</small><button class="pickbtn" data-act="pick" data-i="${i}" ${dis?"disabled":""}>+ Pick ${s=="FLEX"?"an archer from any division":"a "+DIV[s]+" archer"}</button></div></li>`;
@@ -1444,7 +1458,10 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="actab"){acTab[b.dataset.id]=b.dataset.t;const l=document.getElementById("alist");if(l)l.innerHTML=alist();return}
   if(act=="aconly"){acOnly=!acOnly;render(true);return}
   if(act=="acbig"){if(document.body.classList.contains("bb"))return;const o=document.createElement("div");o.className="acov";o.setAttribute("role","dialog");o.innerHTML=`<img src="${b.dataset.src}" alt="Archemon card"><span>Tap anywhere to close</span>`;o.onclick=()=>o.remove();document.body.appendChild(o);return}
-  if(act=="follow"){const id=b.dataset.id;follow=follow==id?null:id;try{follow?localStorage.setItem("rfFollow",follow):localStorage.removeItem("rfFollow")}catch{}render(true);if(follow)toast("Following "+((teams.find(t=>t.id==id)||{}).name||"this team")+". See them on Live.");return}
+  if(act=="goguest"){guestPref=true;showSignin=false;try{localStorage.setItem("rfGuest","1")}catch{}location.hash="results";render(true);return}
+  if(act=="wantsignin"){showSignin=true;if(location.hash!="#team")location.hash="team";else render(true);return}
+  if(act=="glx"){const id=b.dataset.id;glExp.has(id)?glExp.delete(id):glExp.add(id);render(true);return}
+  if(act=="follow"){const id=b.dataset.id;follow=follow==id?null:id;try{follow?localStorage.setItem("rfFollow",follow):localStorage.removeItem("rfFollow")}catch{}render(true);if(follow)toast("Following "+((teams.find(t=>t.id==id)||{}).name||"this team")+". They stay at the top of Fantasy Live.");return}
   if(act=="authmode"){authMode=authMode=="in"?"up":"in";render(true);return}
   if(act=="reset"){const em=($("#ee")||{}).value;if(!em){aerr({code:"x"});$("#aerr").textContent="Type your email above first, then click Forgot password.";return}
     try{await fa.sendPasswordResetEmail(auth,em.trim());$("#aerr").textContent="Password reset email sent to "+em.trim()+"."}catch(x){aerr(x)}return}
@@ -1938,7 +1955,22 @@ function natRecView(){return`<section class="lvrec">${ORDER.map(d=>{const r=RING
     if(h)return`<div class="lvrr brk">${av(h.a.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(h.a.n)}</b><small>${h.tie?"Ties":"NEW record! Broke"} ${esc(r.n)}'s ${r.s} (${r.y})</small></div><b class="lvrs">${h.s}</b></div>`;
     const inF=A.some(x=>x.d==d&&normN(x.n)==normN(r.n));
     return`<div class="lvrr">${av(r.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(r.n)}</b><small>Set in ${r.y}${inF?" · defending":""} · ${r.s+1}+ breaks it</small></div><b class="lvrs">${r.s}</b></div>`}).join("")}</section>`}
-function liveView(){const sc=anyScores(),P=pts(),L=locked();const lm=liveMatches();const {fl}=flights();
+let glExp=new Set();
+function guestLeagueView(){const P=pts(),sc=anyScores(),L=locked();const v=t=>sc?teamTotal(t,P):teamProj(t);
+  const N=teams.filter(t=>t.picks.some(Boolean)).map(t=>({t,v:v(t)}));N.forEach(x=>x.r=1+N.filter(o=>o.v>x.v+1e-9).length);
+  N.sort((a,b)=>a.r-b.r||(a.t.name||"").localeCompare(b.t.name||""));const past=bbHist[0];
+  const fi=N.findIndex(x=>x.t.id==follow);if(fi>0)N.unshift(N.splice(fi,1)[0]);
+  const row=x=>{const t=x.t,f=follow==t.id,open=L&&glExp.has(t.id);const pr=past&&past.r[t.id];const mv=pr&&sc?pr-x.r:0;
+    const ex=open?`<div class="glx">${t.picks.filter(id=>id&&BY[id]).map(id=>{const l=archerLine(id);const c=t.cap==id;return`<div class="glxr${l.out?" o":""}">${av(BY[id].n,"glav")}<span class="glxn">${esc(BY[id].n)}${c?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${BY[id].d}">${DSHORT[BY[id].d]}</span><small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small></span><b>${P[id]!=null?fmt(P[id]*(c?1.5:1)):"–"}</b></div>`}).join("")}</div>`:"";
+    return`<li class="glr${f?" pin":""}${open?" open":""}"><button class="glst${f?" on":""}" data-act="follow" data-id="${t.id}" aria-label="${f?"Unfollow":"Follow"} ${esc(t.name||"team")}" aria-pressed="${f}">${f?"★":"☆"}</button><button class="glmain" data-act="glx" data-id="${t.id}" ${L?"":"disabled"} aria-expanded="${open}"><span class="glrk">${x.r}</span><span class="glnm"><b>${esc(t.name||"Unnamed team")}</b><small>${f?"Following · ":""}${esc(t.owner||"A manager")}</small></span>${mv>0?`<span class="up">▲${mv}</span>`:mv<0?`<span class="dn">▼${-mv}</span>`:""}<span class="glpt">${sc?fmt(x.v):Math.round(x.v)}<small>${sc?"pts":"proj"}</small></span></button>${ex}</li>`};
+  const F=bbFanFeed().slice(0,8);
+  return`<div class="lvwrap"><div class="lvhd"><h2>${liveNow()?'<span class="lvdot"></span>':""}Fantasy Live</h2><span class="mut sm">Updates every minute</span></div>
+  <p class="mut sm">The league, live · ${N.length} team${N.length==1?"":"s"}${L?" · tap a team to see its archers · ☆ to follow":" · rosters show when lineups lock "+esc(lockShort())}</p>
+  ${N.length?`<ul class="gl">${N.map(row).join("")}</ul>`:`<section class="lvcard"><p class="mut">No teams yet.</p></section>`}
+  <h3 class="lvh">Fantasy feed</h3><section class="lvfeed">${F.length?F.map(feedItem).join(""):`<p class="mut">Lead changes, big climbs and captain scores show up here once shooting starts.</p>`}</section>
+  <div style="margin-top:16px">${wallView()}</div>
+  <p class="mut sm" style="margin-top:14px">Every match, record and upset is on <a href="#results">Live Scores</a>.</p></div>`}
+function liveView(){if(isGuest())return guestLeagueView();const sc=anyScores(),P=pts(),L=locked();const lm=liveMatches();const {fl}=flights();
   const hasTeam=(mode=="local"||authUser)&&me&&me.picks.some(Boolean);const fT=!hasTeam&&isGuest()?followT():null;const T=hasTeam?me:fT,G=!!fT;
   const head=`<div class="lvwrap"><div class="lvhd"><h2>${liveNow()?'<span class="lvdot"></span>':""}Fantasy Live</h2><span class="mut sm">Updates every minute</span></div>`;
   const toScores=`<p class="mut sm" style="margin-top:14px">Every match, record and upset is on <a href="#results">Live Scores</a>.</p>`;
