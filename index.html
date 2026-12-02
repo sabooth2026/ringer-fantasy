@@ -540,8 +540,8 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .evtabs{display:flex;gap:6px;margin:8px 0 12px}.evtabs button{border:1px solid #333;background:none;border-radius:99px;padding:7px 14px;font:inherit;font-size:14px;color:#ccc;cursor:pointer}.evtabs button.on{background:var(--red);border-color:var(--red);color:#fff}.evtabs small{font-size:11px;opacity:.8}
 .payh{display:flex;align-items:center;gap:10px;margin:6px 0 4px}.payh h3{margin:0;font-size:22px}.tent{background:#3a2a05;color:#ffc72c;border:1px solid #b8860b;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:6px;padding:2px 7px}.tent.off{background:#0b1f12;color:#9fe3b7;border-color:#1f5a33}
 .payn{color:var(--mut);font-size:14px;margin:0 0 10px}.payg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-bottom:12px}.payc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.payc .tag{font-size:13px}.payr{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.payr div{background:#0d0d0f;border:1px solid #222;border-radius:10px;padding:8px;text-align:center}.payr small{display:block;color:#aaa;font-size:12px}.payr b{font-family:Forum,serif;font-weight:400;font-size:26px}.payr .g b{color:#ffc72c}
-.ifg{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin-bottom:10px}.ifp{display:grid;grid-template-columns:auto repeat(3,1fr);gap:6px;align-items:center;margin-bottom:6px}.ifp b{font-size:13px;font-weight:600;color:var(--mut)}.ifp input{min-width:0}.ifp .tag{font-size:11px;text-align:center}
+.payc .tag{font-size:13px}.payr{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.payr.n3{grid-template-columns:repeat(3,1fr)}.payr div{background:#0d0d0f;border:1px solid #222;border-radius:10px;padding:8px;text-align:center}.payr small{display:block;color:#aaa;font-size:12px}.payr b{font-family:Forum,serif;font-weight:400;font-size:26px}.payr .g b{color:#ffc72c}
+.ifg{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin-bottom:10px}.ifp{display:grid;grid-template-columns:auto repeat(4,1fr);gap:6px;align-items:center;margin-bottom:6px}.ifp b{font-size:13px;font-weight:600;color:var(--mut)}.ifp input{min-width:0}.ifp .tag{font-size:11px;text-align:center}
 /* Schedule */
 .schw{max-width:760px}.schh{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.schh h2{margin:0}.schnote{background:#1a1406;border:1px solid #6b5310;border-radius:10px;padding:10px 14px;color:#f3dfa0}
 .schd{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:14px 0}.schd h3{margin:0 0 4px;font-size:20px}.schd h3 span{font-weight:400;color:var(--red);font-size:15px;margin-left:6px;text-transform:uppercase;letter-spacing:.06em}
@@ -1275,8 +1275,11 @@ function baleBoardView(){const {fl}=flights();const now=new Date().toLocaleTimeS
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
 const PAY_DEFAULT={BB:[1300,775,520],TR:[1125,675,450],FC:[1210,725,275],BH:[700,410,275],RC:[475,285,190]};
 let INFO=null,realInfo=null,infoDraft=null,evTab="sched";
+/* Places paid per division: top 4, except Recurve pays top 3 */
+const PAYN=d=>d=="RC"?3:4;
+const PLACE=["🥇 1st","🥈 2nd","🥉 3rd","4th"];
 const cleanInfo=d=>{if(!d)return null;const pz={};[1,2,3].forEach(k=>pz[k]=String(d.prizes?.[k]??"").trim().slice(0,120));const pay={};
-  ORDER.forEach(dv=>{const a=Array.isArray(d.pay?.[dv])?d.pay[dv]:[];pay[dv]=[0,1,2].map(i=>{const n=Math.round(+String(a[i]??"").replace(/[$,\s]/g,""));return n>0&&n<1e7?n:0})});
+  ORDER.forEach(dv=>{const a=Array.isArray(d.pay?.[dv])?d.pay[dv]:[];pay[dv]=[...Array(PAYN(dv)).keys()].map(i=>{const n=Math.round(+String(a[i]??"").replace(/[$,\s]/g,""));return n>0&&n<1e7?n:0})});
   const SEGOK=["","stand","line","feed","prize","scout","bracket","strip","medal","live","happen","record","bales"];const sp=Array.isArray(d.sp)?d.sp.slice(0,30).map(x=>({n:String(x?.n??"").trim().slice(0,60),k:/^[a-z0-9-]{0,40}$/.test(String(x?.k??""))?String(x.k??""):"",segs:[...new Set((Array.isArray(x?.segs)?x.segs:x?.seg?[x.seg]:[]).filter(g=>g&&SEGOK.includes(g)))]})).filter(x=>x.n):null;
   return{prizes:pz,pay,tent:d.tent!==false,note:String(d.note??"").trim().slice(0,200),...(sp?{sp}:{})}};
 const infoKey=()=>mode=="local"&&!devTest?"rfInfo":"rfDevInfo";
@@ -1290,14 +1293,14 @@ function payoutsView(){const I=info();const any=ORDER.some(d=>I.pay[d]&&I.pay[d]
   if(!any)return`<p class="meta">Payouts will be posted here.</p>`;
   return`<div class="payh"><h3>Tournament payouts</h3>${I.tent?'<span class="tent">TENTATIVE</span>':'<span class="tent off">OFFICIAL</span>'}</div>
   <p class="payn">Prize money for the archers, by division.${I.tent?" These amounts are tentative and can change. Official payouts will be posted here.":""}${I.note?" "+esc(I.note):""}</p>
-  <div class="payg">${ORDER.filter(d=>I.pay[d]&&I.pay[d].some(Boolean)).map(d=>`<div class="payc"><span class="tag t-${d}">${DIV[d]}</span><div class="payr">${[0,1,2].map(i=>`<div class="${i?"":"g"}"><small>${["🥇 1st","🥈 2nd","🥉 3rd"][i]}</small><b>${money(I.pay[d][i])}</b></div>`).join("")}</div></div>`).join("")}</div>
+  <div class="payg">${ORDER.filter(d=>I.pay[d]&&I.pay[d].some(Boolean)).map(d=>`<div class="payc"><span class="tag t-${d}">${DIV[d]}</span><div class="payr n${I.pay[d].length}">${I.pay[d].map((_,i)=>i).map(i=>`<div class="${i?"":"g"}"><small>${PLACE[i]}</small><b>${money(I.pay[d][i])}</b></div>`).join("")}</div></div>`).join("")}</div>
   <p class="meta sm">Payouts are for the archers in the tournament, not the fantasy league. Fantasy prizes are on the <a href="#awards">Prizes</a> tab.</p>`}
 function infoEditView(){const D=infoDraft||(infoDraft=JSON.parse(JSON.stringify(info())));
   const pin=(k,v,ph)=>`<input class="ife" data-k="${k}" value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
   return`<h3 class="sec">Fantasy prizes</h3><p class="meta">Shown under the top 3 teams on the Prizes tab. Leave blank to hide.</p>
   <div class="ifg">${[1,2,3].map(r=>`<label>${ordn(r)}</label>${pin("pz"+r,D.prizes[r],ordn(r)+" place prize, e.g. $100 gift card")}`).join("")}</div>
-  <h3 class="sec">Tournament payouts</h3><p class="meta">Shown on Event Info → Payouts. Whole dollars. Leave a division blank to hide it.</p>
-  <div class="ifp"><span></span><b>🥇 1st</b><b>🥈 2nd</b><b>🥉 3rd</b>${ORDER.map(d=>`<span class="tag t-${d}">${DSHORT[d]}</span>${[0,1,2].map(i=>pin(`p.${d}.${i}`,D.pay[d]&&D.pay[d][i]||"","$")).join("")}`).join("")}</div>
+  <h3 class="sec">Tournament payouts</h3><p class="meta">Shown on Event Info → Payouts. Whole dollars. Top 4 in every division, top 3 in Recurve. Leave a division blank to hide it.</p>
+  <div class="ifp"><span></span>${PLACE.map(x=>`<b>${x}</b>`).join("")}${ORDER.map(d=>`<span class="tag t-${d}">${DSHORT[d]}</span>${[0,1,2,3].map(i=>i<PAYN(d)?pin(`p.${d}.${i}`,D.pay[d]&&D.pay[d][i]||"","$"):`<span class="meta sm" style="text-align:center">–</span>`).join("")}`).join("")}</div>
   <label class="cnp" style="margin:8px 0;align-items:flex-start"><input type="checkbox" class="ife" data-k="tent"${D.tent?" checked":""}><span>Mark payouts as <b>Tentative</b> (uncheck when the numbers are official)</span></label>
   <div style="margin-bottom:8px">${pin("note",D.note,"Extra payout note (optional)").replace('class="ife"','class="ife" style="width:100%;box-sizing:border-box"')}</div>
   <h3 class="sec">Sponsors</h3><p class="meta">Every sponsor shows in the sponsor bar and on the thank-you screen. Tick one or more sections to make them "presented by" that sponsor. If two sponsors tick the same section, the one higher in the list shows (the other is marked in red). A new logo file has to be added to the site's img/sponsors folder first. Until then, pick "No logo, show name".</p>
