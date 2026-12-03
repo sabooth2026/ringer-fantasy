@@ -1386,7 +1386,10 @@ function baleBoardView(){const {fl}=flights();const now=new Date().toLocaleTimeS
   <div class="blmain${shown.length==1?" one":shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
   ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
-const PAY_DEFAULT={BB:[1300,775,520],TR:[1125,675,450],FC:[1210,725,275],BH:[700,410,275],RC:[475,285,190]};
+/* 2026 Texas Ringer payouts (from 2026 FINAL Texas Ringer Payouts sheet). Payouts the commissioner saved before PAY_AT are replaced by these;
+   anything saved in the Commissioner screen after PAY_AT wins. */
+const PAY_DEFAULT={BB:[1300,650,390,260],TR:[1080,540,320,215],FC:[1670,580,350,230],BH:[680,350,200,150],RC:[560,340,225]};
+const PAY_AT=Date.parse("2026-12-03T20:10:00Z");
 let INFO=null,realInfo=null,infoDraft=null,evTab="sched";
 /* Places paid per division: top 4, except Recurve pays top 3 */
 const PAYN=d=>d=="RC"?3:4;
@@ -2496,7 +2499,7 @@ buildProj();render(true);
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
   fs.onSnapshot(fs.doc(db,"league","bales"),s=>{const d=s.exists()?s.data():null;realBales=cleanBales(d);if(devTest)return;BALES=realBales;balesAt=d&&d.at||0;buildPool(season);poolChanged();render()},e=>console.warn("bales",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","pull"),s=>{PULL=s.exists()?s.data():null;if(route()=="commish")render()},e=>console.warn("pull",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","info"),s=>{realInfo=cleanInfo(s.exists()?s.data():null);if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
+  fs.onSnapshot(fs.doc(db,"league","info"),s=>{{const sd=s.exists()?s.data():null;realInfo=cleanInfo(sd);if(realInfo&&!((+(sd&&sd.at)||0)>PAY_AT))realInfo.pay=JSON.parse(JSON.stringify(PAY_DEFAULT))}if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","schedule"),s=>{const d=s.exists()?s.data():null;realSched=cleanSched(d);if(!devTest){SCHED=realSched;schedAt=d&&d.at||0}if(["schedule","commish"].includes(route())&&!schedDraft)render()},e=>console.warn("schedule",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","news"),s=>{realNews=cleanNews(s.exists()?s.data():null);NEWS=devTest?devNews():realNews;if(["results","commish","bigboard","scoreboard"].includes(route()))render()},e=>console.warn("news",e&&e.code));
   fs.onSnapshot(fs.doc(db,"league","extra"),s=>{const L=cleanExtra(s.exists()?s.data():null);const first=!extrasLoaded;extrasLoaded=true;
