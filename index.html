@@ -495,6 +495,9 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .spthx h2{font-family:Forum,serif;font-weight:400;font-size:3.4vw;margin:0}.spthx .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3vh 2vw;width:86vw}
 .spthx .spl{height:12vh}.spthx .spl img{max-width:15vw}.spthx .spl.tx b{font-size:1.8vw}
 /* Player cards */
+.qs b.lfp{color:#ffd76a}body.bb .qs b{font-size:1.4vw}body.bb .qs small{display:block;line-height:1.05;white-space:nowrap}.bblv{display:inline-block;font-family:system-ui,sans-serif;font-size:.68vw;color:#ff8a8a;line-height:1;margin-left:.6vw;white-space:nowrap}
+.pcml.lv b{color:#ffd76a}
+
 .pcov{overflow:auto;justify-content:flex-start!important;padding:20px 10px}.pcovw{width:min(1000px,100%);margin:0 auto}.av.hc{cursor:pointer}
 .welc{max-width:460px;margin:20px auto;text-align:center}.welc h2 span{color:var(--red,#e70000)}.welc .wbig{display:block;width:100%;padding:14px;font-size:17px;margin-top:14px}.welc .wsub{margin:6px 0 0}
 .gjoin{color:#ffc72c!important;font-weight:700}
@@ -1039,7 +1042,7 @@ function matchStoryB(id){const R=elimRounds(BY[id].d);if(!R)return null;let hit=
 function archerLine(id){const a=BY[id];if(!a)return{t:""};const LD=liveDiv(a.d),h=recBest(a.d),rec=h&&h.a.id==id?`🏆 ${h.tie?"Tied":"Set"} the ${DIV[a.d]} National Record · `:"";let st=null;
   if(LD&&LD.rounds&&LD.rounds.length)st=matchStory(id,LD);else if(league.seeds[a.d])st=matchStoryB(id);
   if(!st&&(LD&&LD.rounds&&LD.rounds.length||league.seeds[a.d])){const e=elimStatus(id);if(e)st={t:e.t,out:e.out,lv:e.lv&&0}}
-  if(!st){const q=qNow(id);if(q.shot&&q.of&&q.shot<q.of)st={t:`Shooting now · ${q.s} after ${q.shot} of ${q.of} arrows`,lv:1};else if(q.has)st={t:`Shot ${q.s} in qualification`};else st={t:a.t?`Bale ${a.b} · ${SEASONS[season].times[a.t]||a.t}`:"Hasn't shot yet"}}
+  if(!st){const q=qNow(id);if(q.shot&&q.of&&q.shot<q.of){const lf=liveFP()[id];st={t:`Shooting now · ${q.s} after ${q.shot} of ${q.of} arrows${lf?` · ≈ ${lf.pts} pts live (#${lf.rank} pace)`:""}`,lv:1}}else if(q.has)st={t:`Shot ${q.s} in qualification`};else st={t:a.t?`Bale ${a.b} · ${SEASONS[season].times[a.t]||a.t}`:"Hasn't shot yet"}}
   const lost=/^Lost|^4th|Missed cut/.test(st.t);
   return{t:rec+st.t,lv:st.lv,out:st.out||lost,gold:!!rec||/🥇|🥈|🥉/.test(st.t)}}
 function myArchersView(){const mineIds=[],ids=stars.filter(id=>BY[id]);
@@ -2081,16 +2084,17 @@ const STN={TX:"Texas",LA:"Louisiana",NC:"North Carolina",FL:"Florida",CO:"Colora
 const pcFlag=(p,cls="")=>p&&p.s?`<div class="pcflag ${cls}">${STN[p.s]?`<img src="img/flags/${p.s.toLowerCase()}.webp" alt="">`:""}<span>${esc(STN[p.s]||p.s)}</span></div>`:"";
 const pcCity=p=>p?[String(p.c||"").replace(/,\s*[A-Za-z]{2}$/,""),p.s].filter(Boolean).join(", "):"";
 /* What the archer is doing right now */
-function pcLive(a){const id=a.id;try{const e=elimStatus(id);if(e){const LD=liveDiv(a.d);let st=null;if(LD&&LD.rounds&&LD.rounds.length)st=matchStory(id,LD);else if(league.seeds[a.d])st=matchStoryB(id);
+function pcLive(a,fan){const id=a.id;try{const e=elimStatus(id);if(e){const LD=liveDiv(a.d);let st=null;if(LD&&LD.rounds&&LD.rounds.length)st=matchStory(id,LD);else if(league.seeds[a.d])st=matchStoryB(id);
       const lv=!!(st&&st.lv);const m=lv&&LD?(()=>{let sc=null;LD.rounds.forEach(rd=>rd.m.forEach(mm=>{if(mm.some(x=>x&&x[0]==id)){const me=mm.find(x=>x&&x[0]==id),op=mm.find(x=>x&&x[0]!=id);if(me&&op)sc=`${me[3]??0}–${op[3]??0}`}}));return sc})():null;
       return{cls:lv?"lv":e.out?"out":/🥇|🥈|🥉/.test(e.t)?"gd":"",lab:(lv?"● LIVE · ":"")+(st?st.t:e.t),big:m||"",sub:""}}}catch{}
   const q=qNow(id);
   if(q.of&&q.shot>0&&q.shot<q.of){const L=A.filter(x=>x.d==a.d&&x.tc==a.tc).map(x=>{const k=qNow(x.id);return{id:x.id,o:{sc:k.s,shot:k.shot,of:k.of}}}).filter(x=>x.o.shot||x.o.sc).sort((x,y)=>prCmp(x.o,y.o));const rk=L.findIndex(x=>x.id==id)+1;
+    if(fan){const lf=liveFP()[id];return{cls:"lv",lab:`● LIVE · ${q.shot}/${q.of}${lf?` · #${lf.rank} pace`:""}`,big:lf?`≈ ${lf.pts} pts`:"–",sub:lf?`${q.s} so far · avg ${(q.s/q.shot).toFixed(2)}`:`${q.s} so far · points after ${PR_MIN} arrows`}}
     return{cls:"lv",lab:`● LIVE · ${q.shot}/${q.of} arrows`,big:q.s,sub:`${q.shot>=PR_MIN?"avg "+(q.s/q.shot).toFixed(2)+" · ":""}${DSHORT[a.d]} #${rk} on this line`}}
   if(q.has){const L=A.filter(x=>x.d==a.d&&qNow(x.id).has).sort((x,y)=>qNow(y.id).s-qNow(x.id).s);const rk=league.qr&&league.qr[id]||L.findIndex(x=>x.id==id)+1;return{cls:"",lab:"Qualification",big:q.s,sub:`#${rk} of ${L.length} in ${DIV[a.d]}`}}
   return{cls:"",lab:`Shoots ${esc(TIMES[a.tc]||"TBD")}`,big:"",sub:`Bale ${esc(a.b||"TBD")}`}}
 /* Compact card for the TV boards */
-function pcMini(a,o={}){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a);const nm=String(a.n).trim().split(/\s+/),first=nm.slice(0,-1).join(" ")||nm[0],last=nm.length>1?nm[nm.length-1]:"";
+function pcMini(a,o={}){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a,o.fan);const nm=String(a.n).trim().split(/\s+/),first=nm.slice(0,-1).join(" ")||nm[0],last=nm.length>1?nm[nm.length-1]:"";
   const hist=S.H.slice(0,2).map(e=>`<div class="pcmhr"><span>${RH_EV[e[0]]}</span><span>${esc(pcGroup(RHIST.G[e[1]]))}</span><b>${e[2]}</b><span>#${e[3]}</span><i>${pcFinish(e).lab}</i></div>`).join("");
   const own=o.fan?bbOwn(a.id):0,P=o.fan?pts():{};
   return`<div class="pcm">
@@ -2101,7 +2105,7 @@ function pcMini(a,o={}){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a);const 
   ${hist?`<div class="pcmhist">${hist}</div>`:`<div class="pcmx">First Texas Ringer 🎯</div>`}
   ${p.b||p.a?`<div class="pcmg">${p.b?`<div><small>Bow</small>${esc(p.b)}</div>`:""}${p.a?`<div><small>Arrows</small>${esc(p.a)}</div>`:""}</div>`:""}
   ${p.n?`<div class="pcmx">🏆 ${esc(p.n)}</div>`:p.h?`<div class="pcmx">Off the line: ${esc(p.h)}</div>`:""}
-  ${o.fan?`<div class="pcmf">On <b>${own}</b> fantasy team${own==1?"":"s"}${P[a.id]!=null?` · <b>${fmt(P[a.id])}</b> pts so far`:` · projected ${projR(a.id)} pts`}</div>`:""}
+  ${o.fan?(()=>{const cp=teams.filter(t=>t.cap==a.id).length,lf=liveFP()[a.id],q=qNow(a.id),mid=q.of&&q.shot&&q.shot<q.of;return`<div class="pcmf">On <b>${own}</b> fantasy team${own==1?"":"s"}${cp?` · captain on <b>${cp}</b>${mid&&lf?` (≈ ${fmt(lf.pts*1.5)})`:""}`:""}${!mid&&P[a.id]!=null?` · <b>${fmt(P[a.id])}</b> pts banked`:!mid&&!q.has?` · projected ${projR(a.id)} pts`:""}</div>`})():""}
   </div>`}
 /* Full card (Archers tab) */
 function pcFull(a){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a);const nm=String(a.n).trim().split(/\s+/),first=nm.slice(0,-1).join(" ")||nm[0],last=nm.length>1?nm[nm.length-1]:"";
@@ -2160,6 +2164,16 @@ setInterval(spThanks,10*60e3);
 document.addEventListener("change",e=>{const k=e.target&&e.target.dataset&&e.target.dataset.k;if(k&&/^sp\.\d+\.g\./.test(k)&&typeof infoRead=="function"){infoRead();schedSkip=true;render(true)}});
 setInterval(()=>{const el=document.getElementById("spg");if(!el)return;spRot++;el.classList.add("out");setTimeout(()=>{el.innerHTML=spGroup();el.classList.remove("out")},450)},10e3);
 /* ===== Big Board v2: center panel for qualification, right column feed ===== */
+/* Live fantasy points: what an archer would earn if qualification ended now.
+   Finished archers use their final score; archers with at least PR_MIN arrows use their pace (average x 60).
+   Archers under PR_MIN arrows are left out. Banked team points (pts()) are not changed by this. */
+let LFP=null,LFPk=0;
+function liveFP(){if(LFP&&Date.now()-LFPk<500)return LFP;
+  const R={};for(const d of ORDER){const L=[];A.filter(a=>a.d==d&&!a.out).forEach(a=>{const q=qNow(a.id);if(!q.has&&!q.shot)return;const done=q.has&&(!q.of||q.shot>=q.of||!q.shot);
+      if(done)L.push({id:a.id,v:q.s,x:league.xs[a.id]||0,done:1});else if(q.shot>=PR_MIN&&q.of)L.push({id:a.id,v:q.s/q.shot*q.of,x:0,done:0})});
+    L.forEach(r=>{const rk=1+L.filter(o=>o.v>r.v+1e-9||(Math.abs(o.v-r.v)<1e-9&&o.x>r.x)).length;R[r.id]={rank:rk,pts:qualPts(rk)+(rk<=CUT?SC.cut:0),done:r.done}})}
+  LFPk=Date.now();return LFP=R}
+const lfpTeam=t=>{const L=liveFP();let s=0;t.picks.forEach(id=>{const r=id&&L[id];if(r&&!r.done)s+=r.pts*(t.cap==id?1.5:1)});return s};
 function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{const q=qNow(a.id);return q.of&&q.shot>0&&q.shot<q.of});
   let li=lt;if(prog.length){const c={};prog.forEach(a=>c[a.tc]=(c[a.tc]||0)+1);const tc=Object.keys(c).sort((x,y)=>c[y]-c[x])[0];const k=fl.findIndex(f=>f.c==tc);if(k>=0)li=k}
   const f=li>=0?fl[li]:null,nx=fl.find((x,i)=>i>li&&x.state=="next"&&x!==f)||null;
@@ -2170,18 +2184,20 @@ function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{con
     if(mode=="next")rows=[...ids].sort((a,b)=>(PROJ[b]||0)-(PROJ[a]||0)).slice(0,3).map(id=>({id,sub:`Bale ${esc(BY[id].b||"–")}`,big:projR(id),sm:"projected"}));
     else{const L=ids.filter(id=>qNow(id).has).map(id=>({id,q:qNow(id)}));
       L.sort(mode=="live"?(a,b)=>prCmp({sc:a.q.s,shot:a.q.shot,of:a.q.of},{sc:b.q.s,shot:b.q.shot,of:b.q.of}):(a,b)=>b.q.s-a.q.s||(league.xs[b.id]||0)-(league.xs[a.id]||0));
-      rows=L.slice(0,3).map(x=>{const mid=x.q.of&&x.q.shot<x.q.of;return{id:x.id,big:x.q.s,sm:mid?`${x.q.shot}/${x.q.of} · ${avg(x.q).toFixed(2)}`:x.q.shot?`done · ${avg(x.q).toFixed(2)}`:"final",pb:mid?x.q.shot/x.q.of:x.q.shot?1:null}})}
+      const LF=liveFP(),PB=pts();rows=L.slice(0,3).map(x=>{const mid=x.q.of&&x.q.shot<x.q.of,lf=LF[x.id];
+        if(mid)return lf?{id:x.id,big:`≈ ${lf.pts}`,pr:1,sm:`#${lf.rank} pace · ${x.q.s} · ${x.q.shot}/${x.q.of}`,pb:x.q.shot/x.q.of}:{id:x.id,big:"–",pr:1,sm:`${x.q.s} · ${x.q.shot}/${x.q.of} · pts after ${PR_MIN}`,pb:x.q.shot/x.q.of};
+        const fp=PB[x.id]!=null?PB[x.id]:lf?lf.pts:0;return{id:x.id,big:fmt(fp),sm:`final #${DET[x.id]?DET[x.id].rank:lf?lf.rank:"–"} · ${x.q.s}`,pb:x.q.shot?1:null}})}
     const h=`<div class="qdh"><span class="tag t-${d}">${DSHORT[d]}</span><span class="mut">${mode=="next"?ids.length+" shooting · ":""}${r?"Record "+r.s:""}</span></div>`;
     if(!ids.length)return`<div class="qd">${h}<p class="qe">No ${DIV[d]} archers this flight</p></div>`;
     if(!rows.length)return`<div class="qd">${h}<p class="qe">Waiting for scores · ${ids.length} archer${ids.length==1?"":"s"}</p></div>`;
     const hb=recBest(d);
-    return`<div class="qd">${h}${rows.map((x,i)=>`<div class="qr"><b class="qk">${i+1}</b>${av(BY[x.id].n,"qav")}<div class="qn"><u>${esc(BY[x.id].n)}${hb&&hb.a.id==x.id?" 🏆":""}</u>${x.pb!=null?`<div class="qb"><i style="width:${Math.round(x.pb*100)}%"></i></div>`:x.sub?`<small>${x.sub}</small>`:""}</div><div class="qs"><b>${x.big}</b><small>${x.sm}</small></div></div>`).join("")}</div>`};
+    return`<div class="qd">${h}${rows.map((x,i)=>`<div class="qr"><b class="qk">${i+1}</b>${av(BY[x.id].n,"qav")}<div class="qn"><u>${esc(BY[x.id].n)}${hb&&hb.a.id==x.id?" 🏆":""}</u>${x.pb!=null?`<div class="qb"><i style="width:${Math.round(x.pb*100)}%"></i></div>`:x.sub?`<small>${x.sub}</small>`:""}</div><div class="qs"><b class="${x.pr?"lfp":""}">${x.big}</b><small>${x.sm}</small></div></div>`).join("")}</div>`};
   const leaders=ORDER.map(d=>{const a=best(d);return a?`<div class="qlr"><span class="tag t-${d}">${DSHORT[d]}</span><u>${esc(a.n)}</u><b>${qNow(a.id).s}</b></div>`:""}).join("");
   const sixth=mode=="live"?`<div class="qd qx"><div class="qdh"><b>Up next</b></div><p class="qxt">${nx?esc(nx.label)+" flight":"Eliminations"} <span class="qe">· ${nx?nx.ids.length+" archers":`top ${CUT} make the bracket`}</span></p>${leaders?`<div class="qdh" style="margin-top:.6vh"><b>Leaders so far</b></div>${leaders}`:""}</div>`
     :`<div class="qd qx"><div class="qdh"><b>${leaders?"Qualification leaders":"How it works"}</b></div>${leaders||`<p class="qe">Each archer shoots 60 arrows in qualification. The top ${CUT} in each division go to the bracket.</p>`}</div>`;
   const title=mode=="live"?`On the line now`:mode=="next"?`Up next`:`Qualification final`;
   const tag=mode=="live"?`● ${esc(f.label)} flight`:mode=="next"?`${esc(nx.label)} flight`:"";
-  const sub=mode=="live"?"Top 3 in each division this flight · live running scores, in Ringer Power Ranking order":mode=="next"?"Top projected archers in each division":"Top 3 in each division";
+  const sub=mode=="live"?"Top 3 in each division this flight · fantasy points if the round ended now (≈ = live, not banked yet)":mode=="next"?"Top projected archers in each division":"Top 3 in each division";
   return`<div class="bbch"><h2>${title} ${spBy("line")}</h2>${tag?`<span class="${mode=="live"?"lv":"nx"}">${tag}</span>`:""}</div><p class="bbcs">${sub}</p><div class="qg">${ORDER.map(box).join("")}${sixth}</div>`}
 function bbRecList(){return ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d),w=recWatch(d);
     return`<div class="nr${h?" new":""}"><span class="tag t-${d}">${DSHORT[d]}</span><b class="nrs">${h?h.s:r.s}</b><span class="nrn">${esc(h?h.a.n:r.n)}${h?` <em>${h.tie?"TIED":"NEW"}</em>`:""}</span>${w?`<span class="nrw">🔥 ${esc(w.a.n)} on pace for ${w.pace}</span>`:h?`<span class="nro">was ${r.s} · ${esc(r.n)}</span>`:`<span class="nro">since ${r.y} · ${r.s+1}+ breaks it</span>`}</div>`}).join("")}
@@ -2261,7 +2277,7 @@ function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=E
   const past=bbHist.filter(h=>Date.now()-h.t>=4.5*60e3).pop()||bbHist[0];
   const nl=bbLeader(list,cur);bbScanUpsets();bbScanRecords();
   const rows=list.slice(0,maxRows).map(t=>{const mv=past&&past.r[t.id]?past.r[t.id]-cur[t.id]:0;
-    return`<div class="bbr${cur[t.id]==1?" lead":""}${nl==t.id?" newlead":""}"><span class="bbk">${cur[t.id]}</span><span class="bbn${em?" bbn2":""}"><b>${esc(t.name||"Unnamed team")}${nl==t.id?'<span class="bbnl">NEW LEADER</span>':""}</b>${em?`<span class="bbol2">${t.owner?`<i class="bbow">${esc(t.owner)}</i>`:""}${bbDots(t)}</span>`:`<span class="bbow">${esc(t.owner||"")}</span>`}</span><span class="bbm ${mv>0?"up":mv<0?"dn":""}">${mv>0?"▲ "+mv:mv<0?"▼ "+(-mv):"–"}</span><span class="bbp">${sc?fmt(t.v):Math.round(t.v)}</span></div>`}).join("");
+    return`<div class="bbr${cur[t.id]==1?" lead":""}${nl==t.id?" newlead":""}"><span class="bbk">${cur[t.id]}</span><span class="bbn${em?" bbn2":""}"><b>${esc(t.name||"Unnamed team")}${nl==t.id?'<span class="bbnl">NEW LEADER</span>':""}</b>${em?`<span class="bbol2">${t.owner?`<i class="bbow">${esc(t.owner)}</i>`:""}${bbDots(t)}</span>`:`<span class="bbow">${esc(t.owner||"")}${(()=>{const lv=lfpTeam(t);return lv>0?`<small class="bblv">▲ +${fmt(lv)} live</small>`:""})()}</span>`}</span><span class="bbm ${mv>0?"up":mv<0?"dn":""}">${mv>0?"▲ "+mv:mv<0?"▼ "+(-mv):"–"}</span><span class="bbp">${sc?fmt(t.v):Math.round(t.v)}</span></div>`}).join("");
   const RO={r:0,q:1,s:2,f:3,b:3};let live=[];
   for(const d of ORDER){const M=bracket(d);if(!M)continue;for(const k of MIDS){const m=M[k];if(m.a&&m.b&&!m.w&&!m.dead)live.push({d,m})}}
   live.sort((x,y)=>RO[y.m.rd]-RO[x.m.rd]);const stake=bbStake(live);live=live.slice(0,stake?3:4);
