@@ -143,7 +143,7 @@ body.bb .sbw>.bbh{background:var(--card);border:1px solid var(--line);border-rad
 .stn{font-size:1.15vw;line-height:1.25}.stn b{font-family:Forum,serif;font-weight:400;font-size:1.6vw}.stn span{color:var(--mut);font-size:.9vw;margin-right:.2vw}
 .stl{font-size:1.15vw;margin:.6vh 0 .4vh;color:#ffd0d0}.stl b{color:#fff}
 .stm{font-size:.9vw;color:var(--mut)}
-.bbst{display:flex;flex-direction:column;min-height:0}
+.bbst{display:flex;flex-direction:column;min-height:0;overflow:hidden}.bbst .bbr{height:auto;flex:1 1 0;min-height:0;max-height:6.6vh}.bbst .bbrest{height:11.5vh;flex:none}
 .bbrest{position:relative;height:13vh;border-bottom:1px solid #222;flex:none;overflow:hidden}
 .rsp{position:absolute;inset:0;display:none;grid-template-columns:1fr;grid-template-rows:auto 1fr 1fr 1fr;align-items:center;padding:.4vh .6vw;font-size:1.05vw;color:#cfcfcf;white-space:nowrap;animation:rsin .5s ease}.rsh{grid-column:1/-1;font-size:.7vw;color:var(--mut);letter-spacing:.04em}.rsp span{display:flex;align-items:baseline;gap:.4vw;min-width:0;line-height:1.05}.bbrest .rsp i,.bbrest .rsp b{font-size:1.15vw}.bbrest .rsp{padding:.3vh .6vw .6vh;row-gap:.2vh}.rsp u{text-decoration:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}@keyframes rsin{from{opacity:0;transform:translateY(.8vh)}to{opacity:1;transform:none}}.rsp.on{display:grid}
 .rsp i{font-style:normal;color:var(--mut);font-family:Forum,serif;font-size:1.4vw}.rsp b{font-family:Forum,serif;font-weight:400;font-size:1.3vw;color:#fff;flex:none}
@@ -520,7 +520,7 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .bbh .bbqrw #bbqr{width:6.2vw;height:6.2vw;min-width:0;aspect-ratio:auto;background:#fff;border-radius:.4vw;padding:.25vw;box-sizing:border-box;flex-shrink:0}.bbh .bbqrw #bbqr img,.bbh .bbqrw #bbqr canvas{width:100%!important;height:100%!important;display:block}
 .bbqrt{display:flex;flex-direction:column;line-height:1.15;font-family:system-ui,-apple-system,sans-serif}.bbqrt b{color:#ffd76a;font-size:.8vw;letter-spacing:.08em;text-transform:uppercase}.bbqrt span{color:#fff;font-size:1.3vw;font-weight:700;margin-top:.2vw}.bbqrt small{color:#aaa;font-size:.72vw;margin-top:.2vw}
 .bbh .bbqrw+.bbinfo{margin-left:0}
-.bbh .bbt,.bbh .bblive,.bbh .bblogo,.bbh .bbctl .btn{white-space:nowrap;flex-shrink:0}.bbh .bbqrw~.bbinfo{white-space:nowrap;flex-shrink:0}.sbw .bbqrt small{display:none}.sbw .bbh .bbqrw{margin-right:1vw}
+.bbh .bbt,.bbh .bblive,.bbh .bblogo,.bbh .bbctl .btn{white-space:nowrap;flex-shrink:0}.bbh .bbqrw~.bbinfo{white-space:nowrap;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.bbh .bbqrw~.bbinfo b{font-size:1.5vw}.bbh .bbqrw~.bbinfo span{font-size:.95vw}.sbw .bbqrt small{display:none}.sbw .bbh .bbqrw{margin-right:1vw}
 
 .wvc{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #d63a2f;background:#1c0d0c;border-radius:12px;padding:12px 14px;margin:10px 0 14px}.wvc b{display:block;font-size:1.05rem}.wvc span{color:var(--mut);font-size:.9rem}.wvb{background:#d63a2f!important;color:#fff!important;border-color:#d63a2f!important;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;line-height:1.2}
 
@@ -2505,7 +2505,7 @@ function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length
   const center=em?`<section class="sbe" id="sbel">${sbElimPanel()}</section>`:sbQual();
   return`<div class="bbw v2 sbw${em?" em":""}"><div class="bbs"><i></i><i></i><i></i></div>
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Texas Ringer <span>Live</span></div><span class="bblive"><i></i>LIVE</span>${spFor("live")?`<span class="spby hd">Live scoring presented by ${spLogo(spFor("live"))}</span>`:""}
-    <div class="bbqrw"><div id="bbqr"></div><div class="bbqrt"><b>Scan to play &amp; follow live</b><span>${esc(siteHost())}</span><small>Free fantasy league · live scores · brackets</small></div></div><div class="bbinfo"><b>${esc(SEASONS[season].label)}</b><span>Updated ${now}</span></div>
+    <div class="bbqrw"><div id="bbqr"></div><div class="bbqrt"><b>Scan to play &amp; follow live</b><span>${esc(siteHost())}</span><small>Free fantasy league · live scores · brackets</small></div></div><div class="bbinfo">${(()=>{const p=String(SEASONS[season].label).split(" · ");return`<b>${esc(p[0])}</b>${p.length>1?`<span>${esc(p.slice(1).join(" · "))}</span>`:""}`})()}<span>Updated ${now}</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#results" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="bbmain">${center}${sbRight()}</div>${em?bbOnLine(ES,1):""}
   ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
@@ -2531,7 +2531,7 @@ function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=E
   
   return`<div class="bbw v2${qualMode?" qm":""}${em?" em":""}"><div class="bbs"><i></i><i></i><i></i></div>
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Ringer <span>Fantasy Games</span></div><span class="bblive"><i></i>LIVE</span>
-    <div class="bbqrw"><div id="bbqr"></div><div class="bbqrt"><b>Scan to play &amp; follow live</b><span>${esc(siteHost())}</span><small>Free fantasy league · live scores · brackets</small></div></div><div class="bbinfo"><b>${esc(SEASONS[season].label)}</b><span>Updated ${now}</span></div>
+    <div class="bbqrw"><div id="bbqr"></div><div class="bbqrt"><b>Scan to play &amp; follow live</b><span>${esc(siteHost())}</span><small>Free fantasy league · live scores · brackets</small></div></div><div class="bbinfo">${(()=>{const p=String(SEASONS[season].label).split(" · ");return`<b>${esc(p[0])}</b>${p.length>1?`<span>${esc(p.slice(1).join(" · "))}</span>`:""}`})()}<span>Updated ${now}</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#standings" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="bbmain"><section class="bbst"><div class="bbsh"><h2>${sc?"League standings":"Projected standings"}<span class="spblk">${spBy("stand")}</span></h2><span>${em?`<i class="bbleg"><i class="bbd al"></i>alive<i class="bbd out"></i>out<i class="bbd mc"></i>cut</i>`:`${list.length} team${list.length==1?"":"s"}${list.length>maxRows?" · top "+maxRows+", the rest below":""}`}</span></div>
     <div class="bbhd"><span class="bbk">Rank</span><span class="bbn">Team</span><span class="bbm">Move</span><span class="bbp">${sc?"Points":"Projected"}</span></div>${rows||`<p class="bbmsg">No teams yet.${locked()?"":` Build yours at ${esc(siteHost())}`}</p>`}${bbRest(list,cur,sc,maxRows)}</section>
