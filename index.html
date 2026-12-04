@@ -495,6 +495,8 @@ tr.sdr td{padding:0 6px 10px}.sdet{background:#121214;border:1px solid #2a2a2d;b
 .spthx h2{font-family:Forum,serif;font-weight:400;font-size:3.4vw;margin:0}.spthx .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3vh 2vw;width:86vw}
 .spthx .spl{height:12vh}.spthx .spl img{max-width:15vw}.spthx .spl.tx b{font-size:1.8vw}
 /* Player cards */
+.apick{display:block;font-size:12px;color:#ffc72c;margin-top:2px}
+
 .ciwrap{max-width:900px;margin:0 auto}.cihead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.cihead h2{margin:0}
 .cistats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.cistats>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.cistats b{display:block;font-size:28px;line-height:1.1}.cistats span{font-size:12px;color:var(--mut)}.cistats .bad b{color:#ff6b6b}
 .cibar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.cibar input{flex:1 1 220px;min-width:180px;font-size:17px;padding:10px 12px}.cibar .scv{margin:0}
@@ -758,6 +760,16 @@ const ordn=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 const teamProj=t=>t.picks.reduce((s,id)=>s+(id&&PROJ[id]!=null?PROJ[id]*(t.cap==id?1.5:1):0),0);
 buildPool("2026");
 const SLOTS=["BB","TR","FC","BH","RC","FLEX","FLEX"];
+/* ---- Auto-picks: at the lock, a withdrawn (or moved) archer still on a team is replaced by a random archer from the same
+   division (any division for a Flex spot) who isn't already on that team. Same pick on every screen (seeded by team id + spot).
+   A withdrawn captain hands the captaincy to the replacement. Saved teams are never changed; the site just counts the replacement. */
+const apHash=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
+function autoPicksFor(t,picks,cap){picks=picks||t.picks;cap=cap===undefined?t.cap:cap;const out={picks:[...picks],cap,auto:{}};
+  if(!locked()||season!="2026")return out;const used=new Set(picks.filter(id=>id&&BY[id]&&!BY[id].out));
+  picks.forEach((id,i)=>{if(!id||!BY[id]||!BY[id].out)return;const c=A.filter(a=>!a.out&&!used.has(a.id)&&(SLOTS[i]=="FLEX"||a.d==SLOTS[i])).sort((x,y)=>x.id<y.id?-1:1);if(!c.length)return;
+    const r=c[apHash(String(t.id||"me")+"|"+i+"|"+id)%c.length];used.add(r.id);out.picks[i]=r.id;out.auto[i]=id;if(cap==id)out.cap=r.id});return out}
+function applyAuto(){const L=locked()&&season=="2026";const one=(t,id)=>{if(!t||!t.picks)return;if(!L){if(t._op){t.picks=t._op;t.cap=t._oc;delete t._op;delete t._oc;delete t._auto}return}if(!t._op){t._op=[...t.picks];t._oc=t.cap}const r=autoPicksFor({id:id??t.id},t._op,t._oc);t.picks=r.picks;t.cap=r.cap;t._auto=r.auto};
+  teams.forEach(t=>one(t));one(me,myId||"me")}
 const LOCK=new Date("2026-12-04T14:00:00-06:00");
 /* ---- Scoring (edit these numbers to change the scoring) ---- */
 const CUT=16;            // top 16 per division move on to eliminations
@@ -843,7 +855,7 @@ const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 function route(){const h=location.hash.slice(1);if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
 
-function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
+function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
@@ -851,7 +863,7 @@ function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}try{info
 }
 
 function notes(){let s="";
-  {const out=!locked()&&me&&me.picks?me.picks.filter(id=>id&&BY[id]&&BY[id].out):[];if(out.length&&route()!="team")s+=`<p class="note warn wdnote"><b>${out.map(id=>esc(BY[id].n)).join(" and ")} ${out.length>1?"are":"is"} no longer shooting.</b> Pick a replacement on <a href="#team">My Team</a> before lineups lock ${esc(lockShort())}${me.cap&&out.includes(me.cap)?", and choose a new captain":""}.</p>`}
+  {const out=!locked()&&me&&me.picks?me.picks.filter(id=>id&&BY[id]&&BY[id].out):[];if(out.length&&route()!="team")s+=`<p class="note warn wdnote"><b>${out.map(id=>esc(BY[id].n)).join(" and ")} ${out.length>1?"are":"is"} no longer shooting.</b> Pick a replacement on <a href="#team">My Team</a> before lineups lock ${esc(lockShort())}${me.cap&&out.includes(me.cap)?", and choose a new captain":""}. If you don't, the site gives you a random archer from the same division at the lock.</p>`}
   if(season=="2025"&&!devTest)s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Commissioner tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
   if(mode=="loading")s+=`<p class="note">${slow?"Can't reach the league data yet. Check your connection, or the Firebase setup steps.":"Loading the league…"}</p>`;
   if(mode=="local")s+=`<p class="note warn">Setup isn't finished, so this is practice mode: picks are saved in this browser only. Fill in config.js with your Firebase settings to turn on the shared league.</p>`;
@@ -921,7 +933,7 @@ function teamView(){if(mode=="shared"&&!authUser)return (isGuest()||showSignin)?
   const rows=SLOTS.map((s,i)=>{const id=me.picks[i],a=id&&BY[id],lab=s=="FLEX"?"Flex":DIV[s];
     if(!a)return`<li class="slot empty"><span class="num">${i+1}</span><div class="who"><small>${lab}</small><button class="pickbtn" data-act="pick" data-i="${i}" ${dis?"disabled":""}>+ Pick ${s=="FLEX"?"an archer from any division":"a "+DIV[s]+" archer"}</button></div></li>`;
     const p=P[id],c=me.cap==id,st=status(id);
-    return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st)+" · "+brk(id):"Bale "+a.b+" · "+a.t}</span>`}</div><div class="pts">${p==null?"–":fmt(c?p*1.5:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?1.5:1)))}${c?` (${Math.round(PROJ[id]||0)} × 1.5)`:""}</small></div>
+    const ap=me._auto&&me._auto[i]&&BY[me._auto[i]];return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${ap?`<span class="apick">Auto-pick for ${esc(ap.n)} (withdrew)</span>`:""}${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st)+" · "+brk(id):"Bale "+a.b+" · "+a.t}</span>`}</div><div class="pts">${p==null?"–":fmt(c?p*1.5:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?1.5:1)))}${c?` (${Math.round(PROJ[id]||0)} × 1.5)`:""}</small></div>
       <div class="acts"><button class="ic${c?" on":""}${needCap?" glow":""}" data-act="cap" data-i="${i}" title="Captain scores 1.5×" aria-label="Make ${esc(a.n)} captain" ${dis?"disabled":""}>C</button><button class="ic" data-act="rm" data-i="${i}" aria-label="Remove ${esc(a.n)}" ${dis?"disabled":""}>×</button></div></li>`}).join("");
   const filled=me.picks.filter(Boolean).length;
   const tw=wallView(true);
@@ -1002,7 +1014,7 @@ function teamPageView(){const id=decodeURIComponent(location.hash.slice(4));cons
     const brk=D?[D.rank?`Qual #${D.rank} +${D.q}`:"",D.cut?`Top 16 +${D.cut}`:"",D.e?`Wins +${D.e}`:"",c&&D.tot?`Captain ×1.5`:""].filter(Boolean).join(" · "):"";
     return`<div class="tmr${c?" cap":""}${l.out?" out":""}"><span class="tmslot">${SLOTS[i]=="FLEX"?"Flex":SLOTS[i]=="TR"?"Trad":SLOTS[i]}</span>${av(a.n,"tmav")}
       <div class="tmn"><b class="qnm" data-act="pcbig" data-n="${esc(a.n)}" role="button" tabindex="0">${esc(a.n)}</b>${c?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${a.d}">${DSHORT[a.d]}</span>
-        <small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${brk?`<small class="tmbrk">${brk}</small>`:""}</div>
+        ${t._auto&&t._auto[i]&&BY[t._auto[i]]?`<small class="apick">Auto-pick for ${esc(BY[t._auto[i]].n)} (withdrew)</small>`:""}<small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${brk?`<small class="tmbrk">${brk}</small>`:""}</div>
       <div class="tmp"><b class="${P[pid]==null&&mid&&lf?"lfp":""}">${big}</b><small>${sub}</small></div></div>`}).join("");
   const ranks=bbHist.map(h=>h.r[t.id]).filter(Boolean);
   return`<div class="tmwrap">${back}
@@ -1356,7 +1368,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
   const real=teams.filter(t=>t.picks.some(Boolean)||t.name);const noCap=real.filter(t=>!t.cap),short=real.filter(t=>t.picks.filter(Boolean).length<7),noName=real.filter(t=>!(t.name||"").trim()),wd=real.filter(t=>t.picks.some(id=>id&&BY[id]&&BY[id].out));
   const tn=t=>esc(t.name||t.owner||"Unnamed team");
-  const check=`<h3 class="sec">Team check</h3>${!real.length?`<p class="meta">No teams yet.</p>`:(!noCap.length&&!short.length&&!noName.length&&!wd.length)?`<p class="meta">All ${real.length} teams have a name, 7 archers and a captain.</p>`:`<ul class="chk-list">${noCap.length?`<li><b>${noCap.length} without a captain:</b> ${noCap.map(tn).join(", ")}</li>`:""}${short.length?`<li><b>${short.length} with fewer than 7 archers:</b> ${short.map(t=>tn(t)+" ("+t.picks.filter(Boolean).length+"/7)").join(", ")}</li>`:""}${wd.length?`<li><b>${wd.length} with a withdrawn archer:</b> ${wd.map(t=>tn(t)+" ("+t.picks.filter(id=>id&&BY[id]&&BY[id].out).map(id=>esc(BY[id].n)).join(", ")+")").join(", ")}</li>`:""}${noName.length?`<li><b>${noName.length} without a team name:</b> ${noName.map(t=>esc(t.owner||"a player")).join(", ")}</li>`:""}</ul><p class="meta">Send these players a reminder before lineups lock.</p>`}`;
+  const check=`<h3 class="sec">Team check</h3>${!real.length?`<p class="meta">No teams yet.</p>`:(!noCap.length&&!short.length&&!noName.length&&!wd.length)?`<p class="meta">All ${real.length} teams have a name, 7 archers and a captain.</p>`:`<ul class="chk-list">${noCap.length?`<li><b>${noCap.length} without a captain:</b> ${noCap.map(tn).join(", ")}</li>`:""}${short.length?`<li><b>${short.length} with fewer than 7 archers:</b> ${short.map(t=>tn(t)+" ("+t.picks.filter(Boolean).length+"/7)").join(", ")}</li>`:""}${wd.length?`<li><b>${wd.length} with a withdrawn archer:</b> ${wd.map(t=>tn(t)+" ("+t.picks.filter(id=>id&&BY[id]&&BY[id].out).map(id=>esc(BY[id].n)).join(", ")+")").join(", ")} <span class="meta">If they don't fix it, the site gives each one a random replacement from the same division at the lock.</span></li>`:""}${(()=>{const au=teams.filter(t=>t._auto&&Object.keys(t._auto).length);return au.length?`<li><b>${au.length} auto-picks made at the lock:</b> ${au.map(t=>tn(t)+" ("+Object.entries(t._auto).map(([i,o])=>esc(BY[o]?BY[o].n:"?")+" → "+esc(BY[t.picks[i]]?BY[t.picks[i]].n:"?")+(t.cap==t.picks[i]?" (C)":"")).join(", ")+")").join(", ")}</li>`:""})()}${noName.length?`<li><b>${noName.length} without a team name:</b> ${noName.map(t=>esc(t.owner||"a player")).join(", ")}</li>`:""}</ul><p class="meta">Send these players a reminder before lineups lock.</p>`}`;
   const emRows=real.map(t=>({team:t.name||"Unnamed team",owner:t.owner||"A player",email:emailOf(t.id)})).sort((a,b)=>a.team.localeCompare(b.team));
   const emails=`<h3 class="sec">Player emails</h3>${mode!="shared"?`<p class="meta">Emails appear here in the shared league.</p>`:!real.length?`<p class="meta">No teams yet.</p>`:`<p class="meta">Only you can see these. Players are told at sign-up. A player who joined before this feature is added the next time they open the site. Use BCC when emailing several people.</p>${emailsBlock(emRows,"Copy all emails",true)}`}`;
   const rmRows=real.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||""));
@@ -1420,7 +1432,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
 
 async function writeTeam(){if(season!="2026"&&mode=="shared"){setStatus("Test mode is on, so changes aren't saved. Your real 2026 team is safe.");return}if(!named()){setStatus("Your team needs a name (at least 2 characters) before it can be saved.");return}if(mode=="local"){saveLocal();setStatus("Saved in this browser");return}
   if(mode!="shared"||!authUser)return;if(!extrasLoaded){setStatus("Still loading the archer list. Try again in a moment.");return}
-  try{await fs.setDoc(fs.doc(db,"teams",myId),{name:me.name,picks:me.picks,cap:me.cap,owner:ownerName(),at:Date.now()});setStatus("Saved");saveContact()}
+  try{await fs.setDoc(fs.doc(db,"teams",myId),{name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap,owner:ownerName(),at:Date.now()});setStatus("Saved");saveContact()}
   catch(e){if(e&&e.code=="permission-denied"){setStatus(locked()?"Lineups are locked, so changes can't be saved.":"Couldn't save. Check that the security rules from firestore.rules are published (setup step 5).")}else setStatus("Couldn't save yet. Check your connection and try again.")}}
 function schedSave(){setStatus("Saving…");clearTimeout(saveT);saveT=setTimeout(writeTeam,700)}
 function setStatus(t){const s=$("#status");if(s)s.textContent=t}
@@ -1590,7 +1602,7 @@ function newsView(){const L=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-
   ${L.length?`<div class="cnl">${L.map(n=>`<div class="sfi"><span class="sfic">${n.ic}</span><div><b>${esc(n.h)}</b>${n.pin?' <span class="cnpn">📌 Pinned</span>':""}<small>${esc(n.sub)}${n.sub?" · ":""}${ago(n.at)}</small></div><div class="row" style="margin:0;flex:none"><button class="btn ghost sm" data-act="cnpin" data-id="${n.id}">${n.pin?"Unpin":"Pin"}</button><button class="btn ghost sm" data-act="cndel" data-id="${n.id}">Delete</button></div></div>`).join("")}</div>`:""}`}
 function saveExtra(list){if(mode=="local"||devTest){try{localStorage.setItem("rfExtra",JSON.stringify(list))}catch{}applyExtra(list);return Promise.resolve(true)}
   return fs.setDoc(fs.doc(db,"league","extra"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can add archers.":"Couldn't save. Try again.");return false})}
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({me,league}))}catch{}}
+function saveLocal(){try{const m={name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap};localStorage.setItem(LS,JSON.stringify({me:m,league}))}catch{}}
 
 function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast("Name your team first");location.hash="team";return}if(me.picks.includes(id))return toast(a.n+" is already on your team");
   const ok=i=>!me.picks[i]&&(SLOTS[i]==a.d||SLOTS[i]=="FLEX");
@@ -2597,8 +2609,8 @@ function startLocal(){if(mode=="shared")return;mode="local";isAdmin=true;
   me.id="me";teams=[me];render(true)}
 function poolChanged(){buildProj();if(mode=="local"){me=cleanTeam(me,"me");me.id="me";teams=[me];return}
   teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));if(authUser&&loadedMine){adoptMine();overlayMine()}}
-function adoptMine(){const mine=teams.find(t=>t.id==myId);me=mine?{name:mine.name,picks:[...mine.picks],cap:mine.cap}:{name:"",picks:Array(7).fill(null),cap:null}}
-function overlayMine(){if(!authUser)return;const i=teams.findIndex(t=>t.id==myId);const live={id:myId,owner:ownerName(),...me,picks:[...me.picks]};if(i<0)teams.push(live);else teams[i]=live}
+function adoptMine(){const mine=teams.find(t=>t.id==myId);me=mine?{name:mine.name,picks:[...(mine._op||mine.picks)],cap:mine._op?mine._oc:mine.cap}:{name:"",picks:Array(7).fill(null),cap:null}}
+function overlayMine(){if(!authUser)return;const i=teams.findIndex(t=>t.id==myId);const live={id:myId,owner:ownerName(),name:me.name,picks:[...(me._op||me.picks)],cap:me._op?me._oc:me.cap};if(i<0)teams.push(live);else teams[i]=live}
 
 buildProj();render(true);
 (async()=>{if(!firebaseConfig.apiKey||String(firebaseConfig.apiKey).startsWith("PASTE"))return startLocal();
