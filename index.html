@@ -577,6 +577,9 @@ details.trs{border:1px solid var(--line);border-radius:12px;margin:.5rem 0;backg
 .blrk{flex:none;font-size:.62vw;font-weight:700;border-radius:4px;padding:.1vh .3vw;background:#26262a;color:#ccc}.blrk.top{background:#3a2a05;color:#ffc72c}
 .blch{display:flex;justify-content:space-between;align-items:baseline}.blend{font-family:Pridi,serif;font-size:.7vw;color:#ff8a8a;font-weight:700}.blleg{font-size:.72vw;color:#bbb;margin:-.6vh 0 .8vh}.blleg b{color:#ffc72c}
 .blchips{display:flex;gap:.5vw;padding:1vh 2vw 0;flex-wrap:wrap}.blchips i{font-style:normal;padding:.3vh .8vw;border-radius:99px;background:#1a1a1d;color:#888;font-size:.85vw}.blchips i.on{background:#ffc72c;color:#111;font-weight:700}
+.blrow{flex:1;min-height:0;display:flex;gap:0}.blrow>.blmain{flex:1}
+.blwv{width:15vw;flex-shrink:0;display:flex;flex-direction:column;justify-content:flex-end;padding:1vh 2vw 1vh 0}.blwvc{background:#111;border:2px solid #d63a2f;border-radius:1vw;padding:1.2vw 1vw;text-align:center;display:flex;flex-direction:column;align-items:center;gap:.5vw;font-family:system-ui,-apple-system,sans-serif}.blwvc b{color:#fff;font-size:1.5vw;line-height:1.1}.blwvc span{color:#ffd76a;font-size:.8vw;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.2}.blwvc small{color:#ccc;font-size:.75vw}.blwvc i{color:#888;font-size:.65vw;font-style:normal}
+.wvqr{width:11vw;height:11vw;background:#fff;border-radius:.6vw;padding:.5vw;box-sizing:border-box}.wvqr img,.wvqr canvas{width:100%!important;height:100%!important;display:block}
 .blmain{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:1.2vw;padding:1vh 2vw}.blmain.one{grid-template-columns:1fr}.blmain.wide{grid-template-columns:1.3fr 1fr}.blg.many2{gap:.5vh .8vw}.blg.many2 .blbc{padding:.3vh .6vw;gap:0}.blg.many2 .blr{font-size:.82vw;line-height:1.02}.blg.many2 .blch{font-size:1vw}.blg.many2 .av.blav{width:1.2vw;height:1.2vw}.blg.many2 .blsc b{font-size:1.1vw}
 .blbp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.2vh 1vw;display:flex;flex-direction:column;min-height:0;overflow:hidden}.blbp.live{border-color:#7a1a1a;box-shadow:inset 0 0 0 1px #7a1a1a}
 .blph{display:flex;align-items:baseline;gap:1vw;margin-bottom:1vh;white-space:nowrap}.blph h2{margin:0;font-size:2.2vw}.blph .mut{font-size:.85vw;color:#999}
@@ -859,7 +862,7 @@ function route(){const h=location.hash.slice(1);if(/^tm\//.test(h))return"tm";if
 function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
-  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
+  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();drawQR();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
   view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():r=="tm"?teamPageView():r=="checkin"?checkinView():commishView());
 }
 
@@ -1505,7 +1508,8 @@ function baleBoardView(){const {fl}=flights();const now=new Date().toLocaleTimeS
     ${spFor("bales")?`<span class="spby hd">Bale assignments presented by ${spLogo(spFor("bales"))}</span>`:""}<div class="bbinfo"><b>Find your bale</b><span>Updated ${now} · changes on Eyes on Score show here automatically</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#schedule" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="blchips">${chips}</div>
-  <div class="blmain${shown.length==1?" one":shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
+  <div class="blrow"><div class="blmain${shown.length==1?" one":shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
+  <aside class="blwv"><div class="blwvc"><b>Sign the waiver</b><span>Every archer, before your first flight</span><div class="wvqr qrgen" data-qr="${esc(WAIVER)}"></div><small>Scan with your phone camera</small><i>Texas Archery facility waiver</i></div></aside></div>
   ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
 /* 2026 Texas Ringer payouts (from 2026 FINAL Texas Ringer Payouts sheet). Payouts the commissioner saved before PAY_AT are replaced by these;
@@ -2589,9 +2593,9 @@ function bbDots(t){let alive=0,med=0;const dots=t.picks.map(id=>{if(!id||!BY[id]
   return`<span class="bbdots">${dots}<span class="bbal">${parts.join(" · ")}</span></span>`}
 setInterval(()=>{if(route()=="bigboard"&&bbRotOn){const el=$("#bbel");if(el){bbRot++;el.innerHTML=bbElimPanel()}}},20e3);
 
-function drawQR(){const el=$("#bbqr");if(!el)return;
+function drawQR(){const el=$("#bbqr");const gens=[...document.querySelectorAll(".qrgen")];if(!el&&!gens.length)return;
   if(!window.QRCode){if(!drawQR.loading){drawQR.loading=true;const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";s.onload=()=>drawQR();document.head.appendChild(s)}return}
-  el.innerHTML="";const sz=Math.max(96,Math.round(el.clientWidth||140));try{new QRCode(el,{text:siteUrl(),width:sz,height:sz,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M})}catch{}}
+  const mk=(e,txt)=>{e.innerHTML="";const sz=Math.max(96,Math.round(e.clientWidth||140));try{new QRCode(e,{text:txt,width:sz,height:sz,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M})}catch{}};if(el)mk(el,siteUrl());gens.forEach(g=>mk(g,g.dataset.qr))}
 setInterval(()=>{bbTick();if(route()=="bigboard"||route()=="scoreboard"||route()=="bales"||route()=="live"||route()=="results"||route()=="tm")render()},60e3);
 
 /* ================= Private player emails (commissioner only) ================= */
