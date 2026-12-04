@@ -687,7 +687,7 @@ const ncW=w=>{if(!w)return w;if(w.length<=2&&w==w.toUpperCase()&&/[A-Z]/.test(w)
   if(w==w.toLowerCase()||w==w.toUpperCase()){const l=w.toLowerCase();if(/^mc[a-z]{2,}/.test(l))return "Mc"+l[2].toUpperCase()+l.slice(3);return l[0].toUpperCase()+l.slice(1)}
   return w[0].toUpperCase()+w.slice(1)};
 const nc=n=>String(n||"").trim().replace(/\s+/g," ").split(" ").map(x=>x.split(/([-'’])/).map(ncW).join("")).join(" ");
-const WITHDRAWN=new Set(["sean towey","corbett post","mason travelstead"]);
+const WITHDRAWN=new Set(["sean towey","corbett post","mason travelstead","sawyer sullivan"]);
 /* Archers who changed division: their old entry stays (so ids stay stable) but is marked out, and they are added again at the end of the new division. name -> [old division, new division] */
 const MOVED={"julie jones":["TR","BB"]}; /* 2026 archers no longer registered; kept so ids stay stable */
 /* Archers added by the commissioner after the code was published. Stored in league/extra; ids are "E"+position and never reused. */
@@ -841,6 +841,7 @@ function render(force){devApply();if(!schedSkip){try{schedRead()}catch{}try{info
 }
 
 function notes(){let s="";
+  {const out=!locked()&&me&&me.picks?me.picks.filter(id=>id&&BY[id]&&BY[id].out):[];if(out.length&&route()!="team")s+=`<p class="note warn wdnote"><b>${out.map(id=>esc(BY[id].n)).join(" and ")} ${out.length>1?"are":"is"} no longer shooting.</b> Pick a replacement on <a href="#team">My Team</a> before lineups lock ${esc(lockShort())}${me.cap&&out.includes(me.cap)?", and choose a new captain":""}.</p>`}
   if(season=="2025"&&!devTest)s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Commissioner tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
   if(mode=="loading")s+=`<p class="note">${slow?"Can't reach the league data yet. Check your connection, or the Firebase setup steps.":"Loading the league…"}</p>`;
   if(mode=="local")s+=`<p class="note warn">Setup isn't finished, so this is practice mode: picks are saved in this browser only. Fill in config.js with your Firebase settings to turn on the shared league.</p>`;
