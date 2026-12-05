@@ -654,6 +654,7 @@ details.trs{border:1px solid var(--line);border-radius:12px;margin:.5rem 0;backg
 .bbolm{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:.5vw;background:#1a0d0d;border:1px solid #5a1a1a;border-radius:99px;padding:.5vh .9vw;white-space:nowrap;font-size:1.05vw;overflow:hidden}
 .bbolm u{text-decoration:none;overflow:hidden;text-overflow:ellipsis;min-width:0}.bbolm em{font-family:Forum,serif;font-size:1.6vw;font-style:normal;color:#ffc72c}.bbolm .vs{color:#777}.bbolm .tag{font-size:.75vw;flex:none}.bbolav{width:2vw;height:2vw;flex:none}
 .bbolr{color:#ff9a9a;font-size:.8vw;margin-left:auto;flex:none}.bbolmore{color:#ff9a9a;font-size:.95vw;white-space:nowrap}
+small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-transform:none!important;letter-spacing:0!important;font-weight:400;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.35}.peq i{font-style:normal;color:#9a9a9a}small.peq.lv{color:#9fe3b7!important}.peq .peqp{color:#7d7d7d}.tmcb{display:block;color:#e8c56a!important}.pceq{margin-top:.6rem}.pceq>small{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:#999}.pceq .peq{font-size:.9rem}
 </style>
 </head>
 <body>
@@ -838,6 +839,18 @@ function status(id){const r=DET[id];if(!r)return null;const d=BY[id].d,M=bracket
   for(const k of MIDS){const m=M[k];if(k!="b"&&has(m)&&m.w&&m.w!=id)return pre+(m.rd=="s"?"in the bronze match":"out in the "+RLAB[m.rd].toLowerCase())}
   for(const k of MIDS){const m=M[k];if(has(m)&&!m.w)return pre+"alive: "+RLAB[m.rd].toLowerCase()}
   return pre.slice(0,-3)}
+/* Points math shown under each archer: e.g. (30 3rd + 5 top 16) x 1.5 captain = 52.5 */
+function winsOf(id){const a=BY[id];if(!a)return 0;const M=bracket(a.d);if(!M)return 0;let n=0;for(const k of MIDS){const m=M[k];if(m.w==id&&!m.dead)n++}return n}
+function ptsEq(id,cap){const D=DET[id],a=BY[id];if(!a)return"";const m=cap?1.5:1;
+  if(!D){const q=qNow(id),lf=liveFP()[id];if(q.of&&q.shot&&q.shot<q.of&&lf)return`<small class="peq lv">≈ ${fmt(lf.pts)}${cap?` × 1.5 <i>captain</i> = ${fmt(lf.pts*1.5)}`:""} <i>if qualification ended now</i></small>`;return""}
+  const w=winsOf(id),parts=[];
+  if(D.rank)parts.push(`${D.q} <i>${ordn(D.rank)}</i>`);
+  parts.push(D.cut?`${D.cut} <i>top ${CUT}</i>`:`0 <i>missed top ${CUT}</i>`);
+  if(D.e)parts.push(`${D.e} <i>${w} win${w==1?"":"s"}</i>`);
+  const sum=parts.join(" + "),many=parts.length>1;
+  const eq=cap?`${many?"(":""}${sum}${many?")":""} × 1.5 <i>captain</i> = ${fmt(D.tot*1.5)}`:`${sum} = ${fmt(D.tot)}`;
+  const prov=!league.seeds[a.d]?` <i class="peqp">· until qualification ends</i>`:"";
+  return`<small class="peq">${eq}${prov}</small>`}
 const brk=id=>{const r=DET[id];return r?`Qual ${r.q+r.cut} + Elims ${r.e}`:""};
 function teamTotal(t,P){let s=0;t.picks.forEach(id=>{if(id&&P[id]!=null)s+=P[id]*(t.cap==id?1.5:1)});return s}
 const anyScores=()=>Object.keys(league.scores).length>0;
@@ -938,7 +951,7 @@ function teamView(){if(mode=="shared"&&!authUser)return (isGuest()||showSignin)?
   const rows=SLOTS.map((s,i)=>{const id=me.picks[i],a=id&&BY[id],lab=s=="FLEX"?"Flex":DIV[s];
     if(!a)return`<li class="slot empty"><span class="num">${i+1}</span><div class="who"><small>${lab}</small><button class="pickbtn" data-act="pick" data-i="${i}" ${dis?"disabled":""}>+ Pick ${s=="FLEX"?"an archer from any division":"a "+DIV[s]+" archer"}</button></div></li>`;
     const p=P[id],c=me.cap==id,st=status(id);
-    const ap=me._auto&&me._auto[i]&&BY[me._auto[i]];return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${ap?`<span class="apick">Auto-pick for ${esc(ap.n)} (withdrew)</span>`:""}${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st)+" · "+brk(id):"Bale "+a.b+" · "+a.t}</span>`}</div><div class="pts">${p==null?"–":fmt(c?p*1.5:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?1.5:1)))}${c?` (${Math.round(PROJ[id]||0)} × 1.5)`:""}</small></div>
+    const ap=me._auto&&me._auto[i]&&BY[me._auto[i]];return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${ap?`<span class="apick">Auto-pick for ${esc(ap.n)} (withdrew)</span>`:""}${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st):"Bale "+a.b+" · "+a.t}</span>${ptsEq(id,c)}`}</div><div class="pts">${p==null?"–":fmt(c?p*1.5:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?1.5:1)))}${c?` (${Math.round(PROJ[id]||0)} × 1.5)`:""}</small></div>
       <div class="acts"><button class="ic${c?" on":""}${needCap?" glow":""}" data-act="cap" data-i="${i}" title="Captain scores 1.5×" aria-label="Make ${esc(a.n)} captain" ${dis?"disabled":""}>C</button><button class="ic" data-act="rm" data-i="${i}" aria-label="Remove ${esc(a.n)}" ${dis?"disabled":""}>×</button></div></li>`}).join("");
   const filled=me.picks.filter(Boolean).length;
   const tw=wallView(true);
@@ -1019,14 +1032,14 @@ function teamPageView(){const id=decodeURIComponent(location.hash.slice(4));cons
     const brk=D?[D.rank?`Qual #${D.rank} +${D.q}`:"",D.cut?`Top 16 +${D.cut}`:"",D.e?`Wins +${D.e}`:"",c&&D.tot?`Captain ×1.5`:""].filter(Boolean).join(" · "):"";
     return`<div class="tmr${c?" cap":""}${l.out?" out":""}"><span class="tmslot">${SLOTS[i]=="FLEX"?"Flex":SLOTS[i]=="TR"?"Trad":SLOTS[i]}</span>${av(a.n,"tmav")}
       <div class="tmn"><b class="qnm" data-act="pcbig" data-n="${esc(a.n)}" role="button" tabindex="0">${esc(a.n)}</b>${c?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${a.d}">${DSHORT[a.d]}</span>
-        ${t._auto&&t._auto[i]&&BY[t._auto[i]]?`<small class="apick">Auto-pick for ${esc(BY[t._auto[i]].n)} (withdrew)</small>`:""}<small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${brk?`<small class="tmbrk">${brk}</small>`:""}</div>
+        ${t._auto&&t._auto[i]&&BY[t._auto[i]]?`<small class="apick">Auto-pick for ${esc(BY[t._auto[i]].n)} (withdrew)</small>`:""}<small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${ptsEq(pid,c)}</div>
       <div class="tmp"><b class="${P[pid]==null&&mid&&lf?"lfp":""}">${big}</b><small>${sub}</small></div></div>`}).join("");
   const ranks=bbHist.map(h=>h.r[t.id]).filter(Boolean);
   return`<div class="tmwrap">${back}
   <div class="tmhd"><div><h2>${esc(t.name||"Unnamed team")}</h2><p class="meta">${mode=="local"?"You":esc(t.owner||"A manager")+(mine?" (you)":"")}${t.cap&&BY[t.cap]?` · Captain ${esc(BY[t.cap].n)}`:""}</p>
     ${isGuest()?`<button class="flw${follow==t.id?" on":""}" data-act="follow" data-id="${t.id}">${follow==t.id?"✓ Following":"Follow"}</button>`:""}</div>
     <div class="tmstats"><div><span>Rank</span><b>${rk?"#"+rk:"–"}</b><small>of ${list.length}${mv>0?` · <i class="up">▲${mv}</i>`:mv<0?` · <i class="dn">▼${-mv}</i>`:""}</small></div>
-      <div><span>${sc?"Points":"Projected"}</span><b>${sc?fmt(tot):Math.round(pj)}</b><small>${lv>0?`<i class="bblv">▲ +${fmt(lv)} live</i>`:sc?"proj "+Math.round(pj):"before scores"}</small></div></div></div>
+      <div><span>${sc?"Points":"Projected"}</span><b>${sc?fmt(tot):Math.round(pj)}</b>${sc&&t.cap&&P[t.cap]?`<small class="tmcb">incl. captain bonus +${fmt(P[t.cap]*.5)}</small>`:""}<small>${lv>0?`<i class="bblv">▲ +${fmt(lv)} live</i>`:sc?"proj "+Math.round(pj):"before scores"}</small></div></div></div>
   <section class="tmlist">${rows}</section>
   <p class="meta sm">Points count when an archer finishes all 60 qualification arrows, then add up through the bracket. "≈" is what an archer would earn if qualification ended now; it isn't banked yet. Tap an archer for their player card.${ranks.length>1?` Rank over the last hour: ${ranks.slice(-6).map(r=>"#"+r).join(" → ")}.`:""}</p></div>`}
 
@@ -2237,7 +2250,7 @@ function liveView(){if(isGuest())return guestLeagueView();const sc=anyScores(),P
   const picks=T.picks.filter(id=>id&&BY[id]);const elimOn=ORDER.some(d=>bbRounds(d));
   const lines=picks.map(id=>({id,l:archerLine(id)}));const alive=lines.filter(x=>!x.l.out).length,shooting=lines.filter(x=>x.l.lv).length;
   lines.sort((a,b)=>(a.l.out?1:0)-(b.l.out?1:0)||(b.l.lv?1:0)-(a.l.lv?1:0));
-  const arch=`<section class="lvcard"><div class="lvah"><b>${G?"Their":"Your"} archers</b><span class="mut sm">${elimOn?`${alive} of ${picks.length} alive`:shooting?`${shooting} shooting now`:""}</span></div>${lines.map(({id,l})=>`<div class="lvar2${l.out?" o":""}">${av(BY[id].n,"lvav")}<div class="lvan"><span>${esc(BY[id].n)}${T.cap==id?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${BY[id].d}">${DSHORT[BY[id].d]}</span></span><small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small></div><b>${P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):"–"}</b></div>`).join("")}</section>`;
+  const arch=`<section class="lvcard"><div class="lvah"><b>${G?"Their":"Your"} archers</b><span class="mut sm">${elimOn?`${alive} of ${picks.length} alive`:shooting?`${shooting} shooting now`:""}</span></div>${lines.map(({id,l})=>`<div class="lvar2${l.out?" o":""}">${av(BY[id].n,"lvav")}<div class="lvan"><span>${esc(BY[id].n)}${T.cap==id?' <span class="lvcap">C 1.5×</span>':""} <span class="tag t-${BY[id].d}">${DSHORT[BY[id].d]}</span></span><small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${ptsEq(id,T.cap==id)}</div><b>${P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):"–"}</b></div>`).join("")}</section>`;
   const stake=sc?myStake(G?T:{...me,id:meT.id},lm,G):"";
   const F=fantasyFeed({...T,id:meT.id},G);
   const feed=`<h3 class="lvh">${G?"Their":"Your"} feed</h3><section class="lvfeed">${F.length?F.slice(0,12).map(feedItem).join(""):`<p class="mut">${sc?"Nothing yet. Records, wins and knockouts for "+(G?"their":"your")+" archers show up here.":"Live updates start with the "+esc((fl[0]&&fl[0].label)||"first")+" flight."}</p>`}</section>`;
@@ -2354,7 +2367,7 @@ function pcFull(a){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a);const nm=St
   return`<div class="pcf"><div class="pcfh">${season} Texas Ringer · Player card</div><div class="pcfw">
   <div class="pcfl"><div class="pcfp">${av(a.n,"pcfav")}</div><div class="pcfnm"><div class="pcft">${esc(p.t||"Free Agent")}</div><div class="pcfn1">${esc(first)}</div><div class="pcfn2">${esc(last)}</div></div>${pcFlag(p,"big")}
     <div class="pcfs"><div><small>Experience</small><b>${esc(p.y||"–")}</b></div><div><small>Ringers</small><b>${S.n}</b></div><div><small>Best finish</small><b>${S.best?esc(S.best.f.short):"Debut"}</b></div></div>
-    <div class="pcml ${lv.cls}"><div><span>${lv.lab}</span>${lv.sub?`<small>${lv.sub}</small>`:""}</div>${lv.big!==""?`<b>${lv.big}</b>`:""}</div></div>
+    <div class="pcml ${lv.cls}"><div><span>${lv.lab}</span>${lv.sub?`<small>${lv.sub}</small>`:""}</div>${lv.big!==""?`<b>${lv.big}</b>`:""}</div>${DET[a.id]||liveFP()[a.id]?`<div class="pceq"><small>Fantasy points</small>${ptsEq(a.id,false)}</div>`:""}</div>
   <div class="pcfr"><div class="pcfsec">Texas Ringer history</div>
     ${S.H.length?`<div class="pcftw"><table class="pcft2"><thead><tr><th>Event</th><th>Division</th><th>Qual</th><th>Rank</th><th>Avg</th><th>Eliminations</th></tr></thead><tbody>${S.H.map(e=>{const f=pcFinish(e);return`<tr><td>${PAST_RH[e[0]]?`<button class="lnk pclk" data-act="pgo" data-e="${PAST_RH[e[0]]}" data-g="${esc(pgLab(RHIST.G[e[1]]))}">${RH_EV[e[0]]}</button>`:RH_EV[e[0]]}</td><td>${esc(pcGroup(RHIST.G[e[1]]))}</td><td class="g">${e[2]}</td><td>#${e[3]}<small> of ${e[4]}</small></td><td>${e[5]?(e[2]/e[5]).toFixed(2):"–"}</td><td><span class="pcfch">${f.lab}</span> ${pcElimTxt(e)}</td></tr>`}).join("")}</tbody></table></div>`:`<p class="meta">First Texas Ringer. Welcome!</p>`}
     <div class="pcfg">${box("Bow",p.b)}${box("Arrows",p.a)}${box("Release / tab",p.r)}${box("Stabilizers",p.z)}</div>
