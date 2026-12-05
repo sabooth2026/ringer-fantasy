@@ -809,9 +809,10 @@ const cleanLeague=d=>{const sn=SEASONS[d?.season]?d.season:"2026";if(sn!==season
 
 function locked(){return league.lock=="locked"||(league.lock!="open"&&Date.now()>=LOCK.getTime())}
 function qual(d){const xs=A.filter(a=>a.d==d&&league.scores[a.id]!=null).map(a=>({id:a.id,s:league.scores[a.id],x:league.xs[a.id]||0,r:league.qr[a.id]}));
-  if(xs.some(r=>r.r)){xs.sort((a,b)=>(a.r||999)-(b.r||999)||b.s-a.s||BY[a.id].n.localeCompare(BY[b.id].n));xs.forEach(r=>{r.rank=r.r||1+xs.filter(o=>o.s>r.s).length});return xs}
-  xs.sort((a,b)=>b.s-a.s||b.x-a.x||BY[a.id].n.localeCompare(BY[b.id].n));
-  xs.forEach(r=>{r.rank=1+xs.filter(o=>o.s>r.s||(o.s==r.s&&o.x>r.x)).length});return xs}
+  /* Rank by score, then 7s. The Eyes on Score rank only breaks exact ties (it can report #1 for everyone mid-event). */
+  const tb=(o,r)=>o.s==r.s&&o.x==r.x&&o.r>0&&r.r>0&&o.r<r.r;
+  xs.sort((a,b)=>b.s-a.s||b.x-a.x||(a.r||999)-(b.r||999)||BY[a.id].n.localeCompare(BY[b.id].n));
+  xs.forEach(r=>{r.rank=1+xs.filter(o=>o.s>r.s||(o.s==r.s&&o.x>r.x)||tb(o,r)).length});return xs}
 function bracket(d){const S=league.seeds[d];if(!S)return null;const E=league.elim[d]||{},M={};
   const mk=(id,rd,a,b,dA,dB)=>{const m={id,rd,a:a||null,b:b||null,dead:false,bye:false,w:null};
     if(!a&&!b&&dA&&dB)m.dead=true;else if(a&&!b&&dB){m.w=a;m.bye=true}else if(b&&!a&&dA){m.w=b;m.bye=true}
@@ -2330,7 +2331,7 @@ function pcLive(a,fan){const id=a.id;try{const e=elimStatus(id);if(e){const LD=l
   if(q.of&&q.shot>0&&q.shot<q.of){const L=A.filter(x=>x.d==a.d&&x.tc==a.tc).map(x=>{const k=qNow(x.id);return{id:x.id,o:{sc:k.s,shot:k.shot,of:k.of}}}).filter(x=>x.o.shot||x.o.sc).sort((x,y)=>prCmp(x.o,y.o));const rk=L.findIndex(x=>x.id==id)+1;
     if(fan){const lf=liveFP()[id];return{cls:"lv",lab:`● LIVE · ${q.shot}/${q.of}${lf?` · #${lf.rank} pace`:""}`,big:lf?`≈ ${lf.pts} pts`:"–",sub:lf?`${q.s} so far · avg ${(q.s/q.shot).toFixed(2)}`:`${q.s} so far · points after ${PR_MIN} arrows`}}
     return{cls:"lv",lab:`● LIVE · ${q.shot}/${q.of} arrows`,big:q.s,sub:`${q.shot>=PR_MIN?"avg "+(q.s/q.shot).toFixed(2)+" · ":""}${DSHORT[a.d]} #${rk} on this line`}}
-  if(q.has){const L=A.filter(x=>x.d==a.d&&qNow(x.id).has).sort((x,y)=>qNow(y.id).s-qNow(x.id).s);const rk=league.qr&&league.qr[id]||L.findIndex(x=>x.id==id)+1;return{cls:"",lab:"Qualification",big:q.s,sub:`#${rk} of ${L.length} in ${DIV[a.d]}`}}
+  if(q.has){const L=A.filter(x=>x.d==a.d&&qNow(x.id).has).sort((x,y)=>qNow(y.id).s-qNow(x.id).s);const qq=qual(a.d).find(x=>x.id==id),rk=qq?qq.rank:L.findIndex(x=>x.id==id)+1;return{cls:"",lab:"Qualification",big:q.s,sub:`#${rk} of ${L.length} in ${DIV[a.d]}`}}
   return{cls:"",lab:`Shoots ${esc(TIMES[a.tc]||"TBD")}`,big:"",sub:`Bale ${esc(a.b||"TBD")}`}}
 /* Compact card for the TV boards */
 function pcMini(a,o={}){const p=profOf(a)||{},S=pcSummary(a),lv=pcLive(a,o.fan);const nm=String(a.n).trim().split(/\s+/),first=nm.slice(0,-1).join(" ")||nm[0],last=nm.length>1?nm[nm.length-1]:"";
