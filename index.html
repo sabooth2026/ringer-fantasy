@@ -1219,7 +1219,7 @@ function matchStoryB(id){const R=elimRounds(BY[id].d);if(!R)return null;let hit=
   if(!m.w)return{t:k=="F"?`In the ${m.bz?"bronze":"gold"} match · vs ${on}`:`In the ${rn} · vs ${on}`};const won=m.w==id;
   if(k=="F")return{t:m.bz?(won?`🥉 Won bronze over ${on}`:`4th place · lost to ${on}`):(won?`🥇 Won gold over ${on}`:`🥈 Silver · lost to ${on}`)};
   if(won)return{t:`Won over ${on} · moving to ${nx}`};return{t:k=="S"?`Lost to ${on} · moving to the bronze match`:`Lost in the ${rn} to ${on}`}}
-function archerLine(id){const a=BY[id];if(!a)return{t:""};const LD=liveDiv(a.d),h=recBest(a.d),rec=h&&h.a.id==id?`🏆 ${h.tie?"Tied":"Set"} the ${DIV[a.d]} National Record · `:"";let st=null;
+function archerLine(id){const a=BY[id];if(!a)return{t:""};const LD=liveDiv(a.d),h=recBest(a.d),rec=recHas(h,id)?`🏆 ${h.all.length>1&&!h.tie?"Shares":h.tie?"Tied":"Set"} the ${DIV[a.d]} National Record · `:"";let st=null;
   if(LD&&LD.rounds&&LD.rounds.length)st=matchStory(id,LD);else if(league.seeds[a.d])st=matchStoryB(id);
   if(!st&&(LD&&LD.rounds&&LD.rounds.length||league.seeds[a.d])){const e=elimStatus(id);if(e)st={t:e.t,out:e.out,lv:e.lv&&0}}
   if(!st){const q=qNow(id);if(q.shot&&q.of&&q.shot<q.of){const lf=liveFP()[id];st={t:`Shooting now · ${q.s} after ${q.shot} of ${q.of} arrows${lf?` · ≈ ${lf.pts} pts live (#${lf.rank} pace)`:""}`,lv:1}}else if(q.has)st={t:`Shot ${q.s} in qualification`};else st={t:a.t?`Bale ${a.b} · ${SEASONS[season].times[a.t]||a.t}`:"Hasn't shot yet"}}
@@ -1265,7 +1265,7 @@ function phBracket(d){const R=bbRounds(d);if(!R)return"";const auto=bbCur(R);con
 /* ===== Live Scores: what's happening (archery only) ===== */
 let sfMore=false;
 function scoresFeed(){const items=[];const add=(key,ic,cls,html,sub,nm,pin)=>items.push({key,ic,cls,html,sub,nm,pin});
-  for(const d of ORDER){const h=recBest(d);if(h)add("rec"+d+h.a.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":"New National Record"} · ${DIV[d]}</span><b>${esc(h.a.n)} shot ${h.s}</b>`,`${h.tie?"Ties":"Old record:"} ${h.r.s} (${esc(h.r.n)}, ${h.r.y})`,h.a.n,1);
+  for(const d of ORDER){const h=recBest(d);if(h)for(const ha of h.all)add("rec"+d+ha.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":h.all.length>1?"New National Record · shared":"New National Record"} · ${DIV[d]}</span><b>${esc(ha.n)} shot ${h.s}</b>`,`${h.all.length>1?"Shares it with "+esc(recOthers(h,ha.id))+" · ":""}${h.tie?"Ties":"Old record:"} ${h.r.s} (${esc(h.r.n)}, ${h.r.y})`,ha.n,1);
     const w=recWatch(d);if(w)add("rw"+d+w.a.id,"🔥","",`<b>${esc(w.a.n)}</b> is on pace to break the ${DIV[d]} record`,`On pace for ${w.pace} · needs ${w.need} more with ${w.left} arrow${w.left==1?"":"s"} left`,w.a.n)}
   for(const d of ORDER){const R=bbRounds(d);if(!R)continue;R.forEach(r=>r.ms.forEach((m,mi)=>{if(!m.a||!m.b)return;const rn=r.fin?(mi?"Bronze match":"Gold match"):r.t;
       if(m.lv&&m.end>=3&&(m.a.sc??0)==(m.b.sc??0))add("so"+d+m.a.n+m.b.n,"🎯","",`<b>Shoot-off!</b> ${esc(m.a.n)} vs ${esc(m.b.n)}, tied ${m.a.sc??0}–${m.b.sc??0}`,`${DIV[d]} · ${rn}`,m.a.n);
@@ -1285,12 +1285,12 @@ function feedItem(it){return`<div class="sfi${it.cls?" "+it.cls:""}">${it.cls=="
 function scoresFeedView(){const F=scoresFeed();if(!F.length)return"";const pins=F.filter(x=>x.pin),rest=F.filter(x=>!x.pin),n=sfMore?rest.length:Math.max(0,5-pins.length);
   return`<section class="sfeed"><h3>What's happening <span>newest first</span></h3>${pins.map(feedItem).join("")}${rest.slice(0,n).map(feedItem).join("")}${rest.length>n||sfMore&&rest.length>5?`<button class="sfmore" data-act="sfmore">${sfMore?"Show less":`Show more (${rest.length-n})`}</button>`:""}</section>`}
 function recCards(){return`<h3 class="rch">National Records</h3><div class="rcw">${ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d),w=recWatch(d);
-    if(h)return`<div class="rcc new"><div><span class="tag t-${d}">${DSHORT[d]}</span><span class="rcnew">${h.tie?"TIED":"NEW"}</span></div><div class="rcs">${h.s}</div><div class="rcn">${av(h.a.n,"rcav")}<b>${esc(h.a.n)}</b><span>${esc(season)}</span></div><small class="rcold">${r.s} · ${esc(r.n)} · ${r.y}</small></div>`;
+    if(h)return`<div class="rcc new"><div><span class="tag t-${d}">${DSHORT[d]}</span><span class="rcnew">${h.tie?"TIED":h.all.length>1?"NEW · SHARED":"NEW"}</span></div><div class="rcs">${h.s}</div>${h.all.map(x=>`<div class="rcn">${av(x.n,"rcav")}<b>${esc(x.n)}</b><span>${esc(season)}</span></div>`).join("")}<small class="rcold">${r.s} · ${esc(r.n)} · ${r.y}</small></div>`;
     return`<div class="rcc"><div><span class="tag t-${d}">${DSHORT[d]}</span></div><div class="rcs">${r.s}</div><div class="rcn">${av(r.n,"rcav")}<b>${esc(r.n)}</b><span>${r.y}</span></div>${w?`<small class="rcwt">🔥 ${esc(w.a.n)} on pace for ${w.pace}</small>`:`<small>${r.s+1}+ breaks it</small>`}</div>`}).join("")}</div>`}
 /* ===== Fantasy Live: feed about your team ===== */
 function fantasyFeed(T,G){const items=[],add=(key,ic,cls,html,sub,nm)=>items.push({key,ic,cls,html,sub,nm});const P=pts(),Y=G?"Their":"Your",y=G?"them":"you";const picks=T.picks.filter(id=>id&&BY[id]);
   const pv=id=>P[id]!=null?fmt(P[id]*(T.cap==id?1.5:1)):null;
-  for(const d of ORDER){const h=recBest(d);if(h&&picks.includes(h.a.id))add("frec"+h.a.id+h.s,"🏆","rec",`${Y} ${T.cap==h.a.id?"captain":"archer"} <b>${esc(h.a.n)}</b> ${h.tie?"tied":"set"} the ${DIV[d]} National Record with ${h.s}!`,"",h.a.n)}
+  for(const d of ORDER){const h=recBest(d);if(h)for(const ha of h.all)if(picks.includes(ha.id))add("frec"+ha.id+h.s,"🏆","rec",`${Y} ${T.cap==ha.id?"captain":"archer"} <b>${esc(ha.n)}</b> ${h.tie?"tied":h.all.length>1?"shares":"set"} the ${DIV[d]} National Record with ${h.s}!`,"",ha.n)}
   picks.forEach(id=>{const R=bbRounds(BY[id].d);if(!R)return;R.forEach(r=>r.ms.forEach((m,mi)=>{if(!m.done||m.bye||!m.a||!m.b)return;const me_=m.a.id==id?m.a:m.b.id==id?m.b:null;if(!me_)return;const op=me_==m.a?m.b:m.a;
       const sc=me_.sc!=null&&op.sc!=null?` ${me_.sc}–${op.sc}${me_.sc==op.sc?" in a shoot-off":""}`:"";const rn=r.fin?(mi?"bronze match":"gold match"):r.t;
       if(r.fin&&me_.w)add("fmed"+id+mi,mi?"🥉":"🥇","",`<b>${esc(me_.n)}</b> won ${DIV[BY[id].d]} ${mi?"bronze":"gold"}${sc}!`,"",me_.n);
@@ -1373,7 +1373,7 @@ function resultsView(){if(pev){const e=PAST.find(x=>x.k==pev);if(e&&!PC[e.id])se
     rows=rows.filter(r=>r.sc>0||(r.shot>0)).sort(rankAvg&&LD?prCmp:(a,b)=>(b.sc||0)-(a.sc||0)||(b.x||0)-(a.x||0));const AV=rankAvg&&LD;
     body=!rows.length?`<p class="empty-st">No ${DIV[d]} scores yet. Qualification scores show up here as soon as archers start shooting.</p>`:
     `${key}<div class="sctw"><table class="sct"><thead><tr><th>#</th><th>Archer</th><th class="r">Score</th><th class="r">7s</th></tr></thead><tbody>${rows.map((r,i)=>{const rk=i+1,prog=r.of&&r.shot&&r.shot<r.of;const p=r.id?P[r.id]:null;
-      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${!AV&&rk==CUT?" cut16":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${r.id&&recBest(BY[r.id].d)&&recBest(BY[r.id].d).a.id==r.id?' <span title="National Record">🏆</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}${AV?`<div class="avgv">${prOk(r)?fmtAvg(qAvg(r))+"/arrow":"ranks after 5 arrows"}</div>`:""}</td><td class="r">${r.x??"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="4">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
+      return`<tr id="q-${r.id}" class="${mine(r.id)?"mine":""}${rfocus&&rfocus==r.id?" focus":""}${!AV&&rk==CUT?" cut16":""}"><td>${rk}</td><td><div class="avw">${r.id?`<button class="star${starred(r.id)?" on":""}" data-act="star" data-id="${r.id}" aria-label="${starred(r.id)?"Unfollow":"Follow"} ${esc(r.n)}">${starred(r.id)?"★":"☆"}</button>`:""}${av(r.n)}<div${r.id?` class="qnm" data-act="scfocus" data-id="${r.id}" data-open="1"`:""}><b>${esc(r.n)}</b>${r.id&&recHas(recBest(BY[r.id].d),r.id)?' <span title="National Record">🏆</span>':""}${prog?`<div class="prg">● Shooting · ${r.shot} of ${r.of} arrows</div><div class="pbar"><i style="width:${Math.round(100*r.shot/r.of)}%"></i></div>`:showOwn&&r.id?`<div class="meta sm">On ${own(r.id)} team${own(r.id)==1?"":"s"}</div>`:""}</div></div></td><td class="r">${r.sc||"–"}${AV?`<div class="avgv">${prOk(r)?fmtAvg(qAvg(r))+"/arrow":"ranks after 5 arrows"}</div>`:""}</td><td class="r">${r.x??"–"}</td></tr>${r.id&&DETS[r.id]?`<tr class="sdr"><td colspan="4">${detailHtml(r.id)}</td></tr>`:""}`}).join("")}</tbody></table></div>
       <p class="meta sm">${AV?"Ringer Power Ranking ranks archers by average arrow, so archers still shooting can be compared fairly. Archers count once they've shot one end (5 arrows). Official ranks and fantasy points use total score.":`Dashed line: top ${CUT} go to the bracket. Ties on score are broken by 7s.`}</p>`}
   else if(v=="b"){
     if(LD&&LD.rounds&&LD.rounds.length){const cols=LD.rounds.map((rd,ri)=>{const fin=/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n);
@@ -2140,17 +2140,18 @@ function qRow(id){const a=BY[id],LD=a&&liveDiv(a.d);if(!LD||!LD.q)return null;le
 /* Qualification score right now: the posted score or the live running total, whichever is higher */
 function qNow(id){const r=qRow(id),p=league.scores[id],run=r?(r[2]||0):0,mid=!!(r&&r[4]&&r[3]>0&&r[3]<r[4]);return{s:mid?run:Math.max(run,p??0),shot:r?(r[3]||0):0,of:r?(r[4]||0):0,has:p!=null||!!(r&&(r[2]>0||r[3]>0))}}
 function recBest(d){const r=RINGER_REC[d];if(!r)return null;const xs=A.filter(a=>a.d==d&&qNow(a.id).has&&qNow(a.id).s>=r.s&&!(season=="2025"&&normN(a.n)==normN(r.n))).sort((a,b)=>qNow(b.id).s-qNow(a.id).s);
-  return xs[0]?{a:xs[0],s:qNow(xs[0].id).s,tie:qNow(xs[0].id).s==r.s,r}:null}
+  if(!xs[0])return null;const top=qNow(xs[0].id).s,all=xs.filter(a=>qNow(a.id).s==top);return{a:xs[0],all,nm:all.map(a=>a.n).join(" & "),s:top,tie:top==r.s,r}}
+const recHas=(h,id)=>!!(h&&h.all.some(x=>x.id==id));const recOthers=(h,id)=>h.all.filter(x=>x.id!=id).map(x=>x.n).join(" & ");
 /* Archer still shooting who is on pace to beat the record */
 function recWatch(d){const r=RINGER_REC[d];if(!r||recBest(d))return null;let best=null;
   for(const a of A){if(a.d!=d)continue;const q=qNow(a.id);if(!q.of||!q.shot||q.shot>=q.of||q.shot<q.of/3)continue;const pace=Math.round(q.s/q.shot*q.of);
     if(pace>r.s&&(!best||pace>best.pace))best={a,pace,need:r.s+1-q.s,left:q.of-q.shot}}return best}
 let recSeen=null;
-function bbScanRecords(){const hits=ORDER.map(d=>[d,recBest(d)]).filter(x=>x[1]);const keys=hits.map(([d,h])=>d+h.a.id+h.s);
+function bbScanRecords(){const hits=ORDER.map(d=>[d,recBest(d)]).filter(x=>x[1]);const hx=hits.flatMap(([d,h])=>h.all.map(a=>[d,h,a])),keys=hx.map(([d,h,a])=>d+a.id+h.s);
   if(!recSeen){recSeen=new Set(keys);return}
-  hits.forEach(([d,h],i)=>{if(recSeen.has(keys[i]))return;recSeen.add(keys[i]);bbQ.unshift({rec:true,d,id:h.a.id,s:h.s,tie:h.tie,r:h.r})})}
+  hx.forEach(([d,h,a],i)=>{if(recSeen.has(keys[i]))return;recSeen.add(keys[i]);bbQ.unshift({rec:true,d,id:a.id,s:h.s,tie:h.tie,r:h.r})})}
 function recTicker(broken){return ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d);if(!!h!==broken)return"";
-  if(h)return`<span class="tkrec">${h.tie?"TIES THE TEXAS RINGER NATIONAL RECORD":"NEW TEXAS RINGER NATIONAL RECORD"} · ${DIV[d]}: ${esc(h.a.n)} ${h.s}${h.tie?"":` (old record ${r.s}, ${esc(r.n)}, ${r.y})`}</span><span class="dot">•</span>`;
+  if(h)return`<span class="tkrec">${h.tie?"TIES THE TEXAS RINGER NATIONAL RECORD":"NEW TEXAS RINGER NATIONAL RECORD"} · ${DIV[d]}: ${esc(h.nm)} ${h.s}${h.all.length>1?" (shared)":""}${h.tie?"":` (old record ${r.s}, ${esc(r.n)}, ${r.y})`}</span><span class="dot">•</span>`;
   return`<span><b>National record to beat</b> · ${DIV[d]}: ${r.s} by ${esc(r.n)} (${r.y})</span><span class="dot">•</span>`}).join("")}
 /* What's at stake: how each live match would move the league */
 const ORD=n=>n+(n%100>=11&&n%100<=13?"th":["th","st","nd","rd"][n%10]||"th");
@@ -2208,7 +2209,7 @@ function liveNow(){if(!anyScores())return false;const {live}=flights();if(live>=
 function liveMatches(){const out=[];for(const d of ORDER){const M=bracket(d);if(!M)continue;for(const k of MIDS){const m=M[k];if(m.a&&m.b&&!m.w&&!m.dead)out.push({d,m})}}return out}
 const feedSeen={};let feedInit=false;
 function liveFeed(){const sc=league.scores,items=[];const add=(key,ic,cls,html,sub,nm)=>items.push({key,ic,cls,html,sub,nm});const qualMode=!ORDER.some(d=>league.seeds[d]);
-  for(const d of ORDER){const h=recBest(d);if(h)add("rec"+d+h.a.id+h.s,"★","gold",`<b>${h.tie?"TEXAS RINGER NATIONAL RECORD TIED":"NEW TEXAS RINGER NATIONAL RECORD"}</b> · ${DTK[d]}: ${esc(h.a.n)} shoots ${h.s}${h.tie?"":`, breaking ${esc(h.r.n)}'s ${h.r.s} (${h.r.y})`}`,"Qualification",h.a.n)}
+  for(const d of ORDER){const h=recBest(d);if(h)add("rec"+d+h.a.id+h.s,"★","gold",`<b>${h.tie?"TEXAS RINGER NATIONAL RECORD TIED":"NEW TEXAS RINGER NATIONAL RECORD"}</b> · ${DTK[d]}: ${esc(h.nm)} ${h.all.length>1?"both shoot":"shoots"} ${h.s}${h.tie?"":`, breaking ${esc(h.r.n)}'s ${h.r.s} (${h.r.y})`}`,"Qualification",h.a.n)}
   const RO={f:0,b:0,s:1,q:2,r:3};const done=[];for(const d of ORDER){const M=bracket(d);if(!M)continue;for(const k of MIDS){const m=M[k];if(m.w&&!m.bye&&m.a&&m.b)done.push({d,m})}}
   done.sort((x,y)=>RO[x.m.rd]-RO[y.m.rd]);
   done.filter(x=>x.m.rd=="f").forEach(({d,m})=>add("gold"+d+m.w,"1st","yel",`<b>${esc(BY[m.w].n)}</b> wins ${DIV[d]} gold`,"Gold match",BY[m.w].n));
@@ -2233,7 +2234,7 @@ function myStake(my,lm,G){const Y=G?"they":"you",O=G?"them":"you";const N=teams.
     out.push(`<div class="lvstake">${av(BY[mine].n,"lvsm")}<span><b>What's at stake for ${G?esc(my.name||"them"):"you"}:</b> If ${esc(BY[mine].n)} wins this ${esc(RLAB[m.rd].toLowerCase())}, ${win}. If ${esc(first)} loses, ${lose}.</span></div>`)}
   return out.slice(0,2).join("")}
 function natRecView(){return`<section class="lvrec">${ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d);
-    if(h)return`<div class="lvrr brk">${av(h.a.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(h.a.n)}</b><small>${h.tie?"Ties":"NEW record! Broke"} ${esc(r.n)}'s ${r.s} (${r.y})</small></div><b class="lvrs">${h.s}</b></div>`;
+    if(h)return`<div class="lvrr brk">${h.all.map(x=>av(x.n,"lvav")).join("")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(h.nm)}</b><small>${h.tie?"Ties":"NEW record! Broke"} ${esc(r.n)}'s ${r.s} (${r.y})</small></div><b class="lvrs">${h.s}</b></div>`;
     const inF=A.some(x=>x.d==d&&normN(x.n)==normN(r.n));
     return`<div class="lvrr">${av(r.n,"lvav")}<div class="lvan"><span class="tag t-${d}">${DSHORT[d]}</span><b>${esc(r.n)}</b><small>Set in ${r.y}${inF?" · defending":""} · ${r.s+1}+ breaks it</small></div><b class="lvrs">${r.s}</b></div>`}).join("")}</section>`}
 let glExp=new Set();
@@ -2291,10 +2292,10 @@ function bbSpot(sc,P,liveIds){const N=teams.filter(t=>t.picks.some(Boolean)),L=l
     if(pool.length){const a=pool[slot%pool.length];const ac=cardOf(a.n);c={a:null,k:(ac?"ARCHÉMON card · ":"Player card · ")+lab,t:a.n,s:`${DIV[a.d]} · Bale ${a.b}`,img:ac||pcardOf(a.n),pc:!ac,b:`${sc&&P[a.id]!=null?`<div class="spbig">${fmt(P[a.id])} pts</div>so far.`:`Projected <b>${projR(a.id)}</b> fantasy points.`}`}}
     else{const all=[...CARDS];const k=all[slot%all.length];const a=A.find(x=>slugN(x.n)==k);const st=CSTAFF[k];c={a:null,k:"ARCHÉMON card",t:a?a.n:st?st[0]:k,s:a?DIV[a.d]:st?st[1]:"",img:"img/cards/"+k+".jpg",b:""}}
     c.b+=c.pc?"":`<p style="color:#e8b93a;margin-top:1vh">Collect the 2026 Texas Ringer ARCHÉMON cards.</p>`;cards.splice(Math.min(cards.length,2),0,c)}
-  {const rc=ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return null;const h=recBest(d);
-      if(h)return{a:h.a.n,brk:1,img:ART[slugN(h.a.n)]||"",art:1,k:(h.tie?"Texas Ringer National Record tied · ":"NEW Texas Ringer National Record · ")+DIV[d],t:h.a.n,s:`Set at the ${season} Ringer`,b:`<div class="spbig">${h.s}</div>${h.tie?"Ties":"Broke"} ${esc(r.n)}'s ${r.s} from ${r.y}.`};
+  {const rc=ORDER.flatMap(d=>{const r=RINGER_REC[d];if(!r)return[];const h=recBest(d);
+      if(h)return h.all.map(ha=>({a:ha.n,brk:1,img:ART[slugN(ha.n)]||"",art:1,k:(h.tie?"Texas Ringer National Record tied · ":h.all.length>1?"NEW Texas Ringer National Record · shared · ":"NEW Texas Ringer National Record · ")+DIV[d],t:ha.n,s:`Set at the ${season} Ringer`,b:`<div class="spbig">${h.s}</div>${h.all.length>1?`Shares it with ${esc(recOthers(h,ha.id))}. `:""}${h.tie?"Ties":"Broke"} ${esc(r.n)}'s ${r.s} from ${r.y}.`}));
       const inF=A.some(x=>x.d==d&&normN(x.n)==normN(r.n));
-      return{a:r.n,k:"Texas Ringer National Record · "+DIV[d],t:r.n,s:`Record holder since ${r.y}`,b:`<div class="spbig">${r.s}</div>${inF?`${esc(r.n.split(" ")[0])} is back to defend it. `:""}Shoot <b>${r.s+1}</b> or better this weekend to take the record.`}}).filter(Boolean);
+      return[{a:r.n,k:"Texas Ringer National Record · "+DIV[d],t:r.n,s:`Record holder since ${r.y}`,b:`<div class="spbig">${r.s}</div>${inF?`${esc(r.n.split(" ")[0])} is back to defend it. `:""}Shoot <b>${r.s+1}</b> or better this weekend to take the record.`}]}).filter(Boolean);
     const brk=rc.filter(c=>c.brk),rest=rc.filter(c=>!c.brk),qualOn=!sc||ORDER.some(d=>qual(d).length&&!(league.elim[d]&&Object.keys(league.elim[d]).length));
     const per=qualOn?2:1,st=Math.floor(Date.now()/6e5);for(let i=0;i<Math.min(per,rest.length);i++)brk.push(rest[(st*per+i)%rest.length]);
     brk.forEach((c,i)=>cards.splice(Math.min(cards.length,1+i*2),0,c))}
@@ -2461,7 +2462,7 @@ function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{con
     if(!ids.length)return`<div class="qd">${h}<p class="qe">No ${DIV[d]} archers this flight</p></div>`;
     if(!rows.length)return`<div class="qd">${h}<p class="qe">Waiting for scores · ${ids.length} archer${ids.length==1?"":"s"}</p></div>`;
     const hb=recBest(d);
-    return`<div class="qd">${h}${rows.map((x,i)=>`<div class="qr"><b class="qk">${i+1}</b>${av(BY[x.id].n,"qav")}<div class="qn"><u>${esc(BY[x.id].n)}${hb&&hb.a.id==x.id?" 🏆":""}</u>${x.pb!=null?`<div class="qb"><i style="width:${Math.round(x.pb*100)}%"></i></div>`:x.sub?`<small>${x.sub}</small>`:""}</div><div class="qs"><b class="${x.pr?"lfp":""}">${x.big}</b><small>${x.sm}</small></div></div>`).join("")}</div>`};
+    return`<div class="qd">${h}${rows.map((x,i)=>`<div class="qr"><b class="qk">${i+1}</b>${av(BY[x.id].n,"qav")}<div class="qn"><u>${esc(BY[x.id].n)}${recHas(hb,x.id)?" 🏆":""}</u>${x.pb!=null?`<div class="qb"><i style="width:${Math.round(x.pb*100)}%"></i></div>`:x.sub?`<small>${x.sub}</small>`:""}</div><div class="qs"><b class="${x.pr?"lfp":""}">${x.big}</b><small>${x.sm}</small></div></div>`).join("")}</div>`};
   const leaders=ORDER.map(d=>{const a=best(d);return a?`<div class="qlr"><span class="tag t-${d}">${DSHORT[d]}</span><u>${esc(a.n)}</u><b>${qNow(a.id).s}</b></div>`:""}).join("");
   const sixth=mode=="live"?`<div class="qd qx"><div class="qdh"><b>Up next</b></div><p class="qxt">${nx?esc(nx.label)+" flight":"Eliminations"} <span class="qe">· ${nx?nx.ids.length+" archers":`top ${CUT} make the bracket`}</span></p>${leaders?`<div class="qdh" style="margin-top:.6vh"><b>Leaders so far</b></div>${leaders}`:""}</div>`
     :`<div class="qd qx"><div class="qdh"><b>${leaders?"Qualification leaders":"How it works"}</b></div>${leaders||`<p class="qe">Each archer shoots 60 arrows in qualification. The top ${CUT} in each division go to the bracket.</p>`}</div>`;
@@ -2470,7 +2471,7 @@ function bbQualCenter(){const {fl,live:lt}=flights();const prog=A.filter(a=>{con
   const sub=mode=="live"?"Top 3 in each division this flight · fantasy points if the round ended now (≈ = live, not banked yet)":mode=="next"?"Top projected archers in each division":"Top 3 in each division";
   return`<div class="bbch"><h2>${title} ${spBy("line")}</h2>${tag?`<span class="${mode=="live"?"lv":"nx"}">${tag}</span>`:""}</div><p class="bbcs">${sub}</p><div class="qg">${ORDER.map(box).join("")}${sixth}</div>`}
 function bbRecList(){return ORDER.map(d=>{const r=RINGER_REC[d];if(!r)return"";const h=recBest(d),w=recWatch(d);
-    return`<div class="nr${h?" new":""}"><span class="tag t-${d}">${DSHORT[d]}</span><b class="nrs">${h?h.s:r.s}</b><span class="nrn">${esc(h?h.a.n:r.n)}${h?` <em>${h.tie?"TIED":"NEW"}</em>`:""}</span>${w?`<span class="nrw">🔥 ${esc(w.a.n)} on pace for ${w.pace}</span>`:h?`<span class="nro">was ${r.s} · ${esc(r.n)}</span>`:`<span class="nro">since ${r.y} · ${r.s+1}+ breaks it</span>`}</div>`}).join("")}
+    return`<div class="nr${h?" new":""}"><span class="tag t-${d}">${DSHORT[d]}</span><b class="nrs">${h?h.s:r.s}</b><span class="nrn">${esc(h?h.nm:r.n)}${h?` <em>${h.tie?"TIED":h.all.length>1?"SHARED":"NEW"}</em>`:""}</span>${w?`<span class="nrw">🔥 ${esc(w.a.n)} on pace for ${w.pace}</span>`:h?`<span class="nro">was ${r.s} · ${esc(r.n)}</span>`:`<span class="nro">since ${r.y} · ${r.s+1}+ breaks it</span>`}</div>`}).join("")}
 /* ===== Big Board top right: countdown before lock, fantasy feed during, podium at the end ===== */
 const bbTn=t=>esc(t.name||t.owner||"Unnamed team");
 function bbFinal(){const ds=ORDER.filter(d=>bbRounds(d));return ds.length>0&&ds.length==ORDER.filter(d=>A.some(a=>a.d==d)).length&&ds.every(d=>bbDone(bbRounds(d)))}
@@ -2484,7 +2485,7 @@ function bbPreLock(){const ms=Math.max(0,LOCK-Date.now()),d=Math.floor(ms/864e5)
   <h3>What's at stake ${spBy("prize")}</h3>${[1,2,3].map(i=>`<div class="bbxr"><i>${i}</i><span>${["","1st","2nd","3rd"][i]} place</span><em>${esc(Z[i]||"To be announced")}</em></div>`).join("")}
   ${cl.length?`<h3>Top captain picks</h3>${cl.map(([id,c])=>`<div class="bbxr">${av(BY[id].n,"bbxav")}<span>${esc(BY[id].n)}</span><em>${c}</em></div>`).join("")}`:""}</div>`}
 function bbFanFeed(){const items=[],add=(key,ic,cls,html,sub,nm)=>items.push({key,ic,cls,html,sub,nm});const P=pts(),sc=anyScores();
-  for(const d of ORDER){const h=recBest(d);if(h)add("lfr"+d+h.a.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":"New National Record"} · ${DIV[d]}</span><b>${esc(h.a.n)} shot ${h.s}</b>`,`On ${bbOwn(h.a.id)} fantasy team${bbOwn(h.a.id)==1?"":"s"}`,h.a.n)}
+  for(const d of ORDER){const h=recBest(d);if(h)for(const ha of h.all)add("lfr"+d+ha.id+h.s,"🏆","rec",`<span class="sfrt">${h.tie?"National Record tied":h.all.length>1?"New National Record · shared":"New National Record"} · ${DIV[d]}</span><b>${esc(ha.n)} shot ${h.s}</b>`,`On ${bbOwn(ha.id)} fantasy team${bbOwn(ha.id)==1?"":"s"}`,ha.n)}
   if(sc){const R=bbRanks(),T=teams.filter(t=>t.picks.some(Boolean));const top=T.filter(t=>R[t.id]==1);
     if(top.length==1){const t=top[0];add("lfl"+t.id,"👑","",`<b>${bbTn(t)}</b> leads the league`,`${t.owner?esc(t.owner)+" · ":""}${fmt(teamTotal(t,P))} pts`)}
     if(bbHist.length&&Date.now()-bbHist[0].t>10*60e3){const R0=bbHist[0].r;T.map(t=>({t,up:(R0[t.id]||R[t.id])-R[t.id]})).filter(x=>x.up>=3).sort((a,b)=>b.up-a.up).slice(0,3)
@@ -2517,7 +2518,7 @@ function sbQual(){return`<section class="sbq">${ORDER.map(d=>{const r=RINGER_REC
     const live=L.filter(x=>x.q.of&&x.q.shot<x.q.of).length;const av_=x=>x.q.shot?x.q.s/x.q.shot:0;
     if(live)L.sort((x,y)=>prCmp(x.o,y.o));else L.sort((x,y)=>y.q.s-x.q.s||(league.xs[y.a.id]||0)-(league.xs[x.a.id]||0));
     const top=L.slice(0,CUT),nx=L[CUT],hb=recBest(d);
-    const row=(x,i,o)=>{const mid=x.q.of&&x.q.shot<x.q.of;return`<div class="sbrw${mid?" lv":""}${o?" o":""}"><b class="k">${i+1}</b>${av(x.a.n,"sbav2")}<div class="nm"><u>${mid?'<i class="sdot">●</i> ':""}${esc(x.a.n)}${hb&&hb.a.id==x.a.id?" 🏆":""}</u></div><div class="sc"><small>${mid?`${x.q.shot}/${x.q.of}${x.q.shot>=PR_MIN?" · "+av_(x).toFixed(2):""}`:live&&x.q.shot?av_(x).toFixed(2):"final"}</small><b>${x.q.s}</b></div></div>`};
+    const row=(x,i,o)=>{const mid=x.q.of&&x.q.shot<x.q.of;return`<div class="sbrw${mid?" lv":""}${o?" o":""}"><b class="k">${i+1}</b>${av(x.a.n,"sbav2")}<div class="nm"><u>${mid?'<i class="sdot">●</i> ':""}${esc(x.a.n)}${recHas(hb,x.a.id)?" 🏆":""}</u></div><div class="sc"><small>${mid?`${x.q.shot}/${x.q.of}${x.q.shot>=PR_MIN?" · "+av_(x).toFixed(2):""}`:live&&x.q.shot?av_(x).toFixed(2):"final"}</small><b>${x.q.s}</b></div></div>`};
     const head=`<div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="mut">${r?"Record "+r.s:""}</span></div>`;
     if(!L.length){const n=A.filter(a=>a.d==d&&!a.out).length;return`<div class="sbd">${head}<p class="qe">No scores yet · ${n} archers</p></div>`}
     return`<div class="sbd">${head}${live?`<div class="rpb">⚡ Ringer Power Ranking · <b>${live} still shooting</b></div>`:`<div class="rpb fin">Final qualification · total score</div>`}${top.map((x,i)=>row(x,i)).join("")}${L.length>CUT?`<div class="cutl"><span>${live?"Projected cut":"Cut line"} · top ${CUT} advance</span></div>${nx?row(nx,CUT,1):""}`:`<div class="cutl"><span>All ${L.length} make the bracket</span></div>`}</div>`}).join("")}</section>`}
