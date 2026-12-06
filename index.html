@@ -2543,9 +2543,11 @@ function sbQual(){return`<section class="sbq">${ORDER.map(d=>{const r=RINGER_REC
     const head=`<div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="mut">${r?"Record "+r.s:""}</span></div>`;
     if(!L.length){const n=A.filter(a=>a.d==d&&!a.out).length;return`<div class="sbd">${head}<p class="qe">No scores yet · ${n} archers</p></div>`}
     return`<div class="sbd">${head}${live?`<div class="rpb">⚡ Ringer Power Ranking · <b>${live} still shooting</b></div>`:`<div class="rpb fin">Final qualification · total score</div>`}${top.map((x,i)=>row(x,i)).join("")}${L.length>CUT?`<div class="cutl"><span>${live?"Projected cut":"Cut line"} · top ${CUT} advance</span></div>${nx?row(nx,CUT,1):""}`:`<div class="cutl"><span>All ${L.length} make the bracket</span></div>`}</div>`}).join("")}</section>`}
+/* Elimination start times (Sun Dec 6) from Eyes on Score, used until a pull brings the times in */
+const ELIM_AT={BB:7,TR:7,BH:10.5,RC:10.5,FC:15};
 function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)return"";if(S.medal)return bbMedalPanel(S,1);
   /* Only active brackets: divisions shooting now; if none, the divisions with the next start time */
-  let act=S.lv.slice();if(!act.length){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));const t=d=>{const R=S.RR[d],r=R[bbCur(R)];return r&&r.dt?r.dt.getTime():9e15};const mn=Math.min(...pend.map(t));act=pend.filter(d=>t(d)==mn)}
+  let act=S.lv.slice();if(!act.length){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));const t=d=>{const R=S.RR[d],r=R[bbCur(R)];if(r&&r.dt)return r.dt.getTime();const f=R.find(x=>x.dt);if(f)return f.dt.getTime();const h=ELIM_AT[d];return h!=null?new Date(2026,11,6,Math.floor(h),Math.round(h%1*60)).getTime():9e15};const mn=Math.min(...pend.map(t));act=pend.filter(d=>t(d)==mn)}
   if(!act.length)act=S.ds.slice(-2);
   const pairs=[];for(let i=0;i<act.length;i+=2)pairs.push(act.slice(i,i+2));sbRotOn=pairs.length>1;const pr=pairs[sbRot%pairs.length]||[];
   const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R),nx=!n&&!bbDone(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span>${R[ci].tl?`<span class="sbtl">${esc(R[ci].t)} · ${n?"started":"starts"} ${esc(R[ci].tl)}</span>`:`<span class="sbtl">${esc(R[ci].t)}</span>`}<span class="lvd">${n?`● ${n} live`:nx?"Up next":bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,from):bbCols(R,from,3,1)}</div>`};
