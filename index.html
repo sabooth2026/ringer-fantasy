@@ -659,6 +659,8 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .rost{width:100%;border-collapse:collapse;margin:.5rem 0 .3rem;font-size:.9rem}.rost th{font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:#999;font-weight:500;text-align:left;padding:4px 6px;border-bottom:1px solid #333}.rost td{padding:7px 6px;border-bottom:1px solid #222;vertical-align:middle}.rost td small{display:block;color:#8a8a8a;font-size:.72rem}.rost .ra,.rost .rp,.rost .rd{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.rost td.ra{color:#fff;font-weight:700;font-size:1.02rem}.rost td.rp{color:#9a9a9a}.rost tr.ns td.ra{color:#666;font-weight:400}.rost tr.ns td.rp{color:#777;font-style:italic}.rost tfoot td{border-bottom:none;border-top:1px solid #444;color:#ccc;font-size:.8rem}.rost tfoot td.ra{font-size:.95rem}.rost .vsp.sm{margin:0}.rostn{font-size:.72rem;color:#7d7d7d;margin:.2rem 0 .4rem}
 .acem{color:#9a9a9a;font-size:.78em}
 .avgb{font-size:1.05rem;color:#ffd166;font-weight:700}
+.blm{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:0 .3vw;margin:.35vh 0;background:rgba(255,255,255,.025)}.blm .blr{padding:.25vh 0;min-height:0}.blm .blr+.blr{border-top:1px dashed rgba(255,255,255,.12)}.blm .blav{width:2.6vh;height:2.6vh}.blm .bln{font-size:1.75vh}.blm .blsc b{font-size:2vh}.blr.ew .bln{color:#7ee2a0}.blr.el{opacity:.45}.blmk{display:block;font-size:1.2vh;color:#e8b93a;text-transform:uppercase;letter-spacing:.06em}
+.blmain.em .blg{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-rows:auto!important;align-content:start}.blmain.em .blbc{overflow:visible;height:auto}.blmain.em .bln{font-size:2.1vh}.blmain.em .blav{width:3.2vh;height:3.2vh}.blmain.em .blr{padding:.55vh 0}.blmain.em .blm{margin:.6vh 0}
 </style>
 </head>
 <body>
@@ -1530,16 +1532,31 @@ function balePanel(f,tag){const xs=f.ids.map(id=>BY[id]).filter(a=>a&&!a.out).so
   const keys=Object.keys(G).sort((a,b)=>(a=="TBD")-(b=="TBD")||+a-+b);
   return`<section class="blbp${tag=="live"?" live":""}"><div class="blph"><h2>${esc(f.label)}</h2><span class="bltag ${tag}">${tag=="live"?"● On the line now":tag=="next"?"Up next":tag=="later"?"Later":"Done"}</span><span class="mut">${xs.length} archers · ${keys.filter(k=>k!="TBD").length} bales</span></div>${showSc?`<p class="blleg">${Object.keys(Q).length?`Live running scores · <b>BB #1</b> = rank among their division on this line (Ringer Power Ranking) · arrows shot under each score`:`Live scores appear here once the first end is scored.`}</p>`:""}
   <div class="blg${xs.length>24?" dense":""}${keys.length>8?(showSc?" many2":" many"):""}">${keys.map(k=>`<div class="blbc"><div class="blch">${k=="TBD"?"Bale TBD":"Bale "+k}${showSc&&endOf(G[k])?`<span class="blend">${endOf(G[k])=="done"?"✓ done":"● "+endOf(G[k])}</span>`:""}</div>${G[k].map(a=>{const q=showSc&&Q[a.id];return`<div class="blr"><b>${esc((String(a.b).match(/[A-D]$/i)||[""])[0].toUpperCase())}</b>${av(a.n,"blav")}<span class="bln">${esc(a.n)}</span>${q?`<span class="blrk t-${a.d}${RK[a.id]<=3?" top":""}">${{BB:"BB",TR:"TR",FC:"FC",BH:"BH",RC:"RC"}[a.d]} #${RK[a.id]}</span><span class="blsc"><b>${q.sc}</b><small>${q.shot}/${q.of}</small></span>`:`<span class="tag t-${a.d}">${DSHORT[a.d]}</span>`}</div>`}).join("")}</div>`).join("")}</div></section>`}
-function baleBoardView(){const {fl}=flights();const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+/* ---- Bale Board, elimination mode: each round's matches by start time and bale (from Eyes on Score) ---- */
+const ERN=n=>/1\/8|16/i.test(n)?"Round of 16":/quarter/i.test(n)?"Quarterfinals":/semi/i.test(n)?"Semifinals":/final/i.test(n)?"Gold and bronze matches":n;
+function tsDate(ts){const m=String(ts||"").match(/(\d{1,2})-(\d{1,2})-(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)/i);if(!m)return null;return new Date(+m[3],+m[1]-1,+m[2],+m[4]%12+(/pm/i.test(m[6])?12:0),+m[5])}
+function elimSlots(){const S={};
+  for(const d of ORDER){const LD=liveDiv(d);if(!LD||!LD.rounds||!LD.rounds.length)continue;const rd=LD.rounds[LD.rounds.length-1];
+    rd.m.forEach((m,mi)=>{const p=m[0]||m[1];if(!p||!p[7])return;const ts=(m[0]&&m[0][8])||(m[1]&&m[1][8])||"";const k=ts||"TBD";
+      (S[k]=S[k]||{ts,dt:tsDate(ts),ms:[],rn:new Set(),dv:new Set()});S[k].ms.push({d,a:m[0],b:m[1],bz:/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n)&&mi==1});S[k].rn.add(ERN(rd.n));S[k].dv.add(d)})}
+  const now=Date.now();return Object.values(S).map(s=>{const done=s.ms.every(x=>(x.a&&x.a[4])||(x.b&&x.b[4])||!x.a||!x.b),started=s.ms.some(x=>(x.a&&x.a[5])||(x.b&&x.b[5]));
+    return{...s,label:s.dt?s.dt.toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"}):"Time TBD",state:done?"final":started||(s.dt&&s.dt<=now)?"live":"next"}}).sort((a,b)=>(a.dt?a.dt.getTime():9e15)-(b.dt?b.dt.getTime():9e15))}
+function elimBalePanel(f,tag){const G={};
+  f.ms.forEach(x=>{const b=(x.a&&x.a[7])||(x.b&&x.b[7])||"";const k=(b.match(/^\d+/)||["TBD"])[0];(G[k]=G[k]||[]).push(x)});
+  const keys=Object.keys(G).sort((a,b)=>(a=="TBD")-(b=="TBD")||+a-+b);
+  const side=(p,d,won,lost)=>p?`<div class="blr${won?" ew":lost?" el":""}"><b>${esc((String(p[7]).match(/[A-D]$/i)||[""])[0].toUpperCase())}</b>${av(p[1],"blav")}<span class="bln">${esc(p[1])}</span><span class="blrk t-${d}">${d}${p[2]?" #"+p[2]:""}</span>${p[3]!=null&&p[5]?`<span class="blsc"><b>${p[3]}</b><small>${won?"✓ won":lost?"":p[5]+"/"+(p[6]||3)+" ends"}</small></span>`:""}</div>`:`<div class="blr el"><b>–</b><span class="bln">Bye</span></div>`;
+  return`<section class="blbp${tag=="live"?" live":""}"><div class="blph"><h2>${esc(f.label)}</h2><span class="bltag ${tag}">${tag=="live"?"● On the line now":tag=="next"?"Up next":tag=="later"?"Later":"Done"}</span><span class="mut">${[...f.rn].join(" · ")} · ${[...f.dv].map(d=>DIV[d]).join(", ")}</span></div>
+  <div class="blg${f.ms.length>8?" dense":""}${keys.length>8?" many":""}">${keys.map(k=>`<div class="blbc"><div class="blch">${k=="TBD"?"Bale TBD":"Bale "+k}</div>${G[k].map(x=>{const wa=x.a&&x.a[4],wb=x.b&&x.b[4],dec=wa||wb;return`<div class="blm">${x.bz?'<small class="blmk">Bronze match</small>':""}${side(x.a,x.d,wa,dec&&!wa)}${side(x.b,x.d,wb,dec&&!wb)}</div>`}).join("")}</div>`).join("")}</div></section>`}
+function baleBoardView(){const ES=elimSlots(),EM=ES.length>0;const {fl}=EM?{fl:ES}:flights();const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
   let i=fl.findIndex(f=>f.state=="live");if(i<0)i=fl.findIndex(f=>f.state=="next");if(i<0)i=fl.length-1;
-  const shown=[fl[i],fl[i+1]].filter(Boolean);const firstLive=shown[0]&&shown[0].state=="live";const tag=(f,k)=>f.state=="live"?"live":k==0?(f.state=="final"?"done":"next"):firstLive?"next":"later";
+  const shown=(EM?[fl[i]]:[fl[i],fl[i+1]]).filter(Boolean);const firstLive=shown[0]&&shown[0].state=="live";const tag=(f,k)=>f.state=="live"?"live":k==0?(f.state=="final"?"done":"next"):firstLive?"next":"later";
   const chips=fl.map((f,k)=>`<i class="${shown.includes(f)?"on":""}">${f.state=="live"?'<b class="bbld">●</b> ':""}${esc(f.label)}</i>`).join("");
   return`<div class="bbw v2 blw"><div class="bbs"><i></i><i></i><i></i></div>
   <div class="bbh"><img class="bblogo" alt="" src="${esc((document.querySelector(".logo")||{}).src||"")}"><div class="bbt">Texas Ringer <span>Bales</span></div>
-    ${spFor("bales")?`<span class="spby hd">Bale assignments presented by ${spLogo(spFor("bales"))}</span>`:""}<div class="bbinfo"><b>Find your bale</b><span>Updated ${now} · changes on Eyes on Score show here automatically</span></div>
+    ${spFor("bales")?`<span class="spby hd">Bale assignments presented by ${spLogo(spFor("bales"))}</span>`:""}<div class="bbinfo"><b>${EM?"Elimination bales":"Find your bale"}</b><span>Updated ${now} · changes on Eyes on Score show here automatically</span></div>
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#schedule" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="blchips">${chips}</div>
-  <div class="blrow"><div class="blmain${shown.length==1?" one":shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
+  <div class="blrow"><div class="blmain${EM?" one em":shown.length==1?" one":!EM&&shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>EM?elimBalePanel(f,tag(f,k)):balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
   <aside class="blwv"><div class="blwvc"><b>Sign the waiver</b><span>Every archer, before your first flight</span><div class="wvqr qrgen" data-qr="${esc(WAIVER)}"></div><small>Scan with your phone camera</small><i>Texas Archery facility waiver</i></div></aside></div>
   ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
@@ -1899,7 +1916,7 @@ async function fetchEOS(){const id=await eosEventId();const q=await eosPost(`tou
     const rounds=[];
     for(const er of (g.elimination_round_list||[]).filter(e=>!/^qualification$/i.test(String(e.tournament_name).trim()))){
       let s=null;try{const b=await eosPost(`bracket_tournament_score_list?is_private=false&id=${encodeURIComponent(er.id)}&for_fav=true&elimination_group=${encodeURIComponent(gname)}`);s=b&&b.sortingResult&&b.sortingResult[gname]}catch{}
-      const ents=eosRows(s);if(!ents.length)break;const P=e=>{const ends=Object.keys(e).filter(k=>/^end_\d+$/.test(k));return{name:nc(e.name),seed:+e.rank||0,winner:e.winner==1||e.is_winner=="1",sc:e.total_score!=null&&e.total_score!==""?+e.total_score:null,ends:ends.filter(k=>e[k]!==null&&e[k]!=="").length,of:3}}; /* Ringer elimination matches are 3 ends */
+      const ents=eosRows(s);if(!ents.length)break;const P=e=>{const ends=Object.keys(e).filter(k=>/^end_\d+$/.test(k));return{name:nc(e.name),seed:+e.rank||0,winner:e.winner==1||e.is_winner=="1",sc:e.total_score!=null&&e.total_score!==""?+e.total_score:null,ends:ends.filter(k=>e[k]!==null&&e[k]!=="").length,of:3,bale:String(e.target||"").toUpperCase().replace(/\s+/g,""),ts:(String(e.session||"").match(/\d{1,2}-\d{1,2}-\d{4}\s+\d{1,2}:\d{2}\s*(AM|PM)/i)||[""])[0]}}; /* Ringer elimination matches are 3 ends */
       const matches=[];for(let i=0;i+1<ents.length;i+=2)matches.push({a:P(ents[i]),b:P(ents[i+1])});
       /* first bracket round: seeds come from bracket position (Eyes on Score lists tied archers with the same rank) */
       if(!rounds.length&&matches.length==8)matches.forEach((m,i)=>{const [lo,hi]=PAIRS[i];const ra=m.a.seed||99,rb=m.b.seed||99;if(ra<=rb){m.a.seed=lo;m.b.seed=hi}else{m.a.seed=hi;m.b.seed=lo}});
@@ -1912,7 +1929,7 @@ let live=null;
 function buildLive(ev){const divs={};
   for(const dv of ev.divisions||[]){const d=divName(dv.name);if(!d)continue;
     const q=(dv.qualification||[]).map(r=>{const a=findArcher(d,r.name);return[a?a.id:null,a?a.n:r.name,r.run||0,r.shot||0,r.of||0,r.x??null,r.rank||0,r.sid||"",r.tid||""]});
-    const rounds=((dv.bracket&&dv.bracket.rounds)||[]).map(rd=>({n:rd.name,m:rd.matches.map(m=>[m.a,m.b].map(p=>{const bye=!p.name||String(p.name).toUpperCase()=="BYE";const a=bye?null:findArcher(d,p.name);return bye?null:[a?a.id:null,a?a.n:p.name,p.seed||0,p.sc,p.winner?1:0,p.ends||0,p.of||0]}))}));
+    const rounds=((dv.bracket&&dv.bracket.rounds)||[]).map(rd=>({n:rd.name,m:rd.matches.map(m=>[m.a,m.b].map(p=>{const bye=!p.name||String(p.name).toUpperCase()=="BYE";const a=bye?null:findArcher(d,p.name);return bye?null:[a?a.id:null,a?a.n:p.name,p.seed||0,p.sc,p.winner?1:0,p.ends||0,p.of||0,p.bale||"",p.ts||""]}))}));
     divs[d]={q,rounds}}
   return{season,divs}}
 async function writeLive(L){const body=JSON.stringify(L.divs);if(live&&live.season==L.season&&JSON.stringify(live.divs)==body)return;const doc={season:L.season,at:Date.now(),divs:body};
