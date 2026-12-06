@@ -2551,8 +2551,8 @@ function sbQual(){return`<section class="sbq">${ORDER.map(d=>{const r=RINGER_REC
     const head=`<div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="mut">${r?"Record "+r.s:""}</span></div>`;
     if(!L.length){const n=A.filter(a=>a.d==d&&!a.out).length;return`<div class="sbd">${head}<p class="qe">No scores yet · ${n} archers</p></div>`}
     return`<div class="sbd">${head}${live?`<div class="rpb">⚡ Ringer Power Ranking · <b>${live} still shooting</b></div>`:`<div class="rpb fin">Final qualification · total score</div>`}${top.map((x,i)=>row(x,i)).join("")}${L.length>CUT?`<div class="cutl"><span>${live?"Projected cut":"Cut line"} · top ${CUT} advance</span></div>${nx?row(nx,CUT,1):""}`:`<div class="cutl"><span>All ${L.length} make the bracket</span></div>`}</div>`}).join("")}</section>`}
-/* Active divisions: those shooting now plus any that share their start time; if none is shooting, the next start time */
-function elimStart(S,d){const R=S.RR[d],r=R[bbCur(R)];if(r&&r.dt)return r.dt.getTime();const f=R.find(x=>x.dt);if(f)return f.dt.getTime();const h=ELIM_AT[d];return h!=null?new Date(2026,11,6,Math.floor(h),Math.round(h%1*60)).getTime():9e15}
+/* Active divisions: those shooting now plus any in the same session (same Round of 16 start time); if none is shooting, the next session that isn't finished */
+function elimStart(S,d){const R=S.RR[d];const f=R.find(x=>x.dt);if(f)return f.dt.getTime();const h=ELIM_AT[d];return h!=null?new Date(2026,11,6,Math.floor(h),Math.round(h%1*60)).getTime():9e15}
 function activeDivs(S){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));
   if(S.lv.length){const ts=new Set(S.lv.map(d=>elimStart(S,d)));return S.ds.filter(d=>S.lv.includes(d)||(pend.includes(d)&&ts.has(elimStart(S,d))))}
   if(!pend.length)return S.ds.slice(-2);const mn=Math.min(...pend.map(d=>elimStart(S,d)));return pend.filter(d=>elimStart(S,d)==mn)}
