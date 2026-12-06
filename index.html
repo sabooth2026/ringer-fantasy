@@ -668,6 +668,7 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .sbw.em .bbh{padding:.4vh 1.2vw;margin-top:.6vh;gap:1vw}.sbw.em .bblogo{height:4.2vh}.sbw.em .bbt{font-size:2.1vw}.sbw.em .bblive{transform:scale(.75);transform-origin:left center}.sbw.em #bbqr{width:3.4vw;height:3.4vw}.sbw.em .bbqrw{padding:.25vw .6vw .25vw .25vw}.sbw.em .bbqrt small{display:none}.sbw.em .bbqrt b{font-size:.7vw}.sbw.em .bbqrt span{font-size:1vw}.sbw.em .bbinfo b{font-size:1.1vw}.sbw.em .bbinfo span{font-size:.75vw}.sbw.em .spby.hd{transform:scale(.8);transform-origin:left center}.sbw.em .bbctl .btn{padding:.3vh .7vw;font-size:.8vw}.sbw.em .bbtick{height:4vh;font-size:1vw}.sbw.em .bbmain{min-height:0;overflow:hidden;padding-top:.8vh;padding-bottom:.6vh}.sbw.em .sbe,.sbw.em .sbsp,.sbw.em .sbh{min-height:0;overflow:hidden}.sbw.em .sbeh h2{font-size:1.6vw}
 .bbel{min-height:0;overflow:hidden}.bbel .bbsplit{min-height:0;flex:1 1 0;overflow:hidden}.bbhalf{min-height:0;overflow:hidden}.bbhalf .bbbr,.sbh .bbbr,.bbel .bbbr{flex:none;align-items:flex-start}
 .bbhalf .bbeh{flex:none;overflow:visible;line-height:1.25;padding-top:.3vh;margin-bottom:.6vh}
+.bbbr .bl>.blc{flex:1 1 0;min-width:0}.bbbr .bl>.blc:first-child{flex:2.1 1 0}.bbhalf .bbbr .bl>.blc:first-child{flex:2.6 1 0}.bbbr .bl{gap:.8vw!important}.bbbr .blf1 .sblab,.bbbr .blgold .sblab{white-space:nowrap;font-size:.75em}
 </style>
 </head>
 <body>
@@ -2557,7 +2558,7 @@ function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)retur
   /* Only active brackets: divisions shooting now; if none, the divisions with the next start time */
   let act=activeDivs(S);
   const pairs=[];for(let i=0;i<act.length;i+=2)pairs.push(act.slice(i,i+2));sbRotOn=pairs.length>1;const pr=pairs[sbRot%pairs.length]||[];
-  const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R),nx=!n&&!bbDone(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span>${R[ci].tl?`<span class="sbtl">${esc(R[ci].t)} · ${n?"started":"starts"} ${esc(R[ci].tl)}</span>`:`<span class="sbtl">${esc(R[ci].t)}</span>`}<span class="lvd">${n?`● ${n} live`:nx?"Up next":bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,from):bbCols(R,from,3,1)}</div>`};
+  const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R),nx=!n&&!bbDone(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span>${R[ci].tl?`<span class="sbtl">${esc(R[ci].t)} · ${n?"started":"starts"} ${esc(R[ci].tl)}</span>`:`<span class="sbtl">${esc(R[ci].t)}</span>`}<span class="lvd">${n?`● ${n} live`:nx?"Up next":bbDone(R)?"Done":""}</span></div>${bbCols(R,0,0,pr.length>1?1:0)}</div>`};
   return`<div class="sbeh"><h2>Eliminations</h2><span class="sbdv">${act.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
   return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening ${spBy("happen")}</h3>${items.map(feedItem).join("")}`:`<h3>Record Watch ${spBy("record")}</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>Record Watch ${spBy("record")}</h3>${bbRecList()}</div>`})()}</aside>`}
@@ -2628,7 +2629,7 @@ function bbMatch(m){const side=x=>!x?`<div class="sbye"><span>${m.bye?"Bye":"TBD
     `<div class="${m.done&&!m.bye?(x.w?"w":"l"):""}"><span class="sbn">${x.bl&&!m.done?`<i class="sbbl">${esc(x.bl)}</i>`:""}<s>${esc(x.sd)}</s>${av(x.n,"sbav")}<u>${esc(x.n)}</u><em class="bbown${bbOwn(x.id)?"":" z"}">${bbOwn(x.id)}</em></span><b>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</b></div>`;
   return`<div class="sbm${m.lv?" lv":""}">${m.lv?`<div class="sblvt">● LIVE · end ${m.end} of 3</div>`:""}${side(m.a)}${side(m.b)}${m.lv?`<div class="sbpg" title="End ${m.end} of 3"><i class="${m.end>=1?"on":""}"></i><i class="${m.end>=2?"on":""}"></i><i class="${m.end>=3?"on":""}"></i></div>`:""}</div>`}
 function bbCols(R,from,count,split){const rs=R.slice(from,count?from+count:undefined);const cols=rs.map(r=>({t:esc(r.t),f:r.fin?1:0,m:r.ms.map(bbMatch)}));
-  const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));return`<div class="bbbr${n>=8?" dense":""}" style="--bbh:${((split?(route()=="scoreboard"&&bbElimState().ds.length?49:45):53)/n).toFixed(2)}vh">${brLayout(cols)}</div>`}
+  const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));return`<div class="bbbr${n>=8?" dense":""}" style="--bbh:${((split?(route()=="scoreboard"&&bbElimState().ds.length?49:45):53)/n).toFixed(2)}vh">${brLayout(cols).replace("🥇 Gold medal match","🥇 Gold").replace("🥉 Bronze medal match","🥉 Bronze").replace("<h4>Medal matches</h4>","<h4>Medals</h4>")}</div>`}
 const bbCur=R=>{const i=R.findIndex(r=>r.ms.some(m=>!m.done));return i<0?R.length-1:i};
 let bbRot=0,bbRotOn=false;
 function bbElimState(){const ds=ORDER.filter(d=>bbRounds(d));const RR={};ds.forEach(d=>RR[d]=bbRounds(d));
@@ -2647,7 +2648,7 @@ function bbElimPanel(){const S=bbElimState();bbRotOn=false;if(!S.ds.length)retur
   const note=`<p class="bbenote">Gold numbers = how many fantasy teams picked that archer</p>`;
   const act=activeDivs(S);
   if(act.length==2){const half=d=>{const R=S.RR[d],ci=Math.min(bbCur(R),R.length-1);const from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);
-      return`<div class="bbhalf"><div class="bbeh"><h3>${DIV[d]}</h3><span class="bblvn">${n?`● ${n} live`:"Up next"}</span></div>${bbCols(R,from,2,1)}</div>`};
+      return`<div class="bbhalf"><div class="bbeh"><h3>${DIV[d]}</h3><span class="bblvn">${n?`● ${n} live`:"Up next"}</span></div>${bbCols(R,0,0,1)}</div>`};
     return`<div class="bbeh"><h2>${S.lv.length?"On the line now":"Up next"} ${spBy("bracket")}</h2>${chips(act)}</div>${note}<div class="bbsplit">${half(act[0])}${half(act[1])}</div>`}
   let list=act.length?act:S.ds;
   bbRotOn=list.length>1;const d=list[bbRot%list.length],R=S.RR[d];
