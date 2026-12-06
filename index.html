@@ -1930,8 +1930,10 @@ async function fetchEOS(){const id=await eosEventId();const q=await eosPost(`tou
       const matches=[];for(let i=0;i+1<ents.length;i+=2)matches.push({a:P(ents[i]),b:P(ents[i+1])});
       /* first bracket round: seeds come from bracket position (Eyes on Score lists tied archers with the same rank) */
       if(!rounds.length&&matches.length==8)matches.forEach((m,i)=>{const [lo,hi]=PAIRS[i];const ra=m.a.seed||99,rb=m.b.seed||99;if(ra<=rb){m.a.seed=lo;m.b.seed=hi}else{m.a.seed=hi;m.b.seed=lo}});
-      rounds.push({name:er.tournament_name,matches});
-      if(!matches.some(m=>m.a.winner||m.b.winner))break}
+      rounds.push({name:er.tournament_name,matches})}
+    /* Matches moved by hand in Eyes on Score have no winner flag: whoever shows up in the next round won */
+    for(let i=0;i+1<rounds.length;i++){const nx=new Set(rounds[i+1].matches.flatMap(m=>[m.a,m.b]).filter(p=>p&&p.name&&String(p.name).toUpperCase()!="BYE").map(p=>normN(p.name)));
+      rounds[i].matches.forEach(m=>{if(m.a.winner||m.b.winner)return;const ia=m.a.name&&nx.has(normN(m.a.name)),ib=m.b.name&&nx.has(normN(m.b.name));if(ia&&!ib)m.a.winner=true;else if(ib&&!ia)m.b.winner=true})}
     divisions.push({name:gname,qualification,bracket:{rounds}})}
   return{divisions}}
 /* Live scores for the Scores tab: one record everyone reads, written by the commissioner's pull. */
