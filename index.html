@@ -666,6 +666,8 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .bbbr .sbm .sblvt{display:none}.bbbr .sbm.lv{box-shadow:0 0 0 2px #e03b3b}
 .sbpg{display:flex;gap:2px;padding:2px 3px 3px}.sbpg i{flex:1;height:.45vh;border-radius:2px;background:rgba(255,255,255,.12)}.sbpg i.on{background:#e03b3b}.sbw.em .sbeh h2{margin:0}
 .sbw.em .bbh{padding:.4vh 1.2vw;margin-top:.6vh;gap:1vw}.sbw.em .bblogo{height:4.2vh}.sbw.em .bbt{font-size:2.1vw}.sbw.em .bblive{transform:scale(.75);transform-origin:left center}.sbw.em #bbqr{width:3.4vw;height:3.4vw}.sbw.em .bbqrw{padding:.25vw .6vw .25vw .25vw}.sbw.em .bbqrt small{display:none}.sbw.em .bbqrt b{font-size:.7vw}.sbw.em .bbqrt span{font-size:1vw}.sbw.em .bbinfo b{font-size:1.1vw}.sbw.em .bbinfo span{font-size:.75vw}.sbw.em .spby.hd{transform:scale(.8);transform-origin:left center}.sbw.em .bbctl .btn{padding:.3vh .7vw;font-size:.8vw}.sbw.em .bbtick{height:4vh;font-size:1vw}.sbw.em .bbmain{min-height:0;overflow:hidden;padding-top:.8vh;padding-bottom:.6vh}.sbw.em .sbe,.sbw.em .sbsp,.sbw.em .sbh{min-height:0;overflow:hidden}.sbw.em .sbeh h2{font-size:1.6vw}
+.bbel{min-height:0;overflow:hidden}.bbel .bbsplit{min-height:0;flex:1 1 0;overflow:hidden}.bbhalf{min-height:0;overflow:hidden}.bbhalf .bbbr,.sbh .bbbr,.bbel .bbbr{flex:none;align-items:flex-start}
+.bbhalf .bbeh{flex:none;overflow:visible;line-height:1.25;padding-top:.3vh;margin-bottom:.6vh}
 </style>
 </head>
 <body>
@@ -889,7 +891,7 @@ function route(){const h=location.hash.slice(1);if(/^tm\//.test(h))return"tm";if
 function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
-  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();drawQR();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
+  document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();drawQR();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();sbFitBr();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
   view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():r=="tm"?teamPageView():r=="checkin"?checkinView():commishView());
 }
 
@@ -2544,25 +2546,27 @@ function sbQual(){return`<section class="sbq">${ORDER.map(d=>{const r=RINGER_REC
     const head=`<div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="mut">${r?"Record "+r.s:""}</span></div>`;
     if(!L.length){const n=A.filter(a=>a.d==d&&!a.out).length;return`<div class="sbd">${head}<p class="qe">No scores yet · ${n} archers</p></div>`}
     return`<div class="sbd">${head}${live?`<div class="rpb">⚡ Ringer Power Ranking · <b>${live} still shooting</b></div>`:`<div class="rpb fin">Final qualification · total score</div>`}${top.map((x,i)=>row(x,i)).join("")}${L.length>CUT?`<div class="cutl"><span>${live?"Projected cut":"Cut line"} · top ${CUT} advance</span></div>${nx?row(nx,CUT,1):""}`:`<div class="cutl"><span>All ${L.length} make the bracket</span></div>`}</div>`}).join("")}</section>`}
+/* Active divisions: those shooting now plus any that share their start time; if none is shooting, the next start time */
+function elimStart(S,d){const R=S.RR[d],r=R[bbCur(R)];if(r&&r.dt)return r.dt.getTime();const f=R.find(x=>x.dt);if(f)return f.dt.getTime();const h=ELIM_AT[d];return h!=null?new Date(2026,11,6,Math.floor(h),Math.round(h%1*60)).getTime():9e15}
+function activeDivs(S){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));
+  if(S.lv.length){const ts=new Set(S.lv.map(d=>elimStart(S,d)));return S.ds.filter(d=>S.lv.includes(d)||(pend.includes(d)&&ts.has(elimStart(S,d))))}
+  if(!pend.length)return S.ds.slice(-2);const mn=Math.min(...pend.map(d=>elimStart(S,d)));return pend.filter(d=>elimStart(S,d)==mn)}
 /* Elimination start times (Sun Dec 6) from Eyes on Score, used until a pull brings the times in */
 const ELIM_AT={BB:7,TR:7,BH:10.5,RC:10.5,FC:15};
 function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)return"";if(S.medal)return bbMedalPanel(S,1);
   /* Only active brackets: divisions shooting now; if none, the divisions with the next start time */
-  let act=S.lv.slice();if(!act.length){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));const t=d=>{const R=S.RR[d],r=R[bbCur(R)];if(r&&r.dt)return r.dt.getTime();const f=R.find(x=>x.dt);if(f)return f.dt.getTime();const h=ELIM_AT[d];return h!=null?new Date(2026,11,6,Math.floor(h),Math.round(h%1*60)).getTime():9e15};const mn=Math.min(...pend.map(t));act=pend.filter(d=>t(d)==mn)}
-  if(!act.length)act=S.ds.slice(-2);
+  let act=activeDivs(S);
   const pairs=[];for(let i=0;i<act.length;i+=2)pairs.push(act.slice(i,i+2));sbRotOn=pairs.length>1;const pr=pairs[sbRot%pairs.length]||[];
   const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R),nx=!n&&!bbDone(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span>${R[ci].tl?`<span class="sbtl">${esc(R[ci].t)} · ${n?"started":"starts"} ${esc(R[ci].tl)}</span>`:`<span class="sbtl">${esc(R[ci].t)}</span>`}<span class="lvd">${n?`● ${n} live`:nx?"Up next":bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,from):bbCols(R,from,3,1)}</div>`};
   return`<div class="sbeh"><h2>Eliminations</h2><span class="sbdv">${act.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
   return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening ${spBy("happen")}</h3>${items.map(feedItem).join("")}`:`<h3>Record Watch ${spBy("record")}</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>Record Watch ${spBy("record")}</h3>${bbRecList()}</div>`})()}</aside>`}
 /* Shrink each elimination bracket until it fits its panel, whatever the screen size */
-function sbFitBr(){document.querySelectorAll(".sbw.em .sbh").forEach(h=>{const br=h.querySelector(".bbbr");if(!br)return;
-  const meas=()=>{const lim=h.getBoundingClientRect().bottom-8,top=br.getBoundingClientRect().top,bot=Math.max(top+1,...[...br.querySelectorAll(".sbm,.sbye")].map(e=>e.getBoundingClientRect().bottom));return{lim,top,bot}};
-  const f0=parseFloat(getComputedStyle(br.querySelector(".sbm")||br).fontSize)||14;let fs=f0;
-  for(let k=0;k<8;k++){const {lim,top,bot}=meas();const r=(lim-top)/(bot-top);if(r>=.99&&r<=1.06)break;if(r>1.06&&k>5)break;
-    const g=Math.min(1.35,Math.max(.5,r));const cur=parseFloat(br.style.getPropertyValue("--bbh"))||3;br.style.setProperty("--bbh",(cur*(g>1?Math.min(g,1.15):g*.98)).toFixed(3)+"vh");
-    fs=Math.min(f0*1.25,Math.max(f0*.75,fs*(g>1?Math.min(g,1.08):Math.max(.85,g))));br.querySelectorAll(".sbm").forEach(m=>m.style.fontSize=fs.toFixed(1)+"px")}
-  const {lim,bot}=meas();if(bot>lim){const cur=parseFloat(br.style.getPropertyValue("--bbh"))||3;br.style.setProperty("--bbh",(cur*.92).toFixed(3)+"vh")}})}
+function sbFitBr(){document.querySelectorAll(".sbw.em .sbh, .bbhalf, .bbel:not(:has(.bbhalf))").forEach(h=>{const br=h.querySelector(".bbbr");if(!br)return;
+  br.style.transform="";br.style.width="";br.style.transformOrigin="";
+  const lim=h.getBoundingClientRect().bottom-8,top=br.getBoundingClientRect().top,bot=Math.max(top+1,...[...br.querySelectorAll(".sbm,.sbye,h4")].map(e=>e.getBoundingClientRect().bottom));
+  const sc=Math.max(.45,Math.min(1.25,(lim-top)/(bot-top)));if(Math.abs(sc-1)<.02)return;
+  br.style.transformOrigin="top left";br.style.transform=`scale(${sc.toFixed(3)})`;br.style.width=(100/sc).toFixed(2)+"%"})}
 function sbFit(){sbFitBr();const box=$(".sbf");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
 function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length>0;const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
   const cnTk=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at).slice(0,3).map(n=>`<span><b>${n.ic} ${esc(n.h)}</b>${n.sub?" · "+esc(n.sub):""}</span><span class="dot">•</span>`).join("");
@@ -2574,7 +2578,7 @@ function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#results" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="bbmain">${center}${em?"":sbRight()}</div>${em?bbOnLine(ES,1):""}
   ${em?"":spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
-{let rz=null;addEventListener("resize",()=>{if(route()!="scoreboard")return;clearTimeout(rz);rz=setTimeout(()=>render(true),300)})}
+{let rz=null;addEventListener("resize",()=>{if(route()!="scoreboard"&&route()!="bigboard")return;clearTimeout(rz);rz=setTimeout(()=>render(true),300)})}
 setInterval(()=>{if(route()=="scoreboard"&&sbRotOn){const el=$("#sbel");if(el){sbRot++;el.innerHTML=sbElimPanel();sbFitBr()}}},20e3);
 function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=ES.ds.length>0;const qualMode=!em&&!ORDER.some(d=>league.seeds[d]);const maxRows=10;
   const list=teams.filter(t=>t.picks.some(Boolean)).map(t=>({...t,v:sc?teamTotal(t,P):teamProj(t)})).sort((a,b)=>b.v-a.v);
@@ -2641,10 +2645,11 @@ function bbElimPanel(){const S=bbElimState();bbRotOn=false;if(!S.ds.length)retur
   if(S.medal)return bbMedalPanel(S);
   const chips=on=>`<span class="bbdv">${S.ds.map(d=>`<i class="${on.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>`;
   const note=`<p class="bbenote">Gold numbers = how many fantasy teams picked that archer</p>`;
-  if(S.lv.length==2){const half=d=>{const R=S.RR[d],ci=Math.min(bbCur(R),R.length-1);const from=R[ci].fin?Math.max(0,ci-1):ci;
-      return`<div class="bbhalf"><div class="bbeh"><h3>${DIV[d]}</h3><span class="bblvn">● ${bbLiveN(R)} live</span></div>${bbCols(R,from,2,1)}</div>`};
-    return`<div class="bbeh"><h2>On the line now ${spBy("bracket")}</h2>${chips(S.lv)}</div>${note}<div class="bbsplit">${half(S.lv[0])}${half(S.lv[1])}</div>`}
-  let list=S.lv.length?S.lv:S.ds.filter(d=>!bbDone(S.RR[d]));if(!list.length)list=S.ds;
+  const act=activeDivs(S);
+  if(act.length==2){const half=d=>{const R=S.RR[d],ci=Math.min(bbCur(R),R.length-1);const from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);
+      return`<div class="bbhalf"><div class="bbeh"><h3>${DIV[d]}</h3><span class="bblvn">${n?`● ${n} live`:"Up next"}</span></div>${bbCols(R,from,2,1)}</div>`};
+    return`<div class="bbeh"><h2>${S.lv.length?"On the line now":"Up next"} ${spBy("bracket")}</h2>${chips(act)}</div>${note}<div class="bbsplit">${half(act[0])}${half(act[1])}</div>`}
+  let list=act.length?act:S.ds;
   bbRotOn=list.length>1;const d=list[bbRot%list.length],R=S.RR[d];
   return`<div class="bbeh"><h2>${DIV[d]} bracket ${spBy("bracket")}</h2>${chips([d])}${bbRotOn?`<span class="mut">Rotates every 20 sec</span>`:""}</div>${note}${bbCols(R,0)}`}
 function bbOnLine(S,noF){const on=[];S.ds.forEach(d=>S.RR[d].forEach(r=>r.ms.forEach(m=>{if(m.lv)on.push({d,m})})));
@@ -2658,7 +2663,7 @@ function bbDots(t){let alive=0,med=0;const dots=t.picks.map(id=>{if(!id||!BY[id]
     if(/Missed/.test(e.t))return'<i class="bbd mc"></i>';if(e.out)return'<i class="bbd out"></i>';alive++;return'<i class="bbd al"></i>'}).join("");
   const parts=[];if(alive||!med)parts.push(`<b class="bbalv">${alive}</b>`);if(med)parts.push(`<b class="bbmdl">${med}🏅</b>`);
   return`<span class="bbdots">${dots}<span class="bbal">${parts.join(" · ")}</span></span>`}
-setInterval(()=>{if(route()=="bigboard"&&bbRotOn){const el=$("#bbel");if(el){bbRot++;el.innerHTML=bbElimPanel()}}},20e3);
+setInterval(()=>{if(route()=="bigboard"&&bbRotOn){const el=$("#bbel");if(el){bbRot++;el.innerHTML=bbElimPanel();sbFitBr()}}},20e3);
 
 function drawQR(){const el=$("#bbqr");const gens=[...document.querySelectorAll(".qrgen")];if(!el&&!gens.length)return;
   if(!window.QRCode){if(!drawQR.loading){drawQR.loading=true;const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";s.onload=()=>drawQR();document.head.appendChild(s)}return}
