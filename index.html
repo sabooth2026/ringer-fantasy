@@ -669,6 +669,7 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .bbel{min-height:0;overflow:hidden}.bbel .bbsplit{min-height:0;flex:1 1 0;overflow:hidden}.bbhalf{min-height:0;overflow:hidden}.bbhalf .bbbr,.sbh .bbbr,.bbel .bbbr{flex:none;align-items:flex-start}
 .bbhalf .bbeh{flex:none;overflow:visible;line-height:1.25;padding-top:.3vh;margin-bottom:.6vh}
 .bbbr .bl>.blc{flex:.8 1 0;min-width:0}.bbbr .bl>.blc.has{flex:2 1 0}.bbhalf .bbbr .bl>.blc.has{flex:2.4 1 0}.bbbr .bl{gap:.8vw!important}.bbbr .blf1 .sblab,.bbbr .blgold .sblab{white-space:nowrap;font-size:.75em}
+.bbbr .bl>.blc.has.dn{flex:1.65 1 0}.bbbr .bl>.blc.mf{flex:2.85 1 0!important}.bbbr .blc.mf .sbbl{font-size:.7em;padding:0 .25em}.bbbr .blc.mf .sbm u{font-size:1.05em}.bbbr .blc.mf .sbm b{font-size:1.1em}.bbbr .blc.dn .bbown{display:none}.bbbr .blc.dn .sbav{display:none}
 </style>
 </head>
 <body>
@@ -1163,10 +1164,10 @@ function matchBox(m,edit){if(m.dead)return`<div class="mt dead"></div>`;
 /* Bracket layout: every match sits in an equal-height slot, so each later-round match lines up between the two matches that feed it. */
 function brLayout(cols){const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));
   return`<div class="bl" style="--bn:${n}">${cols.map((c,ci)=>{const last=ci==cols.length-1;
-    if(c.f){const [g,bz]=c.m;return`<div class="blc${c.has?" has":""}"><h4>${c.t}</h4><div class="blb fcol"><div class="blf1"></div><div class="blgold${ci?" in":""}"><div class="sblab">🥇 Gold medal match</div>${g||""}</div><div class="blf1 blbz">${bz?`<div class="sblab bzl">🥉 Bronze medal match</div>${bz}`:""}</div></div></div>`}
+    if(c.f){const [g,bz]=c.m;return`<div class="blc${c.has?" has":""}${c.cls||""}"><h4>${c.t}</h4><div class="blb fcol"><div class="blf1"></div><div class="blgold${ci?" in":""}"><div class="sblab">🥇 Gold medal match</div>${g||""}</div><div class="blf1 blbz">${bz?`<div class="sblab bzl">🥉 Bronze medal match</div>${bz}`:""}</div></div></div>`}
     const slots=c.m.map(h=>`<div class="bls${ci?" in":""}${last?"":" out"}">${h}</div>`);let body="";
     if(last||c.m.length<2)body=slots.join("");else for(let i=0;i<slots.length;i+=2)body+=`<div class="blp">${slots[i]}${slots[i+1]||""}</div>`;
-    return`<div class="blc${c.has?" has":""}"><h4>${c.t}</h4><div class="blb">${body}</div></div>`}).join("")}</div>`}
+    return`<div class="blc${c.has?" has":""}${c.cls||""}"><h4>${c.t}</h4><div class="blb">${body}</div></div>`}).join("")}</div>`}
 function bracketHtml(d,edit){const M=bracket(d);if(!M)return"";
   const col=(t,ids)=>`<div class="bc"><h3>${t}</h3><div class="bm">${ids.map(k=>matchBox(M[k],edit)).join("")}</div></div>`;
   const mb=k=>matchBox(M[k],edit);return`<div class="scroll">${brLayout([{t:"Round of 16",m:MIDS.slice(0,8).map(mb)},{t:"Quarterfinals",m:MIDS.slice(8,12).map(mb)},{t:"Semifinals",m:["s0","s1"].map(mb)},{t:"Medal matches",f:1,m:[mb("f"),mb("b")]}])}</div>`}
@@ -2637,7 +2638,7 @@ function bbDone(R){const f=R[R.length-1];return f.fin&&f.ms[0]&&f.ms[0].done&&(!
 function bbMatch(m){const side=x=>!x?`<div class="sbye"><span>${m.bye?"Bye":"TBD"}</span><b></b></div>`:
     `<div class="${m.bye?"w":m.done?(x.w?"w":"l"):""}"><span class="sbn">${x.bl&&!m.done?`<i class="sbbl">${esc(x.bl)}</i>`:""}<s>${esc(x.sd)}</s>${av(x.n,"sbav")}<u>${esc(x.n)}</u><em class="bbown${bbOwn(x.id)?"":" z"}">${bbOwn(x.id)}</em></span><b>${m.bye?"":x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</b></div>`;
   return`<div class="sbm${m.lv?" lv":""}">${m.lv?`<div class="sblvt">● LIVE · end ${m.end} of 3</div>`:""}${side(m.a)}${side(m.b)}${m.lv?`<div class="sbpg" title="End ${m.end} of 3"><i class="${m.end>=1?"on":""}"></i><i class="${m.end>=2?"on":""}"></i><i class="${m.end>=3?"on":""}"></i></div>`:""}</div>`}
-function bbCols(R,from,count,split){const rs=R.slice(from,count?from+count:undefined);const cols=rs.map(r=>({t:esc(r.t),f:r.fin?1:0,has:r.ms.some(m=>m.a||m.b),m:r.ms.map(bbMatch)}));
+function bbCols(R,from,count,split){const rs=R.slice(from,count?from+count:undefined);const medOn=rs.some(r=>r.fin&&r.ms.some(m=>m.a||m.b));const cols=rs.map(r=>({t:esc(r.t),f:r.fin?1:0,has:r.ms.some(m=>m.a||m.b),cls:medOn?(r.fin?" mf":r.ms.every(m=>m.done)?" dn":""):"",m:r.ms.map(bbMatch)}));
   const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));return`<div class="bbbr${n>=8?" dense":""}" style="--bbh:${((split?(route()=="scoreboard"&&bbElimState().ds.length?49:45):53)/n).toFixed(2)}vh">${brLayout(cols).replace("🥇 Gold medal match","🥇 Gold").replace("🥉 Bronze medal match","🥉 Bronze").replace("<h4>Medal matches</h4>","<h4>Medals</h4>")}</div>`}
 const bbCur=R=>{const i=R.findIndex(r=>r.ms.some(m=>!m.done));return i<0?R.length-1:i};
 let bbRot=0,bbRotOn=false;
