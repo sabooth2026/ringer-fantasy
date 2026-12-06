@@ -661,6 +661,9 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .avgb{font-size:1.05rem;color:#ffd166;font-weight:700}
 .blm{border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:0 .3vw;margin:.35vh 0;background:rgba(255,255,255,.025)}.blm .blr{padding:.25vh 0;min-height:0}.blm .blr+.blr{border-top:1px dashed rgba(255,255,255,.12)}.blm .blav{width:2.6vh;height:2.6vh}.blm .bln{font-size:1.75vh}.blm .blsc b{font-size:2vh}.blr.ew .bln{color:#7ee2a0}.blr.el{opacity:.45}.blmk{display:block;font-size:1.2vh;color:#e8b93a;text-transform:uppercase;letter-spacing:.06em}
 .blmain.em .blg{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-rows:auto!important;align-content:start}.blmain.em .blbc{overflow:visible;height:auto}.blmain.em .bln{font-size:2.1vh}.blmain.em .blav{width:3.2vh;height:3.2vh}.blmain.em .blr{padding:.55vh 0}.blmain.em .blm{margin:.6vh 0}
+.sbbl{font-style:normal;font-weight:700;font-size:.78em;color:#111;background:#ffd166;border-radius:4px;padding:0 .35em;margin-right:.35em;line-height:1.35;flex:none;font-family:system-ui,sans-serif}
+.sbh .bbbr{align-items:flex-start}.sbtl{font-size:.9vw;color:#ffd166;margin-right:auto;margin-left:.6vw}
+.bbbr .sbm .sblvt{display:none}.bbbr .sbm.lv{box-shadow:0 0 0 2px #e03b3b}
 </style>
 </head>
 <body>
@@ -2543,7 +2546,7 @@ function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)retur
   let list=S.lv.length?[...S.lv,...S.ds.filter(d=>!S.lv.includes(d)&&!bbDone(S.RR[d]))]:S.ds.filter(d=>!bbDone(S.RR[d]));if(!list.length)list=S.ds;
   const pairs=[];for(let i=0;i<list.length;i+=2)pairs.push(list.slice(i,i+2));const fixed=S.lv.length>0&&S.lv.length<=2;
   sbRotOn=!fixed&&pairs.length>1;const pr=fixed?S.lv:(pairs[sbRot%pairs.length]||[]);
-  const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span><span class="lvd">${n?`● ${n} live`:bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,0):bbCols(R,from,2,1)}</div>`};
+  const half=d=>{const R=S.RR[d],ci=bbCur(R),from=R[ci].fin?Math.max(0,ci-1):ci,n=bbLiveN(R);return`<div class="sbh"><div class="sbdh"><span class="tag t-${d}">${DIV[d]}</span>${R[ci].tl?`<span class="sbtl">${esc(R[ci].t)} · starts ${esc(R[ci].tl)}</span>`:""}<span class="lvd">${n?`● ${n} live`:bbDone(R)?"Done":""}</span></div>${pr.length==1?bbCols(R,0):bbCols(R,from,2,1)}</div>`};
   return`<div class="sbeh"><h2>Eliminations ${spBy("bracket")}</h2><span class="sbdv">${S.ds.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
   return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening ${spBy("happen")}</h3>${items.map(feedItem).join("")}`:`<h3>Record Watch ${spBy("record")}</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>Record Watch ${spBy("record")}</h3>${bbRecList()}</div>`})()}</aside>`}
@@ -2590,7 +2593,8 @@ function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=E
 /* One shape for every division's bracket, from live Eyes on Score data or posted results */
 function bbRounds(d){const LD=liveDiv(d);let R=null;
   if(LD&&LD.rounds&&LD.rounds.length){R=LD.rounds.map((rd,ri)=>{const fin=/final/i.test(rd.n)&&!/semi|quarter/i.test(rd.n);
-    return{t:String(rd.n||"").replace(/^1\/8th Round$/,"Round of 16"),fin,ms:rd.m.map(m=>{const s=x=>x?{id:x[0]||null,n:x[1]||"",sd:x[2]||"",sc:x[3],w:!!x[4],e:x[5]||0}:null;
+    const p0=rd.m.flat().find(x=>x&&x[8]),dt=p0&&tsDate(p0[8]),tl=dt?dt.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+    return{t:String(rd.n||"").replace(/^1\/8th Round$/,"Round of 16"),tl:tl&&rd.m.some(m=>!((m[0]&&m[0][4])||(m[1]&&m[1][4])))?tl:"",fin,ms:rd.m.map(m=>{const s=x=>x?{id:x[0]||null,n:x[1]||"",sd:x[2]||"",sc:x[3],w:!!x[4],e:x[5]||0,bl:String(x[7]||"")}:null;
       const a=s(m[0]),b=s(m[1]),bye=ri==0&&!!(a||b)&&!(a&&b),done=bye||!!((a&&a.w)||(b&&b.w));return{a,b,bye,done,lv:!!(a&&b&&!done&&(a.e>0||b.e>0)),end:Math.max(a?a.e:0,b?b.e:0)}})}})}
   else{const M=bracket(d);if(!M)return null;const s=(id,m)=>id&&BY[id]?{id,n:BY[id].n,sd:seedOf(id)||"",sc:null,w:m.w==id}:null;
     const g=ks=>ks.map(k=>{const m=M[k]||{};const bye=!!m.bye||!!m.dead;return{a:s(m.a,m),b:s(m.b,m),bye,done:bye||!!m.w,lv:false,end:0}});
@@ -2603,10 +2607,10 @@ const bbOwn=id=>id?teams.filter(t=>t.picks.includes(id)).length:0;
 function bbLiveN(R){return R.reduce((s,r)=>s+r.ms.filter(m=>m.lv).length,0)}
 function bbDone(R){const f=R[R.length-1];return f.fin&&f.ms[0]&&f.ms[0].done&&(!f.ms[1]||f.ms[1].done||(!f.ms[1].a&&!f.ms[1].b&&!f.ms[1].tbd))}
 function bbMatch(m){const side=x=>!x?`<div class="sbye"><span>${m.bye?"Bye":"TBD"}</span><b></b></div>`:
-    `<div class="${m.done&&!m.bye?(x.w?"w":"l"):""}"><span class="sbn"><s>${esc(x.sd)}</s>${av(x.n,"sbav")}<u>${esc(x.n)}</u><em class="bbown${bbOwn(x.id)?"":" z"}">${bbOwn(x.id)}</em></span><b>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</b></div>`;
+    `<div class="${m.done&&!m.bye?(x.w?"w":"l"):""}"><span class="sbn">${x.bl&&!m.done?`<i class="sbbl">${esc(x.bl)}</i>`:""}<s>${esc(x.sd)}</s>${av(x.n,"sbav")}<u>${esc(x.n)}</u><em class="bbown${bbOwn(x.id)?"":" z"}">${bbOwn(x.id)}</em></span><b>${x.sc!=null&&(m.done||m.lv)?x.sc:"–"}</b></div>`;
   return`<div class="sbm${m.lv?" lv":""}">${m.lv?`<div class="sblvt">● LIVE · end ${m.end} of 3</div>`:""}${side(m.a)}${side(m.b)}</div>`}
 function bbCols(R,from,count,split){const rs=R.slice(from,count?from+count:undefined);const cols=rs.map(r=>({t:esc(r.t),f:r.fin?1:0,m:r.ms.map(bbMatch)}));
-  const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));return`<div class="bbbr${n>=8?" dense":""}" style="--bbh:${((split?52:53)/n).toFixed(2)}vh">${brLayout(cols)}</div>`}
+  const n=Math.max(1,...cols.map(c=>c.f?2:c.m.length));return`<div class="bbbr${n>=8?" dense":""}" style="--bbh:${((split?45:53)/n).toFixed(2)}vh">${brLayout(cols)}</div>`}
 const bbCur=R=>{const i=R.findIndex(r=>r.ms.some(m=>!m.done));return i<0?R.length-1:i};
 let bbRot=0,bbRotOn=false;
 function bbElimState(){const ds=ORDER.filter(d=>bbRounds(d));const RR={};ds.forEach(d=>RR[d]=bbRounds(d));
