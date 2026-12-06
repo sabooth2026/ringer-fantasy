@@ -665,6 +665,7 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .sbh .bbbr{align-items:flex-start}.sbtl{font-size:.9vw;color:#ffd166;margin-right:auto;margin-left:.6vw}
 .bbbr .sbm .sblvt{display:none}.bbbr .sbm.lv{box-shadow:0 0 0 2px #e03b3b}
 .sbpg{display:flex;gap:2px;padding:2px 3px 3px}.sbpg i{flex:1;height:.45vh;border-radius:2px;background:rgba(255,255,255,.12)}.sbpg i.on{background:#e03b3b}.sbw.em .sbeh h2{margin:0}
+.sbw.em .bbh{padding:.4vh 1.2vw;margin-top:.6vh;gap:1vw}.sbw.em .bblogo{height:4.2vh}.sbw.em .bbt{font-size:2.1vw}.sbw.em .bblive{transform:scale(.75);transform-origin:left center}.sbw.em #bbqr{width:3.4vw;height:3.4vw}.sbw.em .bbqrw{padding:.25vw .6vw .25vw .25vw}.sbw.em .bbqrt small{display:none}.sbw.em .bbqrt b{font-size:.7vw}.sbw.em .bbqrt span{font-size:1vw}.sbw.em .bbinfo b{font-size:1.1vw}.sbw.em .bbinfo span{font-size:.75vw}.sbw.em .spby.hd{transform:scale(.8);transform-origin:left center}.sbw.em .bbctl .btn{padding:.3vh .7vw;font-size:.8vw}.sbw.em .bbtick{height:4vh;font-size:1vw}.sbw.em .bbmain{min-height:0;overflow:hidden;padding-top:.8vh;padding-bottom:.6vh}.sbw.em .sbe,.sbw.em .sbsp,.sbw.em .sbh{min-height:0;overflow:hidden}.sbw.em .sbeh h2{font-size:1.6vw}
 </style>
 </head>
 <body>
@@ -2554,7 +2555,15 @@ function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)retur
   return`<div class="sbeh"><h2>Eliminations</h2><span class="sbdv">${act.map(d=>`<i class="${pr.includes(d)?"on":""}">${S.lv.includes(d)?'<b class="bbld">●</b> ':""}${DSHORT[d]}</i>`).join("")}</span>${sbRotOn?`<span class="mut">Two divisions at a time · next pair in 20 sec</span>`:""}</div><div class="sbsp">${pr.map(half).join("")}</div>`}
 function sbRight(){const F=scoresFeed();const items=[...F.filter(x=>x.pin),...F.filter(x=>!x.pin)].slice(0,7);
   return`<aside class="sbr"><div class="sbf${items.length?"":" rec"}">${items.length?`<h3>What's happening ${spBy("happen")}</h3>${items.map(feedItem).join("")}`:`<h3>Record Watch ${spBy("record")}</h3>${bbRecList()}`}</div>${(()=>{const sp=pcSlot(false);return sp?`<div class="sbpc pcslot" id="pcslot">${sp}</div>`:`<div class="sbnr"><h3>Record Watch ${spBy("record")}</h3>${bbRecList()}</div>`})()}</aside>`}
-function sbFit(){const box=$(".sbf");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
+/* Shrink each elimination bracket until it fits its panel, whatever the screen size */
+function sbFitBr(){document.querySelectorAll(".sbw.em .sbh").forEach(h=>{const br=h.querySelector(".bbbr");if(!br)return;
+  const meas=()=>{const lim=h.getBoundingClientRect().bottom-8,top=br.getBoundingClientRect().top,bot=Math.max(top+1,...[...br.querySelectorAll(".sbm,.sbye")].map(e=>e.getBoundingClientRect().bottom));return{lim,top,bot}};
+  const f0=parseFloat(getComputedStyle(br.querySelector(".sbm")||br).fontSize)||14;let fs=f0;
+  for(let k=0;k<8;k++){const {lim,top,bot}=meas();const r=(lim-top)/(bot-top);if(r>=.99&&r<=1.06)break;if(r>1.06&&k>5)break;
+    const g=Math.min(1.35,Math.max(.5,r));const cur=parseFloat(br.style.getPropertyValue("--bbh"))||3;br.style.setProperty("--bbh",(cur*(g>1?Math.min(g,1.15):g*.98)).toFixed(3)+"vh");
+    fs=Math.min(f0*1.25,Math.max(f0*.75,fs*(g>1?Math.min(g,1.08):Math.max(.85,g))));br.querySelectorAll(".sbm").forEach(m=>m.style.fontSize=fs.toFixed(1)+"px")}
+  const {lim,bot}=meas();if(bot>lim){const cur=parseFloat(br.style.getPropertyValue("--bbh"))||3;br.style.setProperty("--bbh",(cur*.92).toFixed(3)+"vh")}})}
+function sbFit(){sbFitBr();const box=$(".sbf");if(!box)return;const lim=box.getBoundingClientRect().bottom-2;box.querySelectorAll(".sfi").forEach((p,i)=>{if(i>0&&p.getBoundingClientRect().bottom>lim)p.style.display="none"})}
 function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length>0;const now=new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
   const cnTk=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at).slice(0,3).map(n=>`<span><b>${n.ic} ${esc(n.h)}</b>${n.sub?" · "+esc(n.sub):""}</span><span class="dot">•</span>`).join("");
   const tk=em?cnTk+`<span>Live scores and brackets at ${esc(siteHost())}</span><span class="dot">•</span>`:cnTk+recTicker(true)+`<span>Live scores at ${esc(siteHost())}</span><span class="dot">•</span>`+recTicker(false);
@@ -2565,7 +2574,8 @@ function scoreBoardView(){bbScanRecords();const ES=bbElimState(),em=ES.ds.length
     <div class="bbctl"><button class="btn ghost" data-act="fullscreen">Full screen</button><a class="btn ghost" href="#results" style="text-decoration:none;display:inline-flex;align-items:center">Exit</a></div></div>
   <div class="bbmain">${center}${em?"":sbRight()}</div>${em?bbOnLine(ES,1):""}
   ${em?"":spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin">${tk}${tk}</div></div></div></div>`}
-setInterval(()=>{if(route()=="scoreboard"&&sbRotOn){const el=$("#sbel");if(el){sbRot++;el.innerHTML=sbElimPanel()}}},20e3);
+{let rz=null;addEventListener("resize",()=>{if(route()!="scoreboard")return;clearTimeout(rz);rz=setTimeout(()=>render(true),300)})}
+setInterval(()=>{if(route()=="scoreboard"&&sbRotOn){const el=$("#sbel");if(el){sbRot++;el.innerHTML=sbElimPanel();sbFitBr()}}},20e3);
 function bigBoardView(){const P=pts(),sc=anyScores();const ES=bbElimState(),em=ES.ds.length>0;const qualMode=!em&&!ORDER.some(d=>league.seeds[d]);const maxRows=10;
   const list=teams.filter(t=>t.picks.some(Boolean)).map(t=>({...t,v:sc?teamTotal(t,P):teamProj(t)})).sort((a,b)=>b.v-a.v);
   const cur={};list.forEach(t=>cur[t.id]=1+list.filter(o=>o.v>t.v+1e-9).length);
