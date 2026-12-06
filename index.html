@@ -1906,7 +1906,9 @@ function eosSchedule(ms){clearTimeout(eosT);eosNext=Date.now()+ms;eosT=setTimeou
 async function eosTick(){if(!eosAutoOn()){eosT=null;return}
   if(!iHoldPull()){const h=pullHolder();eosSchedule(Math.max(15e3,Math.min(PULL_FAST,(h.at+PULL_TAKEOVER)-Date.now()+2e3)));if(route()=="commish")render(true);return}
   const changed=await doPullEOS(false);eosQuiet=changed?0:eosQuiet+1;
-  eosSchedule(changed?PULL_FAST:eosQuiet<3?PULL_MID:PULL_SLOW)}
+  /* During eliminations ends come every few minutes: keep pulling every 45 seconds until every bracket is finished */
+  let elimOn=false;try{const S=bbElimState();elimOn=S.ds.length>0&&S.ds.some(d=>!bbDone(S.RR[d]))}catch{}
+  eosSchedule(elimOn?45e3:changed?PULL_FAST:eosQuiet<3?PULL_MID:PULL_SLOW)}
 async function wakeOn(){try{if(navigator.wakeLock&&!wakeL&&document.visibilityState=="visible"){wakeL=await navigator.wakeLock.request("screen");wakeL.addEventListener("release",()=>{wakeL=null})}}catch{}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"&&eosAutoOn()&&eosT){wakeOn();if(Date.now()>eosNext)eosSchedule(1e3)}});
 async function eosPost(path){const r=await fetch(EOS_API+path,{method:"POST",headers:{Authorization:"Bearer "+EOS_KEY},cache:"no-store"});const j=await r.json();if(j.status_code&&j.status_code!=200)throw new Error(j.message||"Eyes on Score error");return j.data}
