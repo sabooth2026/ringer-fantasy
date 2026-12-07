@@ -694,6 +694,7 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 <script type="module">
 import {EVENTS,DIVISIONS,matchDivision,eventForSeason,divisionCSS} from "./js/events.js";
 import {EOS_API,EOS_KEY,eosRows,findTournamentId,fetchEvent as eosFetchEvent} from "./js/scoring/eos.js";
+import {createSeriesAdmin} from "./js/series-admin.js";
 /* Settings live in config.js (edit that file, not this one), so updating index.html never touches them. */
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
@@ -1423,6 +1424,8 @@ function extraView(){const tOpt=v=>Object.entries(TIMES).map(([k,l])=>`<option v
     <textarea id="expt" rows="4" placeholder="Paste the archer list here"></textarea><div class="row"><button class="btn ghost" data-act="excheck">Find new archers</button></div>
     ${pasteRes?(pasteRes.length?`<ul class="exnew">${pasteRes.map((r,i)=>`<li><b>${esc(r.n)}</b> · Bale ${esc(r.b)} · ${TIMES[r.t]||"time?"} <select data-exd="${i}" aria-label="Division for ${esc(r.n)}"><option value="">Pick division…</option>${ORDER.map(d=>`<option value="${d}">${DIV[d]}</option>`).join("")}</select> <button class="btn sm" data-act="exaddp" data-i="${i}">Add</button></li>`).join("")}</ul>`:`<p class="meta">Everyone on that list is already in the field.</p>`):""}</details>
   ${list?`<p class="meta" style="margin-top:10px"><b>Added here (${EXTRA.length}):</b></p><ul class="exlist">${list}</ul>`:""}`}
+/* The Ringer Series tab on the Commissioner screen (js/series-admin.js) */
+let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
 function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can post results.</div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
@@ -1436,7 +1439,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
     <details class="emd" id="rmd"${rmOpen?" open":""}><summary>${rmOpen?"Hide":"Show"} the list: ${rmRows.length} team${rmRows.length==1?"":"s"}</summary>
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
-  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["tools","⚙️ Tools"]];
+  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["tools","⚙️ Tools"]];
   const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
   const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
   const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
@@ -1445,6 +1448,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
   let body;
   if(C=="info")body=intro("Everything players see on the Event Info and Prizes tabs.")+schedEditView()+infoEditView();
   else if(C=="players")body=intro("Check teams before the lock, get emails for reminders and prizes, and remove a team if needed.")+check+`${emails}${remove}`;
+  else if(C=="series")body=SA().view();
   else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${season=="2026"?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
   <div class="imp"><label for="eoslink">Results page</label><div class="row" style="margin:6px 0 10px"><input id="eoslink" type="url" placeholder="https://texasringer.eyesonscore.com/events/2026/" value="${esc(linkDraft??(league.link||FEEDS[season]))}"><button class="btn ghost" data-act="savelink">Save link</button>${league.link?`<a class="btn ghost ext" href="${esc(league.link)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
   ${isFeed(league.link)?`<p class="meta">This page can be read automatically. Pull whenever you like; it only changes what's new.</p>
@@ -1689,6 +1693,7 @@ function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast(
   if(back||me.picks.every(Boolean))location.hash="team";else render(true)}
 
 document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hidden=true;return}const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act,i=+b.dataset.i;
+  if(act.startsWith("sr")&&SA().act(act,b)){e.preventDefault();return}
   if(act=="sharecard"){if(!me.picks.some(Boolean))return toast("Pick some archers first");toast("Making your team card…");showCard(await drawTeamCard(),(me.name||"my-team").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-ringer-fantasy.png","My Ringer Fantasy team");return}
   if(act=="shareawards"){showCard(await drawAwardsCard(),"ringer-fantasy-awards.png","Ringer Fantasy Awards");return}
   if(act=="mclose"){$("#modal").hidden=true;return}
