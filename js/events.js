@@ -1,0 +1,100 @@
+/* =====================================================================
+   texasringer.live: events and divisions
+   Every page (home, live scoring, fantasy, The Ringer Series) reads its
+   events and divisions from here, so adding an event or a division is a
+   settings change, not new code.
+   ===================================================================== */
+
+/* ---- Divisions ----------------------------------------------------
+   One entry per division code. Adult codes are the bow style (BB, TR...).
+   Youth codes add the age class (BB13 = 13U Barebow, BB17 = 17U Barebow).
+   Divisions are one field for men and women today. To split one later,
+   add codes such as "BBM"/"BBW" with gender:"M"/"W" and list them in the
+   event; the leaderboards follow the event's list. */
+const BOW = {
+  BB: { name: "Barebow",            short: "Barebow",     tick: "Barebow",     color: "#2c4f9e" },
+  TR: { name: "Traditional",        short: "Traditional", tick: "Traditional", color: "#8a5a2b" },
+  FC: { name: "Freestyle Compound", short: "Compound",    tick: "Freestyle",   color: "#c40000" },
+  BH: { name: "Bowhunter",          short: "Bowhunter",   tick: "Bowhunter",   color: "#4d6a29" },
+  RC: { name: "Recurve",            short: "Recurve",     tick: "Recurve",     color: "#6d3fb0" },
+};
+
+export const DIVISIONS = {};
+for (const [b, v] of Object.entries(BOW)) DIVISIONS[b] = { ...v, bow: b, age: "adult" };
+for (const b of ["FC", "BH", "RC", "BB"]) for (const age of ["13", "17"]) {
+  const v = BOW[b];
+  DIVISIONS[b + age] = { name: `${age}U ${v.name}`, short: `${age}U ${v.short}`, tick: `${age}U ${v.tick}`,
+                         color: v.color, bow: b, age: age + "U" };
+}
+
+export const ADULT_DIVS = ["BB", "TR", "FC", "BH", "RC"];
+export const YOUTH_DIVS = ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"];
+
+/* Works out a division code from a scoring-system group name, e.g.
+   "Barebow Adult Open" -> "BB", "Recurve 13U" -> "RC13". Returns null when
+   the group isn't one of the event's divisions. */
+export function matchDivision(groupName, allowed = Object.keys(DIVISIONS)) {
+  const k = String(groupName || "").toLowerCase();
+  const bow = k.startsWith("trad") || /\btrad/.test(k) ? "TR"
+    : k.includes("compound") ? "FC"
+    : k.includes("bowhunter") ? "BH"
+    : k.includes("barebow") ? "BB"
+    : k.includes("recurve") ? "RC" : null;
+  if (!bow) return null;
+  const age = /\b13\s*u\b|\bu\s*-?\s*13\b/.test(k) ? "13" : /\b17\s*u\b|\bu\s*-?\s*17\b/.test(k) ? "17" : null;
+  if (!age && /youth|junior|cub|\b1\d\s*u\b|\bu\s*-?\s*1\d\b/.test(k)) return null; /* some other youth class */
+  const code = age ? bow + age : bow;
+  return allowed.includes(code) ? code : null;
+}
+
+/* ---- Events -------------------------------------------------------
+   kind: "ringer" | "nextgen" | "series-stop"
+   scoring: where results come from. provider "eos" = Eyes on Score today;
+   the new scoring server gets its own provider when its API is ready. */
+export const EVENTS = {
+  "ringer-2026": {
+    name: "2026 Texas Ringer", kind: "ringer", season: "2026",
+    dates: { start: "2026-12-04", end: "2026-12-06" },
+    divisions: ADULT_DIVS,
+    pay: { BB: [1300, 650, 390, 260], TR: [1080, 540, 320, 215], FC: [1210, 580, 350, 230], BH: [680, 350, 200, 150], RC: [560, 340, 225] },
+    elimAt: { BB: 7, TR: 7, BH: 10.5, RC: 10.5, FC: 15 }, /* elimination start, hour of the day (fallback when the scoring system has no times) */
+    scoring: { provider: "eos", name: "2026 Texas Ringer", tournamentId: "bVptMG1EOFB4eWhPdnVmOXhTVm9DZz09",
+               feed: "https://texasringer.eyesonscore.com/events/2026/" },
+  },
+  "ringer-2025": { /* last year's results; used for the site's test mode */
+    name: "2025 Texas Ringer", kind: "ringer", season: "2025",
+    divisions: ADULT_DIVS,
+    pay: { BB: [1300, 650, 390, 260], TR: [1080, 540, 320, 215], FC: [1210, 580, 350, 230], BH: [680, 350, 200, 150], RC: [560, 340, 225] },
+    elimAt: { BB: 7, TR: 7, BH: 10.5, RC: 10.5, FC: 15 },
+    scoring: { provider: "eos", name: "2025 Texas Ringer", tournamentId: "V0V0bVVGaUNzUjZrajNQN0p4eUU3QT09",
+               feed: "https://texasringer.eyesonscore.com/events/2025/" },
+  },
+  /* Texas Ringer Next Gen: add the next one here once its dates are set, e.g.
+  "nextgen-2027": { name: "2027 Texas Ringer Next Gen", kind: "nextgen", season: "2027",
+                    dates: { start: "", end: "" }, divisions: YOUTH_DIVS, pay: {}, elimAt: {},
+                    scoring: { provider: "eos", name: "", tournamentId: "" } }, */
+};
+
+/* The fantasy game still refers to seasons by year ("2026", "2025"). */
+export const SEASON_EVENT = { "2026": "ringer-2026", "2025": "ringer-2025" };
+export const eventForSeason = s => EVENTS[SEASON_EVENT[s]] || EVENTS["ringer-2026"];
+
+/* ---- The Ringer Series --------------------------------------------
+   Stops are added from the Commissioner screen and saved in Firestore;
+   these are the season's rules. */
+export const SERIES = {
+  "ringer-series-2027": {
+    name: "The Ringer Series", season: "2027",
+    divisions: [...ADULT_DIVS, ...YOUTH_DIVS],
+    countBest: 3,          /* each archer's best 3 scores count */
+    ageRule: "on-the-day", /* a score counts in the age class the archer shot it in */
+    round: null,           /* the round every host shoots: to be decided */
+    perVenueLimit: null,   /* how many scores per venue may count: to be decided */
+  },
+};
+
+/* Inject the division colour classes (.t-BB etc.) for every division, so
+   youth divisions get badges without hand-written CSS. */
+export function divisionCSS() {
+  return Object.entries(DIVISIONS).map(([c, d]) => `.t-${c}{background:${d.color}}`).join("");
+}

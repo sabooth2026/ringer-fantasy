@@ -692,13 +692,18 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 <div id="modal" class="modal" hidden></div>
 <script src="config.js"></script>
 <script type="module">
+import {EVENTS,DIVISIONS,matchDivision,eventForSeason,divisionCSS} from "./js/events.js";
+import {EOS_API,EOS_KEY,eosRows,findTournamentId,fetchEvent as eosFetchEvent} from "./js/scoring/eos.js";
 /* Settings live in config.js (edit that file, not this one), so updating index.html never touches them. */
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
 const COMMISSIONER_EMAILS=Array.isArray(CFG.commissionerEmails)?CFG.commissionerEmails:[];
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-const DIV={BB:"Barebow",TR:"Traditional",FC:"Freestyle Compound",BH:"Bowhunter",RC:"Recurve"};
-const ORDER=["BB","TR","FC","BH","RC"];
+/* Divisions, payouts and scoring settings live in js/events.js */
+const EV=EVENTS["ringer-2026"];
+const DIV=Object.fromEntries(EV.divisions.map(c=>[c,DIVISIONS[c].name]));
+const ORDER=[...EV.divisions];
+try{const st=document.createElement("style");st.textContent=divisionCSS();document.head.appendChild(st)}catch{}
 const TIMES={F2:"Fri 2:00 PM",F6:"Fri 6:00 PM",S8:"Sat 8:00 AM",S12:"Sat 12:00 PM",S4:"Sat 4:00 PM"};
 const TIMES25={F6P:"Fri 6:00 PM",S9A:"Sat 9:00 AM",S1P:"Sat 1:00 PM",S5P:"Sat 5:00 PM"};
 const TORD={F2:0,F6:1,F6P:1,S8:2,S9A:2,S12:3,S1P:3,S4:4,S5P:4};
@@ -1577,7 +1582,7 @@ function baleBoardView(){const ES=elimSlots(),EM=ES.length>0;const {fl}=EM?{fl:E
 /* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
 /* 2026 Texas Ringer payouts (from 2026 FINAL Texas Ringer Payouts sheet). Payouts the commissioner saved before PAY_AT are replaced by these;
    anything saved in the Commissioner screen after PAY_AT wins. */
-const PAY_DEFAULT={BB:[1300,650,390,260],TR:[1080,540,320,215],FC:[1210,580,350,230],BH:[680,350,200,150],RC:[560,340,225]};
+const PAY_DEFAULT=EV.pay;
 const PAY_AT=Date.parse("2026-12-03T20:10:00Z");
 let INFO=null,realInfo=null,infoDraft=null,evTab="sched";
 /* Places paid per division: top 4, except Recurve pays top 3 */
@@ -1884,7 +1889,7 @@ function applyImport(P){const L={...league,scores:{...league.scores},xs:{...leag
   return[L,h]}
 
 /* ---- Automatic results from texasringer.eyesonscore.com (public, readable by other sites) ---- */
-const FEEDS={"2026":"https://texasringer.eyesonscore.com/events/2026/","2025":"https://texasringer.eyesonscore.com/events/2025/"};
+const FEEDS={"2026":eventForSeason("2026").scoring.feed,"2025":eventForSeason("2025").scoring.feed};
 const isFeed=u=>/^https:\/\/texasringer\.eyesonscore\.com\/events\/\d{4}\/?$/.test(u||"");
 function findDivs(t){const walk=(o,d)=>{if(!o||typeof o!="object"||d>16)return null;if(!Array.isArray(o)&&Array.isArray(o.divisions))return o;for(const k in o){const f=walk(o[k],d+1);if(f)return f}return null};
   for(const line of t.split("\n")){if(!line.includes('"divisions"'))continue;const k=line.indexOf(":");try{const f=walk(JSON.parse(line.slice(k+1)),0);if(f)return f}catch{}}return null}
@@ -1893,11 +1898,10 @@ async function fetchFeed(url){const base=url.replace(/[?#].*$/,"").replace(/\/?$
   if(!ev){const r=await fetch(base,{cache:"no-store"});const h=await r.text();
     const parts=[...h.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)].map(m=>{try{return JSON.parse('"'+m[1]+'"')}catch{return""}}).join("");ev=findDivs(parts)}
   return ev}
-const divName=n=>{const k=String(n||"").toLowerCase();return k.startsWith("trad")?"TR":k.includes("compound")?"FC":k.startsWith("bowhunter")?"BH":k.startsWith("barebow")?"BB":k.startsWith("recurve")?"RC":null};
+const divName=n=>matchDivision(n,ORDER);
 /* ================= Eyes on Score API (live scores) =================
-   Public scoreboard key from the EOS Scoreboard Site API documentation. Read-only. */
-const EOS_API="https://api.eyesonscore.com/api/",EOS_KEY="08a42685c4d02c948fd16848e38e194bab23d2ba90d390e14b772122f631c3b0b18f8cc3170040fa";
-const EOS_EVENT={"2026":{id:"bVptMG1EOFB4eWhPdnVmOXhTVm9DZz09",name:"2026 Texas Ringer"},"2025":{id:"V0V0bVVGaUNzUjZrajNQN0p4eUU3QT09",name:"2025 Texas Ringer"}};
+   The connector in js/scoring/eos.js does the Eyes on Score work; this part schedules pulls and saves results. */
+const EOS_EVENT={"2026":{id:eventForSeason("2026").scoring.tournamentId,name:eventForSeason("2026").scoring.name},"2025":{id:eventForSeason("2025").scoring.tournamentId,name:eventForSeason("2025").scoring.name}};
 const eosIds={};let eosPulling=false,eosRep="",eosLast=0,eosT=null,eosQuiet=0,eosNext=0,PULL=null,wakeL=null;
 /* Smart auto-pull: every 1 min while new scores are arriving, slowing to 2 then 4 min when quiet.
    Any number of devices can have Auto-pull on; only one pulls at a time. The others stand by and
@@ -1919,32 +1923,10 @@ async function eosTick(){if(!eosAutoOn()){eosT=null;return}
 async function wakeOn(){try{if(navigator.wakeLock&&!wakeL&&document.visibilityState=="visible"){wakeL=await navigator.wakeLock.request("screen");wakeL.addEventListener("release",()=>{wakeL=null})}}catch{}}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible"&&eosAutoOn()&&eosT){wakeOn();if(Date.now()>eosNext)eosSchedule(1e3)}});
 async function eosPost(path){const r=await fetch(EOS_API+path,{method:"POST",headers:{Authorization:"Bearer "+EOS_KEY},cache:"no-store"});const j=await r.json();if(j.status_code&&j.status_code!=200)throw new Error(j.message||"Eyes on Score error");return j.data}
-async function eosEventId(){const ev=EOS_EVENT[season]||EOS_EVENT["2026"];if(ev.id)return ev.id;if(eosIds[season])return eosIds[season];
-  for(const st of ["ongoing","upcoming","completed"]){const d=await eosPost(`tournament_list?is_private=false&page=1&tournament_status=${st}&source=globalSearch&search=${encodeURIComponent(ev.name)}`);
-    const t=(d.tournamentData||[]).find(x=>String(x.tournament_name).trim().toLowerCase()==ev.name.toLowerCase());if(t)return eosIds[season]=t.tournaments_id}
-  throw new Error(`Couldn't find "${ev.name}" on Eyes on Score`)}
-const eosRows=o=>Object.keys(o||{}).filter(k=>/^\d+$/.test(k)).sort((a,b)=>a-b).map(k=>o[k]);
+async function eosEventId(){const ev=EOS_EVENT[season]||EOS_EVENT["2026"];if(ev.id)return ev.id;if(eosIds[season])return eosIds[season];return eosIds[season]=await findTournamentId(ev.name,eosPost)}
 /* Builds the same shape fetchFeed() returns, so applyFeed() does the rest. Emails in the API response are ignored. */
-async function fetchEOS(){const id=await eosEventId();const q=await eosPost(`tournament_score_list?is_private=false&id=${encodeURIComponent(id)}&for_fav=true`);
-  const groups=(q&&q.sortingResult)||{};const divisions=[];
-  for(const [gname,g] of Object.entries(groups)){if(!/adult/i.test(gname)||!divName(gname))continue;
-    const qualification=eosRows(g).filter(r=>r&&r.name&&String(r.name).toUpperCase()!="BYE").map(r=>{const done=!(r.total_arrow_count>0)||r.total_attended_arrows_count>=r.total_arrow_count;
-      return{name:nc(r.name),rank:+r.rank_with_score||+r.rank||0,score:done?+r.total_score||0:0,x:r.dynamic_one_shooter_score!=null?+r.dynamic_one_shooter_score:null,run:+r.total_score||0,shot:+r.total_attended_arrows_count||0,of:+r.total_arrow_count||0,bale:r.target||"",tc:eosTime(r.session),sid:r.shooter_id||"",tid:r.tournament_id||""}});
-    const rounds=[];
-    for(const er of (g.elimination_round_list||[]).filter(e=>!/^qualification$/i.test(String(e.tournament_name).trim()))){
-      let s=null;try{const b=await eosPost(`bracket_tournament_score_list?is_private=false&id=${encodeURIComponent(er.id)}&for_fav=true&elimination_group=${encodeURIComponent(gname)}`);s=b&&b.sortingResult&&b.sortingResult[gname]}catch{}
-      const ents=eosRows(s);if(!ents.length)break;const P=e=>{const ends=Object.keys(e).filter(k=>/^end_\d+$/.test(k));return{name:nc(e.name),seed:+e.rank||0,winner:e.winner==1||e.is_winner=="1",sc:e.total_score!=null&&e.total_score!==""?+e.total_score:null,ends:ends.filter(k=>e[k]!==null&&e[k]!=="").length,of:3,bale:String(e.target||"").toUpperCase().replace(/\s+/g,""),ts:(String(e.session||"").match(/\d{1,2}-\d{1,2}-\d{4}\s+\d{1,2}:\d{2}\s*(AM|PM)/i)||[""])[0]}}; /* Ringer elimination matches are 3 ends */
-      const matches=[];for(let i=0;i+1<ents.length;i+=2)matches.push({a:P(ents[i]),b:P(ents[i+1])});
-      /* first bracket round: seeds come from bracket position (Eyes on Score lists tied archers with the same rank) */
-      if(!rounds.length&&matches.length==8)matches.forEach((m,i)=>{const [lo,hi]=PAIRS[i];const ra=m.a.seed||99,rb=m.b.seed||99;if(ra<=rb){m.a.seed=lo;m.b.seed=hi}else{m.a.seed=hi;m.b.seed=lo}});
-      rounds.push({name:er.tournament_name,matches})}
-    /* Eyes on Score flags the current leader as "winner" after the first end: only trust it once all 3 ends are shot */
-    rounds.forEach(r=>r.matches.forEach(m=>{[m.a,m.b].forEach(p=>{if(p&&p.winner&&(p.ends||0)<(p.of||3))p.winner=false})}));
-    /* Matches moved by hand in Eyes on Score have no winner flag: whoever shows up in the next round won */
-    for(let i=0;i+1<rounds.length;i++){const nx=new Set(rounds[i+1].matches.flatMap(m=>[m.a,m.b]).filter(p=>p&&p.name&&String(p.name).toUpperCase()!="BYE").map(p=>normN(p.name)));
-      rounds[i].matches.forEach(m=>{if(m.a.winner||m.b.winner)return;const ia=m.a.name&&nx.has(normN(m.a.name)),ib=m.b.name&&nx.has(normN(m.b.name));if(ia&&!ib)m.a.winner=true;else if(ib&&!ia)m.b.winner=true})}
-    divisions.push({name:gname,qualification,bracket:{rounds}})}
-  return{divisions}}
+async function fetchEOS(){const id=await eosEventId();
+  return eosFetchEvent({tournamentId:id,post:eosPost,mapDivision:divName,cleanName:nc,normName:normN,sessionCode:eosTime,pairs:PAIRS,endsPerMatch:3})}
 /* Live scores for the Scores tab: one record everyone reads, written by the commissioner's pull. */
 let live=null;
 function buildLive(ev){const divs={};
@@ -1998,8 +1980,8 @@ async function doPull(loud){if(pulling)return;const url=league.link;if(!isFeed(u
   pulling=false;if(route()=="commish")render(true)}
 
 /* ================= Share cards (team card, awards card) ================= */
-const DSHORT={BB:"Barebow",TR:"Traditional",FC:"Compound",BH:"Bowhunter",RC:"Recurve"};
-const TAGC={BB:"#2c4f9e",TR:"#8a5a2b",FC:"#c40000",BH:"#4d6a29",RC:"#6d3fb0"};
+const DSHORT=Object.fromEntries(Object.entries(DIVISIONS).map(([c,d])=>[c,d.short]));
+const TAGC=Object.fromEntries(Object.entries(DIVISIONS).map(([c,d])=>[c,d.color]));
 const siteHost=()=>(location.host&&!/^(localhost|127\.)/.test(location.host)&&location.protocol.startsWith("http"))?location.host:"texasringer.live";
 const siteUrl=()=>location.protocol.startsWith("http")?location.origin+location.pathname:"https://texasringer.live/";
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
@@ -2228,7 +2210,7 @@ function bbTalk(){if(!league.bbTalk)return"";const xs=posts.slice(0,3);const top
   return`<section class="bbtalk"><div class="bbsh"><h2>Trash talk</h2><span>Post yours at ${esc(siteHost())}</span></div>${xs.length?xs.map((p,i)=>`<div class="tkp${i==0&&fresh?" nw":""}"><b>${esc(p.name||"Someone")}${p.team?` <span>· ${esc(p.team)}</span>`:""}</b><q>${esc(p.text)}</q></div>`).join(""):`<p class="bbmsg">No trash talk yet. Be the first!</p>`}</section>`}
 /* Live qualification news for the ticker */
 const HILITE={FC:400,BH:385,RC:365,BB:315,TR:285};
-const DTK={BB:"Barebow",TR:"Traditional",FC:"Freestyle",BH:"Bowhunter",RC:"Recurve"};
+const DTK=Object.fromEntries(Object.entries(DIVISIONS).map(([c,d])=>[c,d.tick]));
 function liveTicker(){const sc=league.scores;const out=[];const dot='<span class="dot">•</span>';
   // highlights: at/over the division mark but under the record (record breaks have their own item)
   const hl=A.filter(a=>sc[a.id]!=null&&HILITE[a.d]&&sc[a.id]>=HILITE[a.d]&&!(RINGER_REC[a.d]&&sc[a.id]>=RINGER_REC[a.d].s)).sort((a,b)=>ORDER.indexOf(a.d)-ORDER.indexOf(b.d)||sc[b.id]-sc[a.id]).filter((a,i,arr)=>arr.slice(0,i).filter(o=>o.d==a.d).length<2);
@@ -2566,7 +2548,7 @@ function activeDivs(S){const pend=S.ds.filter(d=>!bbDone(S.RR[d]));
   if(S.lv.length){const ts=new Set(S.lv.map(d=>elimStart(S,d)));return S.ds.filter(d=>S.lv.includes(d)||(pend.includes(d)&&ts.has(elimStart(S,d))))}
   if(!pend.length)return S.ds.slice(-2);const mn=Math.min(...pend.map(d=>elimStart(S,d)));return pend.filter(d=>elimStart(S,d)==mn)}
 /* Elimination start times (Sun Dec 6) from Eyes on Score, used until a pull brings the times in */
-const ELIM_AT={BB:7,TR:7,BH:10.5,RC:10.5,FC:15};
+const ELIM_AT=EV.elimAt;
 function sbElimPanel(){const S=bbElimState();sbRotOn=false;if(!S.ds.length)return"";if(S.medal)return bbMedalPanel(S,1);
   /* Only active brackets: divisions shooting now; if none, the divisions with the next start time */
   let act=activeDivs(S);
