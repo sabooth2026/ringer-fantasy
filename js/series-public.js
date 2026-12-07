@@ -1,0 +1,194 @@
+/* =====================================================================
+   The Ringer Series: public page (texasringer.live/series/)
+   Calendar of stops, a leaderboard per division (best 3 scores count),
+   archer pages and each stop's results. Reads what the Commissioner's
+   Ringer Series tab saves; never writes anything.
+   Pages: #board/BB · #calendar · #stop/<id> · #archer/<division>/<name key>
+   ===================================================================== */
+import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
+
+const SID = Object.keys(SERIES)[0];
+const CFG = SERIES[SID];
+const N = CFG.countBest;
+const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+const STATUS = { upcoming: "Upcoming", live: "Live now", final: "Final" };
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Loose name key so "Jon Starks" and "jon  starks jr." land on the same archer */
+const key = n => String(n || "").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, " ")
+  .replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim().replace(/ /g, "-");
+
+let stops = [], results = {}, loaded = false, failed = "";
+
+try { const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st); } catch {}
+
+/* ---------- data ---------- */
+async function start() {
+  const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};
+  if (!fc.apiKey || /PASTE/.test(fc.apiKey)) { /* local preview: use what the Commissioner tab saved on this device */
+    try { const L = JSON.parse(localStorage.getItem("rfSeriesLocal") || "{}"); stops = L.stops || []; results = L.results || {}; } catch {}
+    loaded = true; render(); return;
+  }
+  try {
+    const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
+    const db = fs.getFirestore(app.initializeApp(fc));
+    let a = false, b = false; const ready = () => { if (a && b) { loaded = true; render(); } };
+    fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
+      e => { failed = e && e.code; loaded = true; render(); });
+    fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => { results = {}; s.docs.forEach(d => results[d.id] = d.data()); b = true; ready(); if (loaded) render(); },
+      () => { b = true; ready(); });
+  } catch (e) { failed = "load"; loaded = true; render(); }
+}
+
+const visible = () => stops.filter(s => s.name && s.date);
+const byDate = L => L.slice().sort((x, y) => String(x.date).localeCompare(String(y.date)) || String(x.name).localeCompare(String(y.name)));
+const divsOf = r => { try { return typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {}; } catch { return {}; } };
+const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
+const fmt = (d, o) => { const x = dparts(d); return x ? x.toLocaleDateString("en-US", o) : "Date TBD"; };
+const place = s => [s.city, s.state].filter(Boolean).join(", ");
+
+/* Every finished round from every stop that has scores (Live stops count as provisional) */
+function allScores() {
+  const out = [];
+  for (const s of visible()) {
+    if (s.status == "upcoming") continue;
+    const r = results[s.id]; if (!r) continue;
+    for (const [div, rows] of Object.entries(divsOf(r))) {
+      if (!(s.divs || []).includes(div)) continue;
+      for (const [name, score, x, six, shot, of] of rows) {
+        if (!name || !(of > 0) || shot < of) continue; /* only completed rounds count */
+        out.push({ div, name, k: key(name), score: +score || 0, x: +x || 0, six: +six || 0, stop: s, live: s.status == "live" });
+      }
+    }
+  }
+  return out;
+}
+
+/* Leaderboard for one division: best N scores, ties by 7s in those scores, then the next-best score */
+function board(div) {
+  const A = {};
+  for (const r of allScores()) { if (r.div != div) continue; (A[r.k] = A[r.k] || { k: r.k, name: r.name, all: [] }).all.push(r); }
+  const L = Object.values(A).map(a => {
+    a.all.sort((p, q) => q.score - p.score || q.x - p.x || String(p.stop.date).localeCompare(String(q.stop.date)));
+    a.cnt = a.all.slice(0, N); a.drop = a.all.slice(N);
+    a.total = a.cnt.reduce((t, r) => t + r.score, 0); a.xs = a.cnt.reduce((t, r) => t + r.x, 0);
+    a.next = a.all[N] ? a.all[N].score : -1; a.full = a.cnt.length >= N; a.live = a.all.some(r => r.live);
+    a.name = a.all[0].name; return a;
+  });
+  const cmp = (p, q) => q.total - p.total || q.xs - p.xs || q.next - p.next || p.name.localeCompare(q.name);
+  const full = L.filter(a => a.full).sort(cmp), part = L.filter(a => !a.full).sort((p, q) => q.cnt.length - p.cnt.length || cmp(p, q));
+  const same = (p, q) => p.total == q.total && p.xs == q.xs && p.next == q.next && p.cnt.length == q.cnt.length;
+  const rank = xs => xs.forEach((a, i) => { a.rk = i && same(xs[i - 1], a) ? xs[i - 1].rk : i + 1; });
+  rank(full); rank(part);
+  return { full, part };
+}
+
+/* ---------- views ---------- */
+const route = () => { const h = decodeURIComponent(location.hash.slice(1)); const p = h.split("/"); return { v: p[0] || "board", a: p[1], b: p[2] }; };
+const tag = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
+const chip = r => `<span class="chip ${r.c ? "c" : "x"}" title="${esc(r.stop.name)}">${r.score}${r.live ? "*" : ""}</span>`;
+
+function nav(v) {
+  const L = [["board", "Leaderboards"], ["calendar", "Calendar"]];
+  $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
+    + `<span class="sep" aria-hidden="true"></span><a href="../">Texas Ringer</a><a href="../#scoreboard">Live Scores</a><a href="../#team">Fantasy</a>`;
+}
+
+let lastDiv = (() => { try { return localStorage.getItem("rfSeriesDiv") || "" } catch { return "" } })();
+function boardView(div) {
+  if (!CFG.divisions.includes(div)) div = CFG.divisions.includes(lastDiv) ? lastDiv : CFG.divisions[0];
+  lastDiv = div; try { localStorage.setItem("rfSeriesDiv", div) } catch {}
+  const S = visible(), done = S.filter(s => s.status == "final").length, next = byDate(S.filter(s => s.status != "final" && dparts(s.date) >= new Date(new Date().toDateString())))[0];
+  const B = board(div), anyLive = [...B.full, ...B.part].some(a => a.live);
+  const pick = (title, list) => `<span class="grp">${title}</span>` + list.map(c => `<button data-div="${c}" class="${c == div ? "on" : ""}" style="--c:${DIVISIONS[c].color}">${esc(DIVISIONS[c].short)}</button>`).join("");
+  const row = a => {
+    a.cnt.forEach(r => r.c = 1); a.drop.forEach(r => r.c = 0);
+    const empties = Array.from({ length: Math.max(0, N - a.cnt.length) }, () => `<span class="chip e">–</span>`).join("");
+    return `<tr><td class="rk">${a.rk}</td><td class="nm"><a href="#archer/${div}/${a.k}">${esc(a.name)}</a></td>
+      <td><div class="chips">${a.cnt.map(chip).join("")}${empties}${a.drop.map(chip).join("")}</div></td>
+      <td class="n hidem">${a.xs}</td><td class="n tot">${a.total}</td></tr>`;
+  };
+  const table = L => `<table><thead><tr><th>#</th><th>Archer</th><th>Scores (best ${N} count)</th><th class="n hidem">7s</th><th class="n">Total</th></tr></thead><tbody>${L.map(row).join("")}</tbody></table>`;
+  return `<div class="hero"><div><span class="meta">Stops</span><b>${S.length}</b></div><div><span class="meta">Finished</span><b>${done}</b></div>
+      <div><span class="meta">Next stop</span><b>${next ? esc(fmt(next.date, { month: "short", day: "numeric" })) : "TBA"}</b>${next ? `<span class="meta">${esc(next.name)}${place(next) ? " · " + esc(place(next)) : ""}</span>` : ""}</div>
+      <div><span class="meta">Format</span><b>Best ${N}</b><span class="meta">scores count</span></div></div>
+    <h2>${esc(DIVISIONS[div].name)}</h2>
+    <div class="divpick">${pick("ADULT", ADULT_DIVS.filter(c => CFG.divisions.includes(c)))}${pick("YOUTH", YOUTH_DIVS.filter(c => CFG.divisions.includes(c)))}</div>
+    ${!B.full.length && !B.part.length ? `<p class="empty">No scores in ${esc(DIVISIONS[div].name)} yet. Scores appear here as stops finish.</p>`
+      : (B.full.length ? table(B.full) : "")
+        + (B.part.length ? `<div class="part">${B.full.length ? `<h3>Working toward ${N} scores</h3><p class="meta">These archers have fewer than ${N} scores so far. Each new round adds to their total until they have ${N}.</p>` : `<p class="meta">Nobody has ${N} scores yet, so this ranks everyone by their scores so far.</p>`}${table(B.part)}</div>` : "")}
+    <p class="meta" style="margin-top:14px">Gold scores count toward the total; crossed-out scores are dropped.${anyLive ? " * from a stop that's still live, so it may change." : ""} Ties go to the most 7s in the counted scores, then the next-best score. Youth archers' scores count in the age class they shot in.</p>`;
+}
+
+function calendarView() {
+  const L = byDate(visible());
+  if (!L.length) return `<h2>Calendar</h2><p class="empty">Stops will be listed here as hosts sign up.</p>`;
+  const item = s => {
+    const r = results[s.id], n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
+    return `<li class="stop"><div class="dt"><span>${esc(fmt(s.date, { month: "short" }).toUpperCase())}</span><b>${esc(fmt(s.date, { day: "numeric" }))}</b><span>${esc(fmt(s.date, { weekday: "short" }).toUpperCase())}</span></div>
+      <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div><div class="dv">${(s.divs || []).map(tag).join("")}</div></div>
+      <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
+      <div class="act">${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
+        ${s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
+  };
+  return `<h2>Calendar</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same qualification round, with adult and youth divisions on the same day.</p><ul class="stops">${L.map(item).join("")}</ul>`;
+}
+
+function stopView(id) {
+  const s = visible().find(x => x.id == id);
+  if (!s) return `<a class="back" href="#calendar">← Calendar</a><p class="empty">That stop isn't listed.</p>`;
+  const D = divsOf(results[s.id] || {});
+  const sec = c => {
+    const rows = (D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of }))
+      .sort((p, q) => (q.done - p.done) || q.score - p.score || q.x - p.x || p.name.localeCompare(q.name));
+    if (!rows.length) return "";
+    let rk = 0; rows.forEach((r, i) => { r.rk = r.done ? (i && rows[i - 1].done && rows[i - 1].score == r.score && rows[i - 1].x == r.x ? rows[i - 1].rk : i + 1) : null; });
+    return `<h3 style="font-size:28px;margin:22px 0 6px">${tag(c)} ${esc(DIVISIONS[c].name)}</h3><table><thead><tr><th>#</th><th>Archer</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.done ? "" : ` <span class="meta">(${r.shot}/${r.of} arrows)</span>`}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}</td></tr>`).join("")}</tbody></table>`;
+  };
+  const body = (s.divs || []).map(sec).join("");
+  return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
+    <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
+    ${s.status == "live" ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
+    ${body || `<p class="empty">No scores for this stop yet.</p>`}`;
+}
+
+function archerView(div, k) {
+  if (!DIVISIONS[div]) return boardView("");
+  const B = board(div), all = [...B.full, ...B.part], a = all.find(x => x.k == k);
+  if (!a) return `<a class="back" href="#board/${div}">← ${esc(DIVISIONS[div].name)} leaderboard</a><p class="empty">No finished rounds for this archer in ${esc(DIVISIONS[div].name)} yet.</p>`;
+  a.cnt.forEach(r => r.c = 1); a.drop.forEach(r => r.c = 0);
+  const other = CFG.divisions.filter(d => { if (d == div) return false; const o = board(d); return [...o.full, ...o.part].some(x => x.k == k); });
+  const low = a.full ? a.cnt[N - 1].score : null;
+  const goal = a.full ? `Beat <b>${low}</b> at a stop to raise the total` : `Every finished round adds to the total until there are ${N}`;
+  const rows = a.all.slice().sort((p, q) => String(p.stop.date).localeCompare(String(q.stop.date)));
+  return `<a class="back" href="#board/${div}">← ${esc(DIVISIONS[div].name)} leaderboard</a>
+    <h2>${esc(a.name)}</h2><div>${tag(div)}${other.map(d => ` <a href="#archer/${d}/${k}" style="text-decoration:none">${tag(d)}</a>`).join("")}</div>
+    <div class="ap"><div><span class="meta">Rank</span><b>${a.full ? "#" + a.rk : "–"}</b><span class="meta">${a.full ? "of " + B.full.length + " with " + N + " scores" : a.cnt.length + " of " + N + " scores"}</span></div>
+      <div><span class="meta">Series total</span><b>${a.total}</b><span class="meta">best ${Math.min(N, a.cnt.length)}</span></div>
+      <div><span class="meta">7s in counted scores</span><b>${a.xs}</b></div>
+      <div><span class="meta">Next</span><span style="display:block;margin-top:6px">${goal}</span></div></div>
+    <table><thead><tr><th>Date</th><th>Stop</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th><th></th></tr></thead><tbody>
+    ${rows.map(r => `<tr class="${r.c ? "cnt" : ""}"><td>${esc(fmt(r.stop.date, { month: "short", day: "numeric" }))}</td><td><a href="#stop/${esc(r.stop.id)}" style="text-decoration:none">${esc(r.stop.name)}</a><div class="meta">${esc(place(r.stop))}</div></td>
+      <td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.live ? "*" : ""}</td><td>${r.c ? `<span class="chip c">counts</span>` : `<span class="chip x">dropped</span>`}</td></tr>`).join("")}</tbody></table>
+    ${other.length ? `<p class="meta" style="margin-top:14px">Also has scores in ${other.map(d => esc(DIVISIONS[d].name)).join(", ")}. Each division has its own total.</p>` : ""}`;
+}
+
+function render() {
+  const { v, a, b } = route(); nav(v);
+  if (!loaded) return;
+  let html;
+  if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
+  else if (v == "calendar") html = calendarView();
+  else if (v == "stop") html = stopView(a);
+  else if (v == "archer") html = archerView(a, b);
+  else html = boardView(a);
+  $("#view").innerHTML = html;
+}
+
+document.addEventListener("click", e => {
+  const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
+});
+addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+nav(route().v);
+start();
