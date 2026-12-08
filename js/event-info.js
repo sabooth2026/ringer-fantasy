@@ -81,3 +81,14 @@ export function sponsorsHtml(info) {
   if (!info.sponsors.length) return "";
   return `<div class="spn">${info.sponsors.map(s => { const u = safeUrl(s.url); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(s.n)}</a>` : `<span>${esc(s.n)}</span>`; }).join("")}</div>`;
 }
+
+/* Sign-ups from Eyes on Score's public line times (names stay private until the host builds the roster).
+   Short: "👥 12 signed up · 28 spots left". Detailed adds each line: "Saturday 10am 12/20". */
+export function signupHtml(lines, detailed) {
+  if (!Array.isArray(lines) || !lines.length) return "";
+  const n = lines.reduce((t, l) => t + (l.occupancy || 0), 0), cap = lines.reduce((t, l) => t + (l.capacity || 0), 0);
+  const left = cap ? Math.max(0, cap - n) : null;
+  const short = `👥 <b>${n}</b> signed up${left != null ? ` · ${left ? `${left} spot${left == 1 ? "" : "s"} left` : "<b>full</b>"}` : ""}`;
+  if (!detailed) return `<span class="sgn">${short}</span>`;
+  return `<div class="sgnd"><span>${short}</span>${lines.length > 1 || lines[0].name ? `<span class="sgnl">${lines.map(l => `${esc(l.name || clock(l.time))} <b>${l.occupancy || 0}${l.capacity ? "/" + l.capacity : ""}</b>${l.capacity && l.occupancy >= l.capacity ? " (full)" : ""}`).join(" · ")}</span>` : ""}</div>`;
+}

@@ -4,6 +4,7 @@
    Watch live, the TV big board and the latest update.
    ===================================================================== */
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
+import { lineTimes, signupHtml } from "./event-info.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -18,7 +19,7 @@ const range = (a, b) => {
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
 
 export function mountNextEvent(el, kind, emptyHtml) {
-  let items = [], updates = {};
+  let items = [], updates = {}, sgn = {};
   const today = () => new Date(new Date().toDateString());
   function render() {
     const L = items.filter(e => e.kind == kind);
@@ -28,6 +29,7 @@ export function mountNextEvent(el, kind, emptyHtml) {
     const U = updates[updateKey("event", next.id)] || [], u = U[0], reg = next.status == "upcoming" && regLink(next);
     el.innerHTML = `<div class="evcard${next.status == "live" ? " live" : ""}"><div class="evh2"><div>${next.status == "live" ? `<span class="lvb"><i></i>LIVE NOW</span>` : `<span class="k">${esc(range(next.date, next.end))}</span>`}
         <h3>${esc(next.name)}</h3><div class="meta">${[next.status == "live" ? range(next.date, next.end) : "", next.club, [next.city, next.state].filter(Boolean).join(", ")].filter(Boolean).map(esc).join(" · ")}</div></div></div>
+      ${next.status == "upcoming" && next.tid ? (() => { if (!(next.tid in sgn)) { sgn[next.tid] = null; lineTimes(next.tid).then(L => { sgn[next.tid] = L || []; render(); }); } return signupHtml(sgn[next.tid], true); })() : ""}
       ${u ? `<div class="evup"><span class="meta">📣 ${esc(when(u.at))}</span><p>${linkify(esc(u.text))}</p></div>` : ""}
       <div class="btns" style="margin-top:12px">${reg ? `<a class="btn reg" href="${esc(reg)}" target="_blank" rel="noopener">📝 Register</a>` : ""}
         <a class="btn${next.status == "live" ? " red" : ""}" href="../live/#stop/${encodeURIComponent(next.id)}">${next.status == "live" ? "🔴 Watch live" : "Schedule and event page"}</a>${next.tid ? `<a class="btn" href="../live/#tv/${encodeURIComponent(next.id)}">📺 Big board for TVs</a>` : ""}</div></div>`;

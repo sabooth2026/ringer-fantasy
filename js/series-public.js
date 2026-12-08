@@ -8,6 +8,7 @@
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
 import { ALIAS_DOC, nameKey, resolveName } from "./series-core.js";
 import { fetchEvent as eos2Event } from "./scoring/eos2.js";
+import { lineTimes, signupHtml } from "./event-info.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -29,6 +30,13 @@ const shown = n => resolveName(n, AL()).name;
 let stops = [], results = {}, loaded = false, failed = "";
 /* Live stops on the new Eyes on Score server are read straight from Eyes on Score (unofficial until the stop is Final) */
 const liveRes = {};
+/* Sign-up counts for upcoming stops, from Eyes on Score */
+const sgn = {};
+function signups(s, detailed) {
+  if (s.status != "upcoming" || s.provider != "eos2" || !s.tid) return "";
+  if (!(s.tid in sgn)) { sgn[s.tid] = null; lineTimes(s.tid).then(L => { sgn[s.tid] = L || []; if (loaded) render(); }); }
+  return signupHtml(sgn[s.tid], detailed);
+}
 const resOf = s => (s.status == "live" && s.provider == "eos2" && liveRes[s.id]) || results[s.id];
 async function refreshLive() {
   const L = stops.filter(s => s.status == "live" && s.provider == "eos2" && s.tid);
@@ -152,7 +160,7 @@ function calendarView() {
       <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div><div class="dv">${(s.divs || []).map(tag).join("")}</div></div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
       <div class="act">${s.status == "live" ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
-        ${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
+        ${signups(s) ? `<div class="sgnrow">${signups(s)}</div>` : ""}${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
   return `<h2>Calendar</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same qualification round, with adult and youth divisions on the same day.</p><ul class="stops">${L.map(item).join("")}</ul>`;
 }
@@ -172,7 +180,7 @@ function stopView(id) {
   const body = (s.divs || []).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
     <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
-    <p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Big board for the range</a></p>
+    ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Big board for the range</a></p>
     ${s.status == "live" ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
     ${body || `<p class="empty">No scores for this stop yet.</p>`}`;
 }
