@@ -130,6 +130,25 @@ function stopCard(s, live) {
 }
 const tagOf = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
 
+/* Search: every event (live, coming up at any date, and finished) by name, club, city, state or event type */
+let hq = "";
+const hayOf = s => [s.name, s.club, s.city, s.state, s.kindLabel, s.type == "event" ? "" : "Ringer Series", fmt(s.date, { month: "long", year: "numeric" })].filter(Boolean).join(" ").toLowerCase();
+function searchView(L, R, ringerCard) {
+  const words = hq.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = s => words.every(w => hayOf(s).includes(w));
+  const M = L.filter(hit);
+  const live = M.filter(isLive);
+  const soon = M.filter(s => !isLive(s) && s.status != "final" && (daysFrom(lastDay(s)) ?? -1) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+  const done = M.filter(s => !isLive(s) && !soon.includes(s)).sort((a, b) => b.date.localeCompare(a.date));
+  const ringerHit = R && words.every(w => `${R.name} texas ringer ${R.season || ""}`.toLowerCase().includes(w));
+  const doneCards = [...(ringerHit && !ringerLive() ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
+  const n = live.length + soon.length + doneCards.length;
+  const sec = (t, cards) => cards.length ? `<section class="sec"><h2>${t} <span class="meta" style="font-size:18px">${cards.length}</span></h2><div class="cards">${cards.join("")}</div></section>` : "";
+  return `<p class="meta">${n ? `${n} event${n == 1 ? " matches" : "s match"} “${esc(hq.trim())}”.` : `No events match “${esc(hq.trim())}”. Try a city, a club, or part of the name.`}</p>
+    ${sec("Live now", [...(ringerHit && ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))])}${sec("Coming up", soon.map(s => stopCard(s, false)))}${sec("Finished", doneCards)}`;
+}
+const searchBox = () => `<div class="hsearch"><input id="hq" type="search" value="${esc(hq)}" placeholder="Search events: name, club, city or state" aria-label="Search events" autocomplete="off">${hq ? `<button class="lnkb" data-hqclear>Clear</button>` : ""}</div>`;
+
 function hubView() {
   const L = stops.filter(s => s.name && s.date);
   const live = L.filter(isLive);
@@ -139,7 +158,8 @@ function hubView() {
   const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
   const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
   const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
-  return `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
+  if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
+  return searchBox() + `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
     <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="../series/#calendar">Ringer Series calendar</a>.</p>`}</section>
     ${doneCards.length ? `<section class="sec"><h2>Just finished</h2><div class="cards">${doneCards.join("")}</div></section>` : ""}
     <p class="meta sec">Scores come straight from Eyes on Score and update on their own: no need to refresh.</p>`;
@@ -227,7 +247,9 @@ function render() {
   document.body.classList.toggle("bb", r.v == "tv");
   if (!loaded) { $("#view").innerHTML = `<p class="meta">Loading live events…</p>`; return; }
   const scroll = scrollY;
+  const a = document.activeElement, keep = a && a.id == "hq" ? { s: a.selectionStart, e: a.selectionEnd } : null;
   $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "tv" ? tvView(r.id) : hubView();
+  if (keep) { const n = $("#hq"); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   if (r.v != "hub") scrollTo(0, scroll);
 }
 
@@ -281,7 +303,9 @@ async function start() {
   } catch { await ready(); }
 }
 
+document.addEventListener("input", e => { if (e.target.id == "hq") { hq = e.target.value; clearTimeout(render.qt); render.qt = setTimeout(render, 200); } });
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-hqclear]")) { hq = ""; render(); const n = $("#hq"); if (n) n.focus(); return; }
   const f = e.target.closest("[data-fol]");
   if (f) { const k = f.dataset.fol; follow = follow.includes(k) ? follow.filter(x => x != k) : [...follow, k]; try { localStorage.setItem("rfLiveFollow", JSON.stringify(follow)) } catch {} render(); return; }
   if (e.target.closest("[data-upall]")) { upAll = !upAll; render(); return; }
