@@ -93,7 +93,7 @@ const chip = r => `<span class="chip ${r.c ? "c" : "x"}" title="${esc(r.stop.nam
 function nav(v) {
   const L = [["board", "Leaderboards"], ["calendar", "Calendar"]];
   $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
-    + `<span class="sep" aria-hidden="true"></span><a href="../">Texas Ringer</a><a href="../#scoreboard">Live Scores</a><a href="../#team">Fantasy</a>`;
+;
 }
 
 let lastDiv = (() => { try { return localStorage.getItem("rfSeriesDiv") || "" } catch { return "" } })();

@@ -60,6 +60,16 @@ export const EVENTS = {
     elimAt: { BB: 7, TR: 7, BH: 10.5, RC: 10.5, FC: 15 }, /* elimination start, hour of the day (fallback when the scoring system has no times) */
     scoring: { provider: "eos", name: "2026 Texas Ringer", tournamentId: "bVptMG1EOFB4eWhPdnVmOXhTVm9DZz09",
                feed: "https://texasringer.eyesonscore.com/events/2026/" },
+    /* Final results: [name, qualification seed, payout] for gold, silver, bronze, 4th */
+    podium: {
+      BB: [["Kevin Jensen", 2, 1300], ["Dan Weiss", 16, 650], ["Nathan Shaw", 6, 390], ["Nathan Schoeneberg", 4, 260]],
+      TR: [["Jon Starks", 1, 1080], ["Michael Davenport", 6, 540], ["Jordan Sullivan", 2, 320], ["Justin Rokohl", 4, 215]],
+      FC: [["Aaron Dominey", 6, 1210], ["Adam Shackelford", 5, 580], ["Carson Krahe", 2, 350], ["Khadijah El-Abid", 9, 230]],
+      BH: [["Chase Manor", 2, 680], ["Joshua Poindexter", 4, 350], ["Julian Castruita", 1, 200], ["Craig Cato", 3, 150]],
+      RC: [["Alex Gilliam", 2, 560], ["Catalina Gnoriega", 1, 340], ["Vivian Wong", 6, 225]],
+    },
+    /* National records set at this event: division -> [score, [names]] */
+    records: { BB: [328, ["Matt Hudson"]], TR: [315, ["Jon Starks"]], BH: [404, ["Julian Castruita", "Chase Manor"]], RC: [387, ["Catalina Gnoriega"]] },
   },
   "ringer-2025": { /* last year's results; used for the site's test mode */
     name: "2025 Texas Ringer", kind: "ringer", season: "2025",
