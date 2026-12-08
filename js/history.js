@@ -13,6 +13,7 @@ const BOWS = [["BB", /barebow/i], ["TR", /trad/i], ["FC", /compound|freestyle(?!
 const bowOf = g => { const s = (g.bow || "") + " " + (g.label || ""); if (/bowhunter/i.test(s)) return "BH"; for (const [c, re] of BOWS) if (re.test(g.bow || s)) return c; return null; };
 const ageRank = c => /adult|open|senior/i.test(c) ? 0 : /17/.test(c) ? 1 : /13/.test(c) ? 2 : 3;
 const ORDER = ["BB", "TR", "FC", "BH", "RC"];
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 const cleanLabel = l => String(l || "").replace(/\s*·\s*Open\s*$/i, "").replace(/\s*\((?:[^)]*)\)/g, "").replace(/Bowhunter Freestyle/i, "Bowhunter");
 const fmtDays = days => {
   const D = (days || []).map(d => new Date(d.date + "T12:00")).filter(d => !isNaN(d)); if (!D.length) return "";
@@ -25,7 +26,7 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 /* kind: "ringer" | "nextgen" */
 export function mountHistory(el, kind) {
   const match = kind == "nextgen" ? (n => /next\s*gen/i.test(n)) : (n => /texas ringer/i.test(n) && !/next\s*gen|prep|series|test/i.test(n));
-  let list = [], cur = null, cache = {}, state = "loading";
+  let list = [], cur = null, cache = {}, state = "loading", view = "pods", sel = {};
   const known = Object.values(EVENTS).filter(e => e.kind == kind);
   const extraFor = year => known.find(e => String(e.season) == String(year)) || {};
 
@@ -47,17 +48,54 @@ export function mountHistory(el, kind) {
     return `<div class="pod"><div class="hd"><span class="tag t-${bow || "BB"}">${esc(DIVISIONS[bow]?.short || g.bow || "")}</span><h3>${esc(cleanLabel(g.label))}</h3><span class="meta" style="margin-left:auto">${E.length} archer${E.length == 1 ? "" : "s"}</span></div>
       ${top ? `<p class="meta" style="margin:-4px 0 10px">Top qualifier: <a class="an" href="../archers/#${esc(nameKey(top.name))}"><b style="color:#fff">${esc(fixCase(top.name))}</b></a> ${top.total} (${(top.tieCounts || [])[0] ?? 0} 7s)${elim ? "" : " · qualification only, no eliminations"}</p>` : ""}
       <div class="places">${places}</div>
+      ${g.key ? `<p style="margin:12px 0 0"><button class="lnkb" data-full="${esc(g.key)}">${elim && hasBracket(ev, g) ? "Full results and bracket →" : "Full results →"}</button></p>` : ""}
       ${rows ? `<details class="full"><summary>All ${byQual.length} qualification scores</summary><table><thead><tr><th class="n">#</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th><th class="n hidem">6s</th>${elim ? `<th class="n">Final</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></details>` : ""}</div>`;
   }
 
+  const sortedGroups = ev => (ev.groups || []).filter(g => (g.entries || []).length).slice()
+    .sort((a, b) => ageRank(a.className || "") - ageRank(b.className || "") || ORDER.indexOf(bowOf(a)) - ORDER.indexOf(bowOf(b)));
+  const hasBracket = (ev, g) => (ev.matches || []).some(m => m.groupKey == g.key);
+  const shortLabel = g => { const gi = groupInfo(g); return (DIVISIONS[gi.bow]?.short || g.bow || "") + (gi.age && gi.age != "Adult" ? " " + gi.age : ""); };
+
+  /* Every archer's qualification score and every elimination match for one division */
+  function fullView(ev) {
+    const G = sortedGroups(ev); if (!G.length) return `<p class="empty">No results for this year.</p>`;
+    const g = G.find(x => x.key == sel[cur]) || G[0];
+    const E = (g.entries || []).filter(e => e.name), byKey = {}; E.forEach(e => byKey[e.key] = e);
+    const elim = ev.event.hasEliminations && E.some(e => e.finalPlace);
+    const quals = E.filter(e => (e.total || 0) > 0).sort((a, b) => (a.place || 999) - (b.place || 999) || (b.total || 0) - (a.total || 0));
+    const nm = e => e ? `<a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a>` : "Bye";
+    const fin = p => p ? (p <= 4 ? ["🥇 Gold", "🥈 Silver", "🥉 Bronze", "4th"][p - 1] : ordinal(p)) : "";
+    const chips = `<div class="dchips" role="tablist">${G.map(x => `<button role="tab" data-gk="${esc(x.key)}" aria-selected="${x.key == g.key}" class="${x.key == g.key ? "on" : ""}"><span class="tag t-${bowOf(x) || "BB"}">${esc(shortLabel(x))}</span> <span class="meta">${x.entries.length}</span></button>`).join("")}</div>`;
+    const qual = `<h3 class="fsec">Qualification</h3><div class="tblw"><table class="ftbl"><thead><tr><th class="n">#</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th><th class="n hidem">6s</th>${elim ? `<th>Final</th>` : ""}</tr></thead><tbody>
+      ${quals.map(e => `<tr><td class="n">${e.place || ""}</td><td>${nm(e)}</td><td class="n tot">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td>${esc(fin(e.finalPlace))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+      ${E.length > quals.length ? `<p class="meta">${E.length - quals.length} registered archer${E.length - quals.length == 1 ? "" : "s"} with no score.</p>` : ""}`;
+    const M = (ev.matches || []).filter(m => m.groupKey == g.key);
+    let br = "";
+    if (M.length) {
+      const side = (s, m) => { const e = s && byKey[s.entryKey], w = s && s.entryKey == m.winnerKey;
+        return `<div class="ms${w ? " w" : ""}"><span class="sd">${e && e.place ? e.place : ""}</span><span class="who">${nm(e)}</span><span class="pt">${s && s.total != null ? s.total : ""}</span></div>`; };
+      const card = (m, title) => `<div class="mc">${title ? `<div class="mt">${title}</div>` : ""}${side(m.a, m)}${side(m.b, m)}${m.shootOff ? `<div class="so">Decided by shoot-off</div>` : ""}</div>`;
+      const seedOf = m => Math.min(...[m.a, m.b].map(s => (s && byKey[s.entryKey] && byKey[s.entryKey].place) || 999));
+      const R = [["R16", "1/8th round"], ["QF", "Quarterfinals"], ["SF", "Semifinals"]].map(([k, t]) => {
+        const L = M.filter(m => m.round == k).sort((a, b) => seedOf(a) - seedOf(b)); if (!L.length) return "";
+        return `<h4 class="rnd">${t}</h4><div class="mgrid">${L.map(m => card(m)).join("")}</div>`; }).join("");
+      const F = M.filter(m => m.round == "F").sort((a, b) => (a.medal == "gold" ? 0 : 1) - (b.medal == "gold" ? 0 : 1));
+      const fin2 = F.length ? `<h4 class="rnd">Finals</h4><div class="mgrid">${F.map(m => card(m, m.medal == "gold" ? "🥇 Gold match" : m.medal == "bronze" ? "🥉 Bronze match" : "")).join("")}</div>` : "";
+      br = `<h3 class="fsec">Eliminations</h3><p class="meta" style="margin-top:-4px">Seed shown on the left, match score on the right. Winners in bold.${M.some(m => m.round == "R16") && M.filter(m => m.round == "R16").length < 8 ? " Top seeds with a first-round bye aren't listed in the 1/8th round." : ""}</p>${R}${fin2}`;
+    } else if (elim) br = `<p class="meta">Match-by-match scores aren't in the archive for this division.</p>`;
+    return chips + `<div class="pod">${`<div class="hd"><span class="tag t-${bowOf(g) || "BB"}">${esc(DIVISIONS[bowOf(g)]?.short || g.bow || "")}</span><h3>${esc(cleanLabel(g.label))}</h3><span class="meta" style="margin-left:auto">${E.length} archer${E.length == 1 ? "" : "s"}</span></div>`}${qual}${br}</div>`;
+  }
+
   function eventView(ev) {
-    const G = (ev.groups || []).filter(g => (g.entries || []).length).slice()
-      .sort((a, b) => ageRank(a.className || "") - ageRank(b.className || "") || ORDER.indexOf(bowOf(a)) - ORDER.indexOf(bowOf(b)));
+    const G = sortedGroups(ev);
     const n = G.reduce((t, g) => t + g.entries.length, 0);
     const year = String(ev.event.days?.[0]?.date || "").slice(0, 4), ex = extraFor(year);
     const total = ex.pay ? Object.values(ex.pay).flat().reduce((t, x) => t + x, 0) : 0;
     let h = `<h2 style="margin-bottom:4px">${esc(ev.event.name)}</h2><p class="meta" style="margin:0 0 16px">${[fmtDays(ev.event.days), ev.event.venue, n + " archers", ev.event.hasEliminations ? "with eliminations" : "qualification only", total ? money(total) + " paid out" : ""].filter(Boolean).map(esc).join(" · ")}</p>
-      <div class="pods">${G.map(g => podiumCard(g, ev)).join("")}</div>`;
+      ${ev.groups && !ev.fallback ? `<div class="vw" role="tablist"><button role="tab" data-vw="pods" class="${view == "pods" ? "on" : ""}" aria-selected="${view == "pods"}">🏆 Champions</button><button role="tab" data-vw="full" class="${view == "full" ? "on" : ""}" aria-selected="${view == "full"}">📋 Full results${(ev.matches || []).length ? " and brackets" : ""}</button></div>` : ""}
+      ${view == "full" && ev.groups && !ev.fallback ? fullView(ev) : `<div class="pods">${G.map(g => podiumCard(g, ev)).join("")}</div>`}`;
+    if (view == "full" && !ev.fallback) return h;
     if (ex.records) h += `<h2 class="sec" style="font-size:34px">National records set</h2><div class="recs">${Object.entries(ex.records).map(([d, [sc, names]]) => `<div class="rec"><span class="tag t-${d}">${esc(DIVISIONS[d].name)}</span><div class="sc">${sc}</div><div>${names.map(esc).join(" & ")}</div>${names.length > 1 ? `<span class="meta">Tied</span>` : ""}</div>`).join("")}</div>`;
     return h;
   }
@@ -69,7 +107,7 @@ export function mountHistory(el, kind) {
     const groups = ev.divisions.filter(d => ev.podium[d]).map(d => ({ bow: DIVISIONS[d].name, className: "Adult", label: DIVISIONS[d].name + " · Adult",
       entries: ev.podium[d].map(([name, seed], i) => ({ name, place: seed, finalPlace: i + 1, total: 0 })) }));
     return `<p class="meta">Full results couldn't load right now, so this shows the podiums only.</p>` +
-      eventView({ event: { name: ev.name, days: [{ date: ev.dates.start }, { date: ev.dates.end }], hasEliminations: true }, groups });
+      eventView({ fallback: true, event: { name: ev.name, days: [{ date: ev.dates.start }, { date: ev.dates.end }], hasEliminations: true }, groups });
   }
 
   function render() {
@@ -88,7 +126,13 @@ export function mountHistory(el, kind) {
     if (cur == id) render();
   }
 
-  el.addEventListener("click", e => { const b = e.target.closest("[data-ev]"); if (b) open(b.dataset.ev); });
+  el.addEventListener("click", e => {
+    const b = e.target.closest("[data-ev],[data-vw],[data-gk],[data-full]"); if (!b) return;
+    if (b.dataset.ev) open(b.dataset.ev);
+    else if (b.dataset.vw) { view = b.dataset.vw; render(); }
+    else if (b.dataset.gk) { sel[cur] = b.dataset.gk; render(); }
+    else if (b.dataset.full) { sel[cur] = b.dataset.full; view = "full"; render(); el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
 
   (async () => {
     render();
