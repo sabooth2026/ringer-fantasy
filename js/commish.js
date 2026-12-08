@@ -11,7 +11,7 @@
    ===================================================================== */
 import { EVENTS, SERIES, divisionCSS } from "./events.js";
 import { EVENT_KINDS, STATUS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, updateKey, cleanUpdates, localGet, localSet, when, linkify } from "./event-registry.js";
-import { searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
+import { searchTournaments, eos2RegisterUrl, fetchEvent as eos2Event } from "./scoring/eos2.js";
 import { eosPost } from "./scoring/eos.js";
 import { createSeriesAdmin } from "./series-admin.js";
 import { createCommishAdmin } from "./commish-admin.js";
@@ -19,6 +19,7 @@ import { fixCase } from "./archive-data.js";
 import { DIVISIONS } from "./events.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
+import { createCheckin } from "./checkin-core.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -39,7 +40,10 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 let fs = null, fa = null, db = null, auth = null, mode = "loading";   /* loading | local | fb */
 let user = null, isAdmin = false, isOwner = false, checking = false, authErr = "";
 let events = [], stops = [], updates = {}, infos = {}, subs = [];
-let infoDraft = null, infoKey = "", lines = {};   /* Event info being edited; shooting times from Eyes on Score by tournament id */
+let infoDraft = null, infoKey = "", lines = {};
+let roster = {};                     /* tournament id -> { at, list: [{ k, name, code, time, bale, shot, of, run, x }], err, busy } */
+let staff = {};                      /* check-in helper emails by event key */
+let aq = "", adiv = "";   /* Event info being edited; shooting times from Eyes on Score by tournament id */
 let section = (() => { try { return localStorage.getItem("rfCmSection") || "events" } catch { return "events" } })();
 let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch { return "" } })();
 let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
@@ -89,12 +93,14 @@ function watch() {
     e => { msg.load = e && e.code == "permission-denied" ? "rules" : (e && e.message); render(); }));
   subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {}));
+  subs.push(fs.onSnapshot(fs.collection(db, "eventStaff"), s => { staff = {}; s.docs.forEach(d => staff[d.id] = (d.data().emails || []).map(String)); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
   const E = localGet(LOCAL_EVENTS); events = Object.entries(E).map(([id, v]) => ({ id, ...v }));
   const U = localGet(LOCAL_UPDATES); updates = {}; Object.entries(U).forEach(([k, v]) => updates[k] = cleanUpdates(v));
   stops = (localGet("rfSeriesLocal").stops) || [];
+  staff = {}; Object.entries(localGet("rfEventStaffLocal")).forEach(([k, v]) => staff[k] = v.emails || []);
   const I = localGet(LOCAL_INFO); infos = {}; Object.entries(I).forEach(([k, v]) => infos[k] = cleanInfo(v));
 }
 async function saveInfo(key, data) {
@@ -261,6 +267,77 @@ function infoView(cur) {
 }
 function setPath(o, path, v) { const k = path.split("."); let t = o; for (let i = 0; i < k.length - 1; i++) { t = t[k[i]] = t[k[i]] ?? (/^\d+$/.test(k[i + 1]) ? [] : {}); } t[k[k.length - 1]] = v; }
 
+/* ---------- the archer list, from the Eyes on Score scoreboard ---------- */
+const ALL_DIVS = Object.keys(DIVISIONS);
+const akey = n => nameKey(n);
+async function loadRoster(tid, force) {
+  const r = roster[tid];
+  if (!tid || (r && r.busy) || (!force && r && r.list && Date.now() - r.at < 60e3)) return;
+  roster[tid] = { ...(r || {}), busy: true };
+  try {
+    const ev = await eos2Event({ tournamentId: tid, allowed: ALL_DIVS, cleanName: fixCase });
+    const list = ev.divisions.flatMap(d => d.qualification.map(q => ({ k: akey(q.name), name: q.name, code: d.code, time: q.time || "", bale: q.bale || "", shot: q.shot || 0, of: q.of || 0, run: q.run || 0, x: q.x })));
+    roster[tid] = { at: Date.now(), list, err: "" };
+  } catch (e) { roster[tid] = { ...(r || {}), at: Date.now(), err: (e && e.message) || "Couldn't load", busy: false }; }
+  render();
+}
+const tidOf = cur => { const x = cur.type == "stop" ? cur.s : cur.e; return x.provider == "eos2" || cur.type == "event" ? x.tid : ""; };
+function rosterState(cur) {
+  const tid = tidOf(cur);
+  if (!tid) return { none: `<p class="bad">No Eyes on Score tournament linked yet. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in ⚙️ Details</button>.`}</p>` };
+  const r = roster[tid]; if (!r || (!r.list && !r.err)) { loadRoster(tid); return { none: `<p class="meta">Loading archers from Eyes on Score…</p>` }; }
+  if (Date.now() - r.at > 60e3) loadRoster(tid);
+  if (!r.list) return { none: `<p class="bad">Couldn't load archers: ${esc(r.err)}</p>` };
+  if (!r.list.length) return { none: `<p class="meta">No archers on the Eyes on Score scoreboard yet. They show up once the host moves registrations onto the shooting roster.</p>` };
+  return { list: r.list, at: r.at, tid };
+}
+const lineSort = (a, b) => String(a.time).localeCompare(String(b.time), undefined, { numeric: true }) || String(a.bale).localeCompare(String(b.bale), undefined, { numeric: true }) || a.name.localeCompare(b.name);
+const dtag = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
+
+function archersView(cur) {
+  const R = rosterState(cur); if (R.none) return `<section class="cmcard"><h3>🏹 Archers</h3>${R.none}</section>`;
+  const divs = divsOf(cur), L = R.list, inEv = L.filter(a => divs.includes(a.code)), extra = L.filter(a => !divs.includes(a.code));
+  const codes = divs.filter(c => inEv.some(a => a.code == c));
+  if (adiv && !codes.includes(adiv)) adiv = "";
+  const q = aq.trim().toLowerCase();
+  const shown = inEv.filter(a => (!adiv || a.code == adiv) && (!q || a.name.toLowerCase().includes(q) || String(a.bale).toLowerCase() == q)).sort(lineSort);
+  const lines = [...new Set(inEv.map(a => a.time).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const done = inEv.filter(a => a.of && a.shot >= a.of).length, started = inEv.filter(a => a.shot > 0).length;
+  return `<section class="cmcard"><h3>🏹 Archers</h3><p class="meta">From the Eyes on Score scoreboard${R.at ? `, updated ${esc(when(R.at).toLowerCase())}` : ""}. To add, move or fix an archer, change it in Eyes on Score; it shows here within a minute.</p>
+      <div class="cstats"><div><b>${new Set(inEv.map(a => a.k)).size}</b>archers${new Set(inEv.map(a => a.k)).size != inEv.length ? ` · ${inEv.length} entries` : ""}</div><div><b>${codes.length}</b>divisions</div><div><b>${lines.length || "–"}</b>shooting lines</div><div><b>${started ? `${done}/${inEv.length}` : "–"}</b>rounds finished</div></div>
+      ${extra.length ? `<p class="bad">⚠ ${extra.length} archer${extra.length == 1 ? " is" : "s are"} in ${[...new Set(extra.map(a => DIVISIONS[a.code]?.name || a.code))].map(esc).join(", ")}, which ${cur.type == "stop" ? "isn't ticked for this stop" : "this event doesn't have"}, so they don't show on the live page${cur.type == "stop" ? " or count in the series" : ""}.</p>` : ""}
+      <div class="row"><input id="aq" class="srch" value="${esc(aq)}" placeholder="Search name or bale" aria-label="Search archers"><button class="btn ghost sm" data-a="rload">↻ Refresh</button></div>
+      <div class="dchips2"><button class="${adiv ? "" : "on"}" data-a="adiv" data-k="">All <span>${inEv.length}</span></button>${codes.map(c => `<button class="${adiv == c ? "on" : ""}" data-a="adiv" data-k="${c}">${dtag(c)}<span>${inEv.filter(a => a.code == c).length}</span></button>`).join("")}</div>
+      <div class="tblw"><table class="atbl"><thead><tr><th>Archer</th><th>Division</th><th>Line</th><th>Bale</th><th class="n">Arrows</th><th class="n">Score</th></tr></thead><tbody>
+      ${shown.map(a => `<tr><td><a href="${ROOT}archers/#${esc(a.k)}" target="_blank" rel="noopener">${esc(a.name)}</a></td><td>${dtag(a.code)}</td><td>${esc(a.time)}</td><td>${esc(a.bale)}</td><td class="n">${a.of ? `${a.shot}/${a.of}` : ""}</td><td class="n">${a.shot ? a.run : ""}</td></tr>`).join("")}</tbody></table></div>
+      ${!shown.length ? `<p class="meta">No archers match.</p>` : ""}</section>`;
+}
+
+/* ---------- check-in: the shared check-in list, plus this event's check-in helpers ---------- */
+const CI = createCheckin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText: e => errText(e), rerender: f => render(f) });
+const LOCAL_STAFF = "rfEventStaffLocal";
+const EMAIL_RE = /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/;
+async function saveStaff(key, emails, label) {
+  emails = [...new Set(emails.map(x => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 30);
+  const prev = staff[key] || [];
+  if (mode == "local") { const S = localGet(LOCAL_STAFF); S[key] = { emails, label }; localSet(LOCAL_STAFF, S); staff[key] = emails; return; }
+  await fs.setDoc(fs.doc(db, "eventStaff", key), { emails, label: String(label || "").slice(0, 80), at: Date.now() });
+  /* Each helper's own list of events, so the check-in page can find theirs */
+  for (const em of emails.filter(e => !prev.includes(e))) await fs.setDoc(fs.doc(db, "staffBy", em), { keys: fs.arrayUnion(key), at: Date.now() }, { merge: true });
+  for (const em of prev.filter(e => !emails.includes(e))) await fs.setDoc(fs.doc(db, "staffBy", em), { keys: fs.arrayRemove(key), at: Date.now() }, { merge: true });
+}
+function checkinView(cur) {
+  const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
+  const helpers = `<section class="cmcard"><h3>👥 Check-in helpers</h3><p class="meta">Let the host or volunteers check archers in for <b>this event only</b>, including who owes money and who paid. They can't see anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
+    <div class="row"><input id="stemail" class="srch" type="email" placeholder="helper@gmail.com" aria-label="Helper email"><button class="btn sm" data-a="staffadd">+ Add helper</button>
+      <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy check-in link</button></div>
+    ${msg.staff ? `<p class="${msg.staff.bad ? "bad" : "ok"}">${esc(msg.staff.t)}</p>` : ""}
+    ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No helpers yet. Commissioners can always use check-in.</p>`}</section>`;
+  const list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
+    noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}</section>`;
+  return list + helpers;
+}
+
 function soonView(what) {
   const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
     archers: ["🏹 Archers", "The archer list and results from Eyes on Score, with hand-entry tools as a backup."],
@@ -282,7 +359,7 @@ function eventsView() {
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -300,8 +377,14 @@ function render(force) {
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
   const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  /* Keep the cursor in a search box that's being typed in */
+  const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
+  if (keep) { const n = document.getElementById(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
 }
+/* Archers and check-in: refresh from Eyes on Score every minute while open */
+setInterval(() => { if (section == "events" && (tab == "archers" || tab == "checkin") && document.visibilityState == "visible") render(); }, 60e3);
+
 document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
 
 /* ---------- actions ---------- */
@@ -337,6 +420,7 @@ async function save() {
 }
 
 document.addEventListener("input", e => {
+  if (e.target.id == "aq") { aq = e.target.value; clearTimeout(act.aqT); act.aqT = setTimeout(() => render(true), 250); return; }
   if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
   else if (form && e.target.closest && e.target.closest("#evform")) readForm();
   else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
@@ -423,6 +507,21 @@ async function act(a, b) {
     try { await saveInfo(keyOf(cur), infoDraft); infoDraft = JSON.parse(JSON.stringify(infos[keyOf(cur)] || cleanInfo(infoDraft))); msg.info = { t: "Saved. It's on the event's page now." }; toast("Event info saved"); }
     catch (e) { msg.info = { t: errText(e), bad: 1 }; }
     busy.info = false; render(true); return;
+  }
+  if (a == "rload" && cur) { loadRoster(tidOf(cur), true); toast("Refreshing from Eyes on Score"); return; }
+  if (a == "adiv") { adiv = k; render(true); return; }
+  if (a == "staffadd" && cur) {
+    const em = String(($("#stemail") || {}).value || "").trim().toLowerCase(), key = keyOf(cur);
+    if (!EMAIL_RE.test(em)) { msg.staff = { t: "That email doesn't look right.", bad: 1 }; render(true); return; }
+    if ((staff[key] || []).includes(em)) { msg.staff = { t: `${em} is already a helper.`, bad: 1 }; render(true); return; }
+    try { await saveStaff(key, [...(staff[key] || []), em], cur.label); msg.staff = { t: `Added ${em}. Send them the check-in link.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
+    render(true); return;
+  }
+  if (a == "staffrm" && cur) {
+    if (arm != "st:" + k) { arm = "st:" + k; render(true); return; }
+    const key = keyOf(cur);
+    try { await saveStaff(key, (staff[key] || []).filter(e => e != k), cur.label); msg.staff = { t: `Removed ${k}.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
+    arm = null; render(true); return;
   }
   if (a == "copy") { try { await navigator.clipboard.writeText(k); toast("Link copied"); } catch { prompt("Copy this link:", k); } return; }
 }
