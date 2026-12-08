@@ -5,6 +5,8 @@ import {currentLeague,CURRENT_LEAGUE} from "./leagues.js";
 import {fetchRoster,mergeRoster} from "./roster.js";
 import {fetchEvent as eos2FetchEvent,fetchArchiveEvent} from "./scoring/eos2.js";
 import {createLeagueAdmin} from "./league-admin.js";
+import {archiveList,loadEvent} from "./archive-data.js";
+import {mapGroup as eos2MapGroup} from "./scoring/eos2.js";
 /* ===== Texas Ringer site app (shared by texasringer.live/ and /live/) =====
    ROOT points at the site's top folder, so images load from any page. */
 const ROOT=new URL("../",import.meta.url).href;
@@ -82,7 +84,7 @@ const ADULTSC={"TR":[123,158,168,179,179,186,194,220,223,225,229,229,236,238,246
 const YL=YOUTH.split(";").map(l=>{const [y,ev,age,bow,field,n,r,sc]=l.split("|");return{y:+y,ev,age,bow,field:+field,n,r:+r,s:+sc}});
 const YLAB={"17U":"Next Gen","13U":"Junior"};
 const adultPct=(bow,sc)=>{const a=ADULTSC[bow]||[];if(!a.length)return .5;const below=a.filter(v=>v<sc).length,eq=a.filter(v=>v==sc).length;return Math.min(1,(below+eq/2)/a.length)};
-function buildProj(){PROJ={};PROJQ={};PHIST={};const yr=season=="2025"?2025:2026,PRIOR=0.55,SIG=0.45,N=2000;
+function buildProj(){PROJ={};PROJQ={};PHIST={};const yr=season=="2025"?2025:(+season||2026),PRIOR=0.55,SIG=0.45,N=2000;
   let st=0x9e3779b9;const rnd=()=>{st|=0;st=st+0x6D2B79F5|0;let t=Math.imul(st^st>>>15,1|st);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
   const gauss=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
   const S={};
@@ -104,9 +106,28 @@ function buildProj(){PROJ={};PROJQ={};PHIST={};const yr=season=="2025"?2025:2026
       const l3=[];const w3=[0,1].map(k=>{const x=w2[2*k],y=w2[2*k+1],w=win(x,y);if(w)tot[w]+=SC.win.s;l3.push(x&&y?(w==x?y:x):null);return w});
       let w=win(w3[0],w3[1]);if(w)tot[w]+=SC.win.f;w=win(l3[0],l3[1]);if(w)tot[w]+=SC.win.b}
     ids.forEach(i=>{PROJ[i]=tot[i]/N;PROJQ[i]=tq[i]/N})}}
+/* ---- Projections for leagues made on the Commissioner screen: built from every archived Texas Ringer
+   and Next Gen (Eyes on Score archive), so they cover youth divisions and update themselves each year.
+   The 2026 league keeps the 2024-2025 results typed in above. ---- */
+let histFromArchive=false;
+async function loadArchiveHistory(){if(LEGACY||histFromArchive)return;
+  try{const L=await archiveList();const all=(await Promise.all(L.map(m=>loadEvent(m.id).then(ev=>({m,ev})).catch(()=>null)))).filter(Boolean);
+    const H={},codes=Object.keys(DIVISIONS);
+    for(const {m,ev} of all){const y=+String((ev.event.days&&ev.event.days[0]&&ev.event.days[0].date)||m.date).slice(0,4);if(!y)continue;const elim=!!ev.event.hasEliminations;
+      for(const g of ev.groups||[]){const d=eos2MapGroup(g.className,g.bow||g.key,codes);if(!d)continue;
+        const E=(g.entries||[]).filter(e=>e.name&&e.total>0);if(!E.length||(H[d]&&H[d][y]))continue;
+        (H[d]??={})[y]={field:E.length,e:E.map(e=>{const r=+e.place||0,f=elim?(+e.finalPlace||0):0,rr=String((e.elimination&&e.elimination.roundReached)||"");
+          const fin=f==1?"G":f==2?"S":f==3?"B":f==4?"4":/QF/i.test(rr)?"QF":/R16|16/i.test(rr)?"R16":r>=1&&r<=CUT&&elim?"R16":"-";
+          const wins=fin=="G"?SC.win.r+SC.win.q+SC.win.s+SC.win.f:fin=="S"?SC.win.r+SC.win.q+SC.win.s:fin=="B"?SC.win.r+SC.win.q+SC.win.b:fin=="4"?SC.win.r+SC.win.q:fin=="QF"?SC.win.r:0;
+          return{n:fixName(e.name),r,p:qualPts(r)+(r>=1&&r<=CUT?SC.cut:0)+wins,fin}})}}}
+    if(!Object.keys(H).length)return;
+    for(const k of Object.keys(HY))delete HY[k];Object.assign(HY,H);YL.length=0;histFromArchive=true;buildProj();render(true)}
+  catch(e){console.warn("archive history",e)}}
+const fixName=n=>String(n||"").trim().replace(/\s+/g," ").split(" ").map(w=>w==w.toUpperCase()||w==w.toLowerCase()?w.toLowerCase().replace(/(^|[-'’])([a-z])/g,(m,a,b)=>a+b.toUpperCase()):w).join(" ");
+if(!LEGACY)setTimeout(loadArchiveHistory,600); /* new leagues: projections from the archive */
 const projR=id=>PROJ[id]!=null?Math.round(PROJ[id]):null;
 function histText(id,short){const h=PHIST[id]||[];if(!h.length)return short?"No past Ringer or Next Gen results":"No past Texas Ringer or Next Gen results on file.";
-  return h.map(x=>x.youth?`${x.y} ${x.youth}${x.d!=BY[id].d?" ("+DIV[x.d]+")":""}: #${x.r} of ${x.field}${short?"":" · score "+x.s}`:`${x.y}${x.d!=BY[id].d?" ("+DIV[x.d]+")":""}: #${x.r}${x.fin!="-"?" · "+FINW[x.fin]:""}${short?"":" · "+x.p+" pts"}`).join(short?" · ":"; ")}
+  return h.map(x=>x.youth?`${x.y} ${x.youth}${x.d!=BY[id].d?" ("+(DIV[x.d]||DIVISIONS[x.d]?.name||x.d)+")":""}: #${x.r} of ${x.field}${short?"":" · score "+x.s}`:`${x.y}${x.d!=BY[id].d?" ("+(DIV[x.d]||DIVISIONS[x.d]?.name||x.d)+")":""}: #${x.r}${x.fin!="-"?" · "+FINW[x.fin]:""}${short?"":" · "+x.p+" pts"}`).join(short?" · ":"; ")}
 function projRanks(list){const ps=list.map(t=>[t.id,teamProj(t)]);const R={};ps.forEach(([id,p])=>{R[id]=1+ps.filter(([,q])=>q>p+1e-9).length});return R}
 const ordn=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 const teamProj=t=>t.picks.reduce((s,id)=>s+(id&&PROJ[id]!=null?PROJ[id]*(t.cap==id?CAPX:1):0),0);
@@ -219,9 +240,12 @@ function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEAS
   const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","Rules"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","Rules"]];
   if(isAdmin||mode=="local")tabs.push(["checkin","Check-in"],["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())}${authUser.email?` <small class="acem">(${esc(authUser.email)})</small>`:""} · ${(authUser.providerData||[]).some(p=>p.providerId=="google.com")?`<button class="lnk" data-act="switchacct">Switch Google account</button> · `:""}<button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk${G?" gjoin":""}" href="#team" data-act="wantsignin">${G&&!locked()?"Join the league":"Sign in"}</a>`:"");
-  $("#nav").innerHTML=tabs.map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}${h=="live"&&liveNow()?" lvon":""}">${h=="live"&&liveNow()?'<span class="lvdot" aria-hidden="true"></span>':""}${l}${h=="standings"&&wallNew()?`<span class="ndot" aria-label="${wallNew()} new trash talk posts"></span>`:""}</a>`).join("")}
+  /* Phones show the main tabs plus a More button for the rest */
+  const MAIN=G?["results","live","archers","awards"]:["team","live","standings","archers"];
+  $("#nav").classList.toggle("open",navMore);
+  $("#nav").innerHTML=tabs.map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}${h=="live"&&liveNow()?" lvon":""}${!MAIN.includes(h)&&r!=h?" sec2":""}">${h=="live"&&liveNow()?'<span class="lvdot" aria-hidden="true"></span>':""}${l}${h=="standings"&&wallNew()?`<span class="ndot" aria-label="${wallNew()} new trash talk posts"></span>`:""}</a>`).join("")+`<button class="navmore" data-act="navmore" aria-expanded="${navMore}">${navMore?"Less ▴":"More ▾"}</button>`}
 const ROUTES=["team","live","archers","results","schedule","bales","standings","awards","rules","commish","checkin","bigboard","scoreboard"];
-let guestPref=false,showSignin=false;try{guestPref=localStorage.getItem("rfGuest")=="1"}catch{}
+let guestPref=false,showSignin=false,navMore=false;try{guestPref=localStorage.getItem("rfGuest")=="1"}catch{}
 const isGuest=()=>mode=="shared"&&!authUser&&(locked()||guestPref);
 let follow=null;try{follow=localStorage.getItem("rfFollow")}catch{}
 const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
@@ -1031,6 +1055,7 @@ function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast(
 document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hidden=true;return}const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act,i=+b.dataset.i;
   if(act.startsWith("sr")&&SA().act(act,b)){e.preventDefault();return}
   if(act.startsWith("lg")&&LA().act(act,b)){e.preventDefault();return}
+  if(act=="navmore"){e.preventDefault();navMore=!navMore;header();return}
   if(act=="sharecard"){if(!me.picks.some(Boolean))return toast("Pick some archers first");toast("Making your team card…");showCard(await drawTeamCard(),(me.name||"my-team").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-ringer-fantasy.png","My Ringer Fantasy team");return}
   if(act=="shareawards"){showCard(await drawAwardsCard(),"ringer-fantasy-awards.png","Ringer Fantasy Awards");return}
   if(act=="mclose"){$("#modal").hidden=true;return}
@@ -1172,7 +1197,7 @@ document.addEventListener("change",e=>{if(e.target.id=="eosauto"){eosAutoSet(e.t
   else if(e.target.id=="lock")writeLeague({...league,lock:e.target.value});
   else if(e.target.id=="bbtalk")writeLeague({...league,bbTalk:e.target.checked});if(e.target.id=="blscores")writeLeague({...league,baleScores:e.target.checked})});
 document.addEventListener("focusout",()=>{if(pend)setTimeout(()=>{if(pend)render()},0)});
-window.addEventListener("hashchange",()=>{if(route()!="archers")pendingSlot=null;else if(pendingSlot==null)afilter="ALL";clearArm=false;render(true);window.scrollTo(0,0)});
+window.addEventListener("hashchange",()=>{navMore=false;if(route()!="archers")pendingSlot=null;else if(pendingSlot==null)afilter="ALL";clearArm=false;render(true);window.scrollTo(0,0)});
 setInterval(header,30000);
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id=="scd"){scOpen=e.target.open;const m=e.target.querySelector("summary .meta");if(m)m.textContent=m.textContent.replace(/(Show|Hide)$/,scOpen?"Hide":"Show");return}if(e.target&&e.target.id=="rmd"){rmOpen=e.target.open;const sm=e.target.querySelector("summary");if(sm)sm.textContent=sm.textContent.replace(/^(Show|Hide)/,rmOpen?"Hide":"Show");return}if(e.target&&e.target.id=="emd"){emOpen=e.target.open;const sm=e.target.querySelector("summary");if(sm)sm.textContent=sm.textContent.replace(/^(Show|Hide)/,emOpen?"Hide":"Show")}},true);
 document.addEventListener("keydown",e=>{if(e.key=="Escape"){const m=$("#modal");if(m&&!m.hidden)m.hidden=true}});

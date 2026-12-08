@@ -645,3 +645,7 @@ small.peq,.peq{display:block;font-size:.78rem;color:#e8c56a!important;text-trans
 .bbhalf .bbeh{flex:none;overflow:visible;line-height:1.25;padding-top:.3vh;margin-bottom:.6vh}
 .bbbr .bl>.blc{flex:.8 1 0;min-width:0}.bbbr .bl>.blc.has{flex:2 1 0}.bbhalf .bbbr .bl>.blc.has{flex:2.4 1 0}.bbbr .bl{gap:.8vw!important}.bbbr .blf1 .sblab,.bbbr .blgold .sblab{white-space:nowrap;font-size:.75em}
 .bbbr .bl>.blc.has.dn{flex:1.65 1 0}.bbbr .bl>.blc.mf{flex:2.85 1 0!important}.bbbr .blc.mf .sbbl{font-size:.7em;padding:0 .25em}.bbbr .blc.mf .sbm u{font-size:1.05em}.bbbr .blc.mf .sbm b{font-size:1.1em}.bbbr .blc.dn .bbown{display:none}.bbbr .blc.dn .sbav{display:none}
+
+/* Phone menu: main tabs + More */
+#nav .navmore{display:none;flex:none;font:inherit;font-size:15px;color:#fff;background:none;border:1px dashed #888;border-radius:8px;padding:8px 16px;min-height:44px;cursor:pointer}
+@media(max-width:700px){#nav{flex-wrap:wrap;overflow:visible;padding-bottom:20px}#nav a{padding:8px 13px;font-size:14px;min-height:42px}#nav a.sec2{display:none}#nav.open a.sec2{display:flex}#nav .navmore{display:flex;align-items:center;padding:8px 13px;font-size:14px;min-height:42px}}
