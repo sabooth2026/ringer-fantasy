@@ -141,6 +141,7 @@ export function createSeriesAdmin(dep) {
       <div class="row" style="margin:0;flex-wrap:wrap">
         ${!s.tid && s.tname ? `<button class="btn ghost sm" data-act="srfind" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>Find ID</button>` : ""}
         ${canPull ? `<button class="btn ghost sm" data-act="srpull" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>${busy[s.id] ? "Pulling…" : "Pull scores now"}</button>` : ""}
+        <a class="btn ghost sm" href="${new URL("../series/#tv/", import.meta.url).href}${esc(s.id)}" target="_blank" rel="noopener">📺 Big board</a>
         <button class="btn ghost sm" data-act="sredit" data-id="${esc(s.id)}">Edit</button>
         ${armed ? `<button class="btn ghost sm" data-act="srdelno">Cancel</button>` : ""}
         <button class="btn ${armed ? "" : "ghost "}sm" data-act="srdel" data-id="${esc(s.id)}">${armed ? "Yes, delete stop and its scores" : "Delete"}</button></div></li>`;

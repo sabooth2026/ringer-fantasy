@@ -75,6 +75,31 @@ td.n{font-variant-numeric:tabular-nums;text-align:right}th.n{text-align:right}
 tr.cnt td:first-child{box-shadow:inset 3px 0 0 var(--gold)}
 .empty{color:var(--mut);padding:24px 0}
 footer{color:var(--mut);font-size:14px}
+
+/* Big board (#tv/<stop>) */
+body.bb header,body.bb footer,body.bb>main{padding:0}body.bb header,body.bb footer{display:none}body.bb .wrap{max-width:none}
+.tv{height:100vh;display:flex;flex-direction:column;padding:1.6vh 1.6vw;gap:1.4vh;overflow:hidden;background:#000}
+.tvh{display:flex;align-items:center;gap:1.4vw;border:1px solid #2a2a2e;border-radius:1vw;padding:1vh 1.4vw;background:#0c0c0e}
+.tvh img{height:9vh;width:auto}.tvt{flex:1;min-width:0}.tvt .k{font-size:1.2vw;letter-spacing:.3em;color:#ffc72c}
+.tvt h1{font-size:3.6vw;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tvt .m,.tvr .m{color:#aaa;font-size:1.1vw}
+.tvlive{display:flex;align-items:center;gap:.6vw;background:#e70000;color:#fff;font-weight:700;font-size:1.7vw;padding:.5vh 1.2vw;border-radius:99px}
+.tvlive i{width:1vw;height:1vw;border-radius:50%;background:#fff;animation:tvb 1.4s infinite}@keyframes tvb{50%{opacity:.25}}
+.tvfin{background:#1f5f3a;font-weight:700;font-size:1.5vw;padding:.5vh 1.2vw;border-radius:99px}
+.tvr{text-align:right}.tvr .url{font-family:Forum,Georgia,serif;font-size:2vw}
+.tvfs{margin-top:.6vh;background:none;border:1px solid #555;color:#ccc;border-radius:6px;padding:2px 10px;font-size:.9vw}
+:fullscreen .tvfs{display:none}
+.tvg{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:1.2vh 1.2vw;min-height:0}
+.tvp{background:#0f0f12;border:1px solid #2a2a2e;border-radius:.9vw;padding:1vh 1vw;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.tvph{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6vh;color:#999;font-size:1vw}.tvph .tag{font-size:1.15vw;padding:.2vh .6vw}
+.tvp ol{list-style:none;margin:0;padding:0;display:grid;gap:.15vh;flex:1;align-content:start}
+.tvp li{display:grid;grid-template-columns:2.2vw 1fr auto 3.4vw 4.4vw;align-items:center;gap:.6vw;font-size:1.15vw;line-height:1.25;padding:.35vh 0;border-bottom:1px solid #1d1d22}
+.tvp li:first-child .s{color:#ffc72c}.tvp .r{font-family:Forum,Georgia,serif;font-weight:400;font-size:1.5vw;color:#aaa}
+.tvp .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.tvp .p{color:#888;font-size:.95vw}
+.tvp .x{text-align:right;color:#bbb;font-variant-numeric:tabular-nums}.tvp .x small{color:#777;font-size:.75em;margin-left:1px}
+.tvp .s{text-align:right;font-family:Forum,Georgia,serif;font-weight:400;font-size:1.7vw;line-height:1.1;font-variant-numeric:tabular-nums}
+.tvp .more{color:#777;font-size:.95vw;margin-top:.4vh}
+.tvf{text-align:center;color:#888;font-size:1vw}.tvmsg{flex:1;display:grid;place-items:center;color:#aaa;font-size:2vw;text-align:center;padding:4vh}
+@media(max-aspect-ratio:1/1){.tvg{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr))}.tvp li{font-size:2.4vw;grid-template-columns:4vw 1fr auto 6vw 8vw}.tvt h1{font-size:6vw}}
 </style>
 </head>
 <body>

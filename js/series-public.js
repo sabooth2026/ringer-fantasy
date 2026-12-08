@@ -151,6 +151,7 @@ function stopView(id) {
   const body = (s.divs || []).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
     <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
+    <p><a class="btn" href="#tv/${esc(s.id)}">📺 Big board for the range</a></p>
     ${s.status == "live" ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
     ${body || `<p class="empty">No scores for this stop yet.</p>`}`;
 }
@@ -176,19 +177,50 @@ function archerView(div, k) {
     ${other.length ? `<p class="meta" style="margin-top:14px">Also has scores in ${other.map(d => esc(DIVISIONS[d].name)).join(", ")}. Each division has its own total.</p>` : ""}`;
 }
 
+
+/* ---------- Big board: #tv/<stopId> ----------
+   A TV screen for the host's range. Shows every division's running scores for one stop, six
+   divisions at a time, rotating every 15 seconds. Updates by itself as scores are pulled. */
+const TV_PER = 6, TV_ROWS = 7, TV_SECS = 15;
+let tvPage = 0, tvTimer = null;
+function tvView(id) {
+  const s = visible().find(x => x.id == id);
+  if (!s) return `<div class="tvmsg">That stop isn't listed. <a href="#calendar">Back to the calendar</a></div>`;
+  const D = divsOf(results[s.id] || {});
+  const panels = (s.divs || []).filter(c => (D[c] || []).some(r => r[0])).map(c => {
+    const rows = D[c].filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0 }))
+      .sort((p, q) => q.sc - p.sc || q.x - p.x || p.name.localeCompare(q.name));
+    rows.forEach((r, i) => r.rk = i && rows[i - 1].sc == r.sc && rows[i - 1].x == r.x ? rows[i - 1].rk : i + 1);
+    const done = rows.filter(r => r.of && r.shot >= r.of).length;
+    return `<section class="tvp"><div class="tvph"><span class="tag t-${c}">${esc(DIVISIONS[c].name)}</span><span>${done == rows.length ? "Finished" : `${done}/${rows.length} finished`}</span></div>
+      <ol>${rows.slice(0, TV_ROWS).map(r => `<li><b class="r">${r.rk}</b><span class="n">${esc(shown(r.name))}</span><span class="p">${r.of && r.shot < r.of ? `${r.shot}/${r.of}` : "✓"}</span><span class="x">${r.x}<small>×7</small></span><b class="s">${r.sc}</b></li>`).join("")}</ol>
+      ${rows.length > TV_ROWS ? `<div class="more">+ ${rows.length - TV_ROWS} more</div>` : ""}</section>`;
+  });
+  const pages = Math.max(1, Math.ceil(panels.length / TV_PER)), per = Math.ceil(panels.length / pages) || TV_PER; tvPage %= pages;
+  clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, TV_SECS * 1000);
+  const at = results[s.id] && results[s.id].at ? new Date(results[s.id].at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  return `<div class="tv"><div class="tvh"><img src="../img/ringer-logo.png" alt=""><div class="tvt"><div class="k">THE RINGER SERIES</div><h1>${esc(s.name)}</h1><div class="m">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+      ${s.status == "live" ? `<span class="tvlive"><i></i>LIVE</span>` : s.status == "final" ? `<span class="tvfin">FINAL</span>` : ""}
+      <div class="tvr"><div class="url">texasringer.live/series</div><div class="m">${at ? "Updated " + esc(at) : "Waiting for scores"}${pages > 1 ? ` · page ${tvPage + 1} of ${pages}` : ""}</div><button class="tvfs" data-tvfs>Full screen</button></div></div>
+    ${panels.length ? `<div class="tvg">${panels.slice(tvPage * per, tvPage * per + per).join("")}</div>` : `<div class="tvmsg">Scores will appear here as soon as archers start shooting.</div>`}
+    <div class="tvf">Best 3 scores count toward the series · leaderboards at texasringer.live/series</div></div>`;
+}
 function render() {
   const { v, a, b } = route(); nav(v);
+  document.body.classList.toggle("bb", v == "tv");
   if (!loaded) return;
   let html;
   if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
   else if (v == "calendar") html = calendarView();
   else if (v == "stop") html = stopView(a);
+  else if (v == "tv") html = tvView(a);
   else if (v == "archer") html = archerView(a, b);
   else html = boardView(a);
   $("#view").innerHTML = html;
 }
 
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-tvfs]")) { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen()).catch?.(() => {}); return; }
   const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
 });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
