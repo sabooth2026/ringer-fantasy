@@ -121,3 +121,56 @@ export async function listArchives(search, get = eos2Get) {
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/* ---- Final results from the archive, in the standard format (qualification + brackets) ----
+   Used for events whose live bracket isn't readable yet, and to fill final results after an event.
+   Archive matches: { groupKey, round: "R16"|"QF"|"SF"|"F", medal: "gold"|"bronze"|null, winnerKey,
+                      a: { entryKey, total, ends[] }, b: {...} }.
+   First-round byes aren't listed in the archive, so they're added from the seeds. */
+const SEED_PAIRS = [[1, 16], [8, 9], [5, 12], [4, 13], [3, 14], [6, 11], [7, 10], [2, 15]];
+const ROUND_NAMES = { R16: "1/8th Round", QF: "Quarterfinal", SF: "Semifinal", F: "Finals" };
+export function archiveToStandard(data, { allowed, cleanName = s => String(s || "").trim(), endsPerMatch = 3 } = {}) {
+  const divisions = [];
+  for (const g of data.groups || []) {
+    const code = mapGroup(g.className, g.bow || g.key, allowed || []);
+    if (!code) continue;
+    const E = new Map((g.entries || []).map(e => [e.key, e]));
+    const P = e => e ? { name: cleanName(e.name), seed: +e.place || 0 } : null;
+    const qualification = (g.entries || []).filter(e => e.name && e.total > 0).map(e => ({
+      name: cleanName(e.name), rank: +e.place || 0, score: +e.total || 0, run: +e.total || 0,
+      x: (e.tieCounts || [])[0] ?? null, six: (e.tieCounts || [])[1] ?? null, shot: 0, of: 0,
+      bale: ((e.bales || [])[0] || {}).bale || "", tc: "", sid: e.key || "", tid: (data.event && data.event.key) || "" }));
+    const ms = (data.matches || []).filter(m => m.groupKey == g.key);
+    const side = (s, m) => { const e = s && E.get(s.entryKey); if (!e) return { name: "BYE" };
+      return { ...P(e), winner: m.winnerKey == s.entryKey, sc: s.total ?? null, ends: Array.isArray(s.ends) ? s.ends.length : (s.n ?? endsPerMatch), of: endsPerMatch, bale: "", ts: "" }; };
+    const rounds = [];
+    for (const r of ["R16", "QF", "SF", "F"]) {
+      let L = ms.filter(m => m.round == r).sort((x, y) => (x.medal == "gold" ? 0 : 1) - (y.medal == "gold" ? 0 : 1));
+      if (!L.length) continue;
+      let matches = L.map(m => ({ a: side(m.a, m), b: side(m.b, m) }));
+      if (r == "R16") {
+        /* lay the first round out by seed pairs, adding byes for seeds without an opponent */
+        const bySeed = new Map(); matches.forEach(m => [m.a, m.b].forEach(p => p && p.seed && bySeed.set(p.seed, m)));
+        const seedOf = new Map((g.entries || []).filter(e => e.place >= 1 && e.place <= 16).map(e => [+e.place, e]));
+        matches = SEED_PAIRS.map(([lo, hi]) => bySeed.get(lo) || bySeed.get(hi)
+          || { a: seedOf.has(lo) ? { ...P(seedOf.get(lo)), winner: true, sc: null, ends: 0, of: endsPerMatch } : { name: "BYE" },
+               b: seedOf.has(hi) ? { ...P(seedOf.get(hi)), winner: !seedOf.has(lo), sc: null, ends: 0, of: endsPerMatch } : { name: "BYE" } });
+      }
+      rounds.push({ name: ROUND_NAMES[r], matches });
+    }
+    divisions.push({ code, name: g.label || g.key, qualification, bracket: { rounds } });
+  }
+  return { divisions };
+}
+export async function fetchArchiveEvent({ archiveId, allowed, cleanName }) {
+  return archiveToStandard(await fetchArchive(archiveId), { allowed, cleanName });
+}
+
+/* Finds an archived event's id by its exact name (for leagues after their event is archived) */
+export async function findArchiveId(name, get = eos2Get) {
+  const want = String(name || "").trim().toLowerCase();
+  const L = await listArchives(name, get);
+  const t = L.find(x => x.source == "archive" && x.name.toLowerCase() == want);
+  if (!t) throw new Error(`Couldn't find an archived event named "${name}"`);
+  return t.id;
+}

@@ -6,7 +6,7 @@
    ===================================================================== */
 import { LEAGUES, TEAM_TEMPLATES, KIND_DIVISIONS, leagueFromDoc } from "./leagues.js";
 import { DIVISIONS, ADULT_DIVS, YOUTH_DIVS } from "./events.js";
-import { findTournamentId } from "./scoring/eos2.js";
+import { findTournamentId, findArchiveId } from "./scoring/eos2.js";
 
 const LOCAL = "rfLeaguesLocal";
 const STATUS = { draft: "Draft (hidden)", open: "Open", final: "Final" };
@@ -53,14 +53,14 @@ export function createLeagueAdmin(dep) {
       e => { err = e && e.code == "permission-denied" ? "rules" : (e && e.message) || "error"; dep.rerender(); });
   }
 
-  const BLANK = () => ({ name: "", id: "", kind: "nextgen", status: "draft", evName: "", start: "", end: "", tid: "", tname: "",
+  const BLANK = () => ({ name: "", id: "", kind: "nextgen", status: "draft", evName: "", start: "", end: "", tid: "", tname: "", aid: "",
     divs: [...KIND_DIVISIONS.nextgen], team: [...TEAM_TEMPLATES.nextgen], captain: 1.5, lockDate: "", lockTime: "09:00",
     p1: "", p2: "", p3: "", photos: false });
 
   function readForm() {
     const f = document.getElementById("lgform"); if (!f || !draft) return;
     const v = n => { const el = f.querySelector(`[name="${n}"]`); return el ? el.value : undefined; };
-    for (const k of ["name", "id", "kind", "status", "evName", "start", "end", "tid", "tname", "lockDate", "lockTime", "p1", "p2", "p3"]) { const x = v(k); if (x !== undefined) draft[k] = x; }
+    for (const k of ["name", "id", "kind", "status", "evName", "start", "end", "tid", "tname", "aid", "lockDate", "lockTime", "p1", "p2", "p3"]) { const x = v(k); if (x !== undefined) draft[k] = x; }
     const c = v("captain"); if (c !== undefined) draft.captain = +c || 1.5;
     draft.photos = !!(f.querySelector('[name="photos"]') || {}).checked;
     draft.divs = [...f.querySelectorAll('input[name="div"]:checked')].map(x => x.value);
@@ -91,7 +91,10 @@ export function createLeagueAdmin(dep) {
         <label>First day<input type="date" name="start" value="${esc(d.start)}"></label><label>Last day<input type="date" name="end" value="${esc(d.end)}"></label></div>
         <div class="g2" style="margin-top:10px">${inp("tid", "Eyes on Score tournament ID (new server)", 'placeholder="the number in its web address"')}${inp("tname", "…or exact tournament name", "")}
           <div style="display:flex;align-items:end"><button class="btn ghost sm" data-act="lgfind"${busy ? " disabled" : ""}>Find ID by name</button></div></div>
-        <p class="meta" style="margin:8px 0 0">The archer list fills from this tournament's registrations (Commissioner → Archers &amp; results → Refresh archer list, inside the league).</p></fieldset>
+        <p class="meta" style="margin:8px 0 0">The archer list fills from this tournament's registrations (Commissioner → Archers &amp; results → Refresh archer list, inside the league).</p>
+        <div class="g2" style="margin-top:10px">${inp("aid", "Archive ID (after the event)", 'placeholder="leave blank until the event is archived"')}
+          <div style="display:flex;align-items:end"><button class="btn ghost sm" data-act="lgfinda"${busy ? " disabled" : ""}>Find in the archive by event name</button></div></div>
+        <p class="meta" style="margin:8px 0 0">Once Eyes on Score archives the event, add its archive ID: the next pull brings in every final score and elimination match, so elimination points are complete.</p></fieldset>
       <fieldset><legend>Divisions</legend><div class="lgchk">${[...ADULT_DIVS, ...YOUTH_DIVS].map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
       <fieldset><legend>Team</legend><div class="g2"><label>Number of picks<input type="number" name="teamSize" min="1" max="12" value="${d.team.length}"></label>
         <label>Captain multiplier<input type="number" name="captain" min="1" max="3" step="0.25" value="${esc(d.captain)}"></label></div>
@@ -100,7 +103,7 @@ export function createLeagueAdmin(dep) {
       <fieldset><legend>Lineups lock</legend><div class="g2"><label>Date<input type="date" name="lockDate" value="${esc(d.lockDate)}"></label><label>Time (your time zone)<input type="time" name="lockTime" value="${esc(d.lockTime)}"></label></div></fieldset>
       <fieldset><legend>Prizes</legend><div class="g2">${inp("p1", "1st place", 'maxlength="80"')}${inp("p2", "2nd place", 'maxlength="80"')}${inp("p3", "3rd place", 'maxlength="80"')}</div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#ddd"><input type="checkbox" name="photos"${d.photos ? " checked" : ""}> Show player photos${d.kind == "nextgen" ? " (youth event: off by default)" : ""}</label></fieldset>
-      ${msg ? `<p class="lgmsg${/couldn|refused|give|pick|need|use/i.test(msg) ? " bad" : ""}">${esc(msg)}</p>` : ""}
+      ${msg ? `<p class="lgmsg${/couldn|refused|give|pick|need|must|first/i.test(msg) && !/found it/i.test(msg) ? " bad" : ""}">${esc(msg)}</p>` : ""}
       <div class="row" style="margin:0"><button class="btn" data-act="lgsave"${busy ? " disabled" : ""}>${busy ? "Saving…" : isNew ? "Create league" : "Save changes"}</button><button class="btn ghost" data-act="lgcancel">Cancel</button></div></form>`;
   }
 
@@ -142,7 +145,7 @@ export function createLeagueAdmin(dep) {
     const doc = { name: draft.name.trim(), kind: draft.kind, status: draft.status, teamSize: draft.team.length, team: draft.team, captain: +draft.captain || 1.5,
       prizes: { 1: draft.p1.trim(), 2: draft.p2.trim(), 3: draft.p3.trim() }, photos: !!draft.photos, at: Date.now(),
       event: { name: (draft.evName || draft.name).trim(), season: (draft.start || draft.lockDate).slice(0, 4), start: draft.start || draft.lockDate, end: draft.end || draft.start || draft.lockDate,
-               divisions: draft.divs, provider: "eos2", tournamentId: String(draft.tid || "").trim() } };
+               divisions: draft.divs, provider: "eos2", tournamentId: String(draft.tid || "").trim(), archiveId: String(draft.aid || "").trim() } };
     try {
       const { fs, db } = dep.get();
       if (started == "local") { const L = local(); L[draft.id] = { ...doc, lockAt: lock.toISOString() }; localStorage.setItem(LOCAL, JSON.stringify(L)); docs = L; }
@@ -156,6 +159,13 @@ export function createLeagueAdmin(dep) {
     readForm(); if (!draft.tname.trim()) { msg = "Type the exact tournament name first."; dep.rerender(true); return; }
     busy = true; msg = ""; dep.rerender(true);
     try { draft.tid = await findTournamentId(draft.tname.trim()); msg = "Found it. Tournament linked."; } catch (e) { msg = (e && e.message) || "Not found"; }
+    busy = false; dep.rerender(true);
+  }
+
+  async function findA() {
+    readForm(); const n = (draft.evName || draft.name).trim(); if (!n) { msg = "Type the event name first."; dep.rerender(true); return; }
+    busy = true; msg = ""; dep.rerender(true);
+    try { draft.aid = await findArchiveId(n); msg = "Found it in the archive. Save to use its final results."; } catch (e) { msg = ((e && e.message) || "Not found") + ". The event name must match the archive exactly, or paste the ID."; }
     busy = false; dep.rerender(true);
   }
 
@@ -175,10 +185,11 @@ export function createLeagueAdmin(dep) {
     if (a == "lgcancel") { draft = null; editId = null; msg = ""; dep.rerender(true); return true; }
     if (a == "lgsave") { save(); return true; }
     if (a == "lgfind") { find(); return true; }
+    if (a == "lgfinda") { findA(); return true; }
     if (a == "lgedit") {
       const L = leagueFromDoc(id, docs[id] || {}), [ld, lt] = localParts(L.lockAt);
       draft = { name: L.name, id, idTouched: true, kind: L.kind, status: L.status, evName: L.eventDef.name, start: L.eventDef.dates.start, end: L.eventDef.dates.end,
-        tid: L.eventDef.scoring.tournamentId, tname: "", divs: [...L.eventDef.divisions], team: [...L.team], captain: L.captain, lockDate: ld, lockTime: lt,
+        tid: L.eventDef.scoring.tournamentId, tname: "", aid: L.eventDef.scoring.archiveId || "", divs: [...L.eventDef.divisions], team: [...L.team], captain: L.captain, lockDate: ld, lockTime: lt,
         p1: (L.prizes || {})[1] || "", p2: (L.prizes || {})[2] || "", p3: (L.prizes || {})[3] || "", photos: L.photos };
       editId = id; msg = ""; dep.rerender(true); scrollTo(0, 0); return true;
     }

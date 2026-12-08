@@ -3,7 +3,7 @@ import {EOS_API,EOS_KEY,eosRows,findTournamentId,fetchEvent as eosFetchEvent} fr
 import {createSeriesAdmin} from "./series-admin.js";
 import {currentLeague,CURRENT_LEAGUE} from "./leagues.js";
 import {fetchRoster,mergeRoster} from "./roster.js";
-import {fetchEvent as eos2FetchEvent} from "./scoring/eos2.js";
+import {fetchEvent as eos2FetchEvent,fetchArchiveEvent} from "./scoring/eos2.js";
 import {createLeagueAdmin} from "./league-admin.js";
 /* ===== Texas Ringer site app (shared by texasringer.live/ and /live/) =====
    ROOT points at the site's top folder, so images load from any page. */
@@ -1268,7 +1268,10 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="
 async function eosPost(path){const r=await fetch(EOS_API+path,{method:"POST",headers:{Authorization:"Bearer "+EOS_KEY},cache:"no-store"});const j=await r.json();if(j.status_code&&j.status_code!=200)throw new Error(j.message||"Eyes on Score error");return j.data}
 async function eosEventId(){const ev=EOS_EVENT[season]||EOS_EVENT["2026"];if(ev.id)return ev.id;if(eosIds[season])return eosIds[season];return eosIds[season]=await findTournamentId(ev.name,eosPost)}
 /* Builds the same shape fetchFeed() returns, so applyFeed() does the rest. Emails in the API response are ignored. */
-async function fetchEOS(){if(EV.scoring&&EV.scoring.provider=="eos2"&&season==HOME)return eos2FetchEvent({tournamentId:EV.scoring.tournamentId,allowed:EV.divisions,cleanName:nc,sessionCode:eosTime});
+async function fetchEOS(){if(EV.scoring&&EV.scoring.provider=="eos2"&&season==HOME){
+    /* Once the event is in the Eyes on Score archive, its final results (with every elimination match) come from there */
+    if(EV.scoring.archiveId)return fetchArchiveEvent({archiveId:EV.scoring.archiveId,allowed:EV.divisions,cleanName:nc});
+    return eos2FetchEvent({tournamentId:EV.scoring.tournamentId,allowed:EV.divisions,cleanName:nc,sessionCode:eosTime})}
   const id=await eosEventId();
   return eosFetchEvent({tournamentId:id,post:eosPost,mapDivision:divName,cleanName:nc,normName:normN,sessionCode:eosTime,pairs:PAIRS,endsPerMatch:3})}
 /* Live scores for the Scores tab: one record everyone reads, written by the commissioner's pull. */
