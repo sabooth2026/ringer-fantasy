@@ -68,3 +68,13 @@ h2{font-size:clamp(32px,4.6vw,48px);margin-bottom:14px}
 footer{color:var(--mut);font-size:14px}
 .ft{display:flex;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;align-items:center}
 .cmlogin{color:#77777d;font-size:13px;text-decoration:none;margin-left:auto}.cmlogin:hover{color:#fff;text-decoration:underline}
+.yrs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 20px}
+.yrs button{font:inherit;font-size:15px;background:none;color:#ddd;border:1px solid #555;border-radius:99px;padding:6px 16px;cursor:pointer}
+.yrs button.on{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+details.full{margin-top:12px;border-top:1px solid #26262a;padding-top:8px}
+details.full summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:36px;display:flex;align-items:center}
+details.full table{width:100%;border-collapse:collapse;margin-top:6px;font-size:15px}
+details.full th{font-weight:500;color:var(--mut);font-size:13px;text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+details.full td{padding:7px 8px;border-bottom:1px solid #1d1d22}
+details.full .n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.hidem{display:none}}
