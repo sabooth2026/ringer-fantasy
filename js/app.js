@@ -1,19 +1,29 @@
 import {EVENTS,DIVISIONS,matchDivision,eventForSeason,divisionCSS} from "./events.js";
 import {EOS_API,EOS_KEY,eosRows,findTournamentId,fetchEvent as eosFetchEvent} from "./scoring/eos.js";
 import {createSeriesAdmin} from "./series-admin.js";
-import {currentLeague} from "./leagues.js";
+import {currentLeague,CURRENT_LEAGUE} from "./leagues.js";
+import {fetchRoster,mergeRoster} from "./roster.js";
 /* ===== Texas Ringer site app (shared by texasringer.live/ and /live/) =====
    ROOT points at the site's top folder, so images load from any page. */
 const ROOT=new URL("../",import.meta.url).href;
 const SITE=document.documentElement.dataset.site||"fantasy";
 const LG=currentLeague(); /* the fantasy league these pages show (js/leagues.js) */
+const LID=CURRENT_LEAGUE,LEGACY=LG.data=="legacy";
+/* Where this league's data lives. The 2026 league keeps its original places; every new league gets its own space under leagues/<id>/ */
+const LD=name=>LEGACY?fs.doc(db,"league",name):fs.doc(db,"leagues",LID,"league",name);          // league documents (state, live, info...)
+const LC=col=>LEGACY?fs.collection(db,col):fs.collection(db,"leagues",LID,col);                // teams, posts, reacts, contacts
+const LDOC=(col,id)=>LEGACY?fs.doc(db,col,id):fs.doc(db,"leagues",LID,col,id);
+const CHECKIN=()=>LEGACY?CHECKIN():fs.doc(db,"leagues",LID,"private","checkin"); // commissioner only
 /* Settings live in config.js (edit that file, not this one), so updating index.html never touches them. */
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
 const COMMISSIONER_EMAILS=Array.isArray(CFG.commissionerEmails)?CFG.commissionerEmails:[];
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
 /* Divisions, payouts and scoring settings live in js/events.js */
-const EV=EVENTS["ringer-2026"];
+const EV=EVENTS[LG.event]||EVENTS["ringer-2026"];
+const HOME=String(EV.season||"2026"); /* the season this league plays (test mode can switch to 2025) */
+const EOS_ROSTER=LG.roster&&LG.roster.source=="eos"; /* archer list from Eyes on Score registrations */
+let ROSTER=[],rosterAt=0;
 const DIV=Object.fromEntries(EV.divisions.map(c=>[c,DIVISIONS[c].name]));
 const ORDER=[...EV.divisions];
 try{const st=document.createElement("style");st.textContent=divisionCSS();document.head.appendChild(st)}catch{}
@@ -30,6 +40,7 @@ const RAW25={"BB": "Jeremiah Jones,8B,S1P|Robby Weissinger,7B,S5P|Zack Bisinger,
 const TEST25={"scores":{"xBB0":325,"xBB1":323,"xBB2":323,"xBB3":316,"xBB4":316,"xBB5":314,"xBB6":310,"xBB7":309,"xBB8":305,"xBB9":292,"xBB10":292,"xBB11":290,"xBB12":290,"xBB13":289,"xBB14":288,"xBB15":288,"xBB16":287,"xBB17":285,"xBB18":285,"xBB19":280,"xBB20":276,"xBB21":276,"xBB22":272,"xBB23":271,"xBB24":270,"xBB25":264,"xBB26":264,"xBB27":257,"xBB28":256,"xBB29":253,"xBB30":252,"xBB31":248,"xBB32":242,"xBB33":237,"xBB34":237,"xBB35":235,"xBB36":232,"xBB37":230,"xBB38":228,"xBB39":206,"xBB40":203,"xTR0":295,"xTR1":294,"xTR2":292,"xTR3":292,"xTR4":288,"xTR5":287,"xTR6":286,"xTR7":284,"xTR8":272,"xTR9":272,"xTR10":264,"xTR11":264,"xTR12":260,"xTR13":258,"xTR14":258,"xTR15":254,"xTR16":251,"xTR17":251,"xTR18":250,"xTR19":246,"xTR20":238,"xTR21":236,"xTR22":229,"xTR23":229,"xTR24":225,"xTR25":223,"xTR26":220,"xTR27":194,"xTR28":186,"xTR29":179,"xTR30":179,"xTR31":168,"xTR32":158,"xTR33":123,"xFC0":415,"xFC1":413,"xFC2":412,"xFC3":407,"xFC4":407,"xFC5":405,"xFC6":401,"xFC7":401,"xFC8":397,"xFC9":397,"xFC10":395,"xFC11":391,"xFC12":389,"xFC13":387,"xFC14":371,"xFC15":369,"xFC16":357,"xFC17":346,"xFC18":343,"xFC19":338,"xFC20":310,"xFC21":296,"xBH0":395,"xBH1":381,"xBH2":374,"xBH3":369,"xBH4":366,"xBH5":363,"xBH6":360,"xBH7":357,"xBH8":351,"xBH9":344,"xBH10":322,"xBH11":321,"xBH12":268,"xRC0":374,"xRC1":373,"xRC2":370,"xRC3":369,"xRC4":352,"xRC5":349,"xRC6":343,"xRC7":331,"xRC8":324,"xRC9":321,"xRC10":313,"xRC11":307,"xRC12":303,"xRC13":294,"xRC14":287,"xRC15":273,"xRC16":272},"xs":{"xBB0":12,"xBB1":12,"xBB2":7,"xBB3":12,"xBB4":11,"xBB5":10,"xBB6":8,"xBB7":7,"xBB8":5,"xBB9":7,"xBB10":6,"xBB11":8,"xBB12":6,"xBB13":6,"xBB14":7,"xBB15":3,"xBB16":2,"xBB17":5,"xBB18":5,"xBB19":6,"xBB20":5,"xBB21":5,"xBB22":1,"xBB23":3,"xBB24":3,"xBB25":4,"xBB26":2,"xBB27":3,"xBB28":2,"xBB29":2,"xBB30":2,"xBB31":3,"xBB32":1,"xBB33":2,"xBB34":2,"xBB35":2,"xBB36":0,"xBB37":2,"xBB38":1,"xBB39":2,"xBB40":0,"xTR0":10,"xTR1":4,"xTR2":8,"xTR3":3,"xTR4":7,"xTR5":8,"xTR6":3,"xTR7":4,"xTR8":6,"xTR9":4,"xTR10":4,"xTR11":3,"xTR12":3,"xTR13":2,"xTR14":0,"xTR15":4,"xTR16":1,"xTR17":0,"xTR18":1,"xTR19":0,"xTR20":3,"xTR21":5,"xTR22":2,"xTR23":0,"xTR24":3,"xTR25":2,"xTR26":2,"xTR27":1,"xTR28":0,"xTR29":3,"xTR30":0,"xTR31":0,"xTR32":1,"xTR33":1,"xFC0":55,"xFC1":55,"xFC2":53,"xFC3":49,"xFC4":49,"xFC5":49,"xFC6":46,"xFC7":45,"xFC8":43,"xFC9":42,"xFC10":44,"xFC11":39,"xFC12":36,"xFC13":35,"xFC14":27,"xFC15":25,"xFC16":22,"xFC17":13,"xFC18":18,"xFC19":19,"xFC20":16,"xFC21":8,"xBH0":42,"xBH1":34,"xBH2":24,"xBH3":27,"xBH4":22,"xBH5":22,"xBH6":24,"xBH7":25,"xBH8":20,"xBH9":18,"xBH10":8,"xBH11":7,"xBH12":3,"xRC0":31,"xRC1":27,"xRC2":31,"xRC3":29,"xRC4":21,"xRC5":20,"xRC6":18,"xRC7":20,"xRC8":9,"xRC9":12,"xRC10":12,"xRC11":14,"xRC12":9,"xRC13":9,"xRC14":7,"xRC15":10,"xRC16":4},"seeds":{"BB":["xBB0","xBB1","xBB2","xBB3","xBB4","xBB5","xBB6","xBB7","xBB8","xBB9","xBB10","xBB11","xBB12","xBB13","xBB14","xBB15"],"TR":["xTR0","xTR1","xTR2","xTR3","xTR4","xTR5","xTR6","xTR7","xTR8","xTR9","xTR10","xTR11","xTR12","xTR13","xTR14","xTR15"],"FC":["xFC0","xFC1","xFC2","xFC3","xFC4","xFC5","xFC6","xFC7","xFC8","xFC9","xFC10","xFC11","xFC12","xFC13","xFC14","xFC15"],"BH":["xBH0","xBH1","xBH2","xBH3","xBH4","xBH5","xBH6","xBH7","xBH8","xBH9","xBH10","xBH11","xBH12",null,null,null],"RC":["xRC0","xRC1","xRC2","xRC3","xRC4","xRC5","xRC6","xRC7","xRC8","xRC9","xRC10","xRC11","xRC12","xRC13","xRC14","xRC15"]},"elim":{"BB":{"r0":"xBB0","r1":"xBB8","r2":"xBB11","r3":"xBB3","r4":"xBB2","r5":"xBB5","r6":"xBB6","r7":"xBB14","q0":"xBB0","q1":"xBB11","q2":"xBB2","q3":"xBB14","s0":"xBB0","s1":"xBB2","f":"xBB0","b":"xBB11"},"TR":{"r0":"xTR0","r1":"xTR7","r2":"xTR4","r3":"xTR3","r4":"xTR13","r5":"xTR10","r6":"xTR6","r7":"xTR1","q0":"xTR7","q1":"xTR3","q2":"xTR13","q3":"xTR1","s0":"xTR7","s1":"xTR1","f":"xTR7","b":"xTR3"},"FC":{"r0":"xFC0","r1":"xFC8","r2":"xFC4","r3":"xFC12","r4":"xFC2","r5":"xFC5","r6":"xFC9","r7":"xFC1","q0":"xFC0","q1":"xFC4","q2":"xFC2","q3":"xFC1","s0":"xFC4","s1":"xFC1","f":"xFC1","b":"xFC2"},"BH":{"r1":"xBH8","r2":"xBH4","r3":"xBH3","r5":"xBH5","r6":"xBH6","q0":"xBH0","q1":"xBH4","q2":"xBH2","q3":"xBH6","s0":"xBH0","s1":"xBH6","f":"xBH0","b":"xBH4"},"RC":{"r0":"xRC0","r1":"xRC7","r2":"xRC4","r3":"xRC3","r4":"xRC2","r5":"xRC10","r6":"xRC6","r7":"xRC1","q0":"xRC0","q1":"xRC3","q2":"xRC10","q3":"xRC1","s0":"xRC3","s1":"xRC1","f":"xRC1","b":"xRC0"}}};
 // Archer pools: the real 2026 field, and the 2025 field + results for testing
 const SEASONS={"2026":{label:"2026 Texas Ringer · Dec 4–6, finals Sunday",raw:RAW,times:{...TIMES},pre:""},"2025":{label:"TEST MODE: 2025 Texas Ringer field and results",raw:RAW25,times:TIMES25,pre:"x"}};
+if(EOS_ROSTER)SEASONS[HOME]={label:EV.name+(EV.dates&&EV.dates.start?" · "+new Date(EV.dates.start+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"}):""),raw:null,times:{},pre:"R"};
 let A=[],BY={},season="";
 /* Name case: First letter capital, rest lower, for first and last names (handles hyphens and Mc/Mac names already typed that way).
    Names typed all lower or ALL CAPS are fixed. Two-letter initials like "SK" are kept. */
@@ -42,9 +53,10 @@ const WITHDRAWN=new Set(["sean towey","corbett post","mason travelstead","sawyer
 const MOVED={"julie jones":["TR","BB"]}; /* 2026 archers no longer registered; kept so ids stay stable */
 /* Archers added by the commissioner after the code was published. Stored in league/extra; ids are "E"+position and never reused. */
 let EXTRA=[],extrasLoaded=false;
-function buildPool(sn){season=SEASONS[sn]?sn:"2026";const S=SEASONS[season];A=[];BY={};
+function buildPool(sn){season=SEASONS[sn]?sn:HOME;const S=SEASONS[season];A=[];BY={};
+  if(!S.raw){for(const r of ROSTER){if(!ORDER.includes(r.d))continue;const a={id:r.id,n:nc(r.n),d:r.d,b:r.b||"",tc:r.t||"",t:r.t||"",out:!!r.out};A.push(a);BY[a.id]=a}try{applyBales()}catch{}return}
   for(const d of ORDER){S.raw[d].split("|").forEach((l,i)=>{const [n,b,t]=l.split(",");const mv=sn=="2026"&&MOVED[n.toLowerCase()]&&MOVED[n.toLowerCase()][0]==d?MOVED[n.toLowerCase()][1]:"";const a={id:S.pre+d+i,n:nc(n),d,b,tc:t,t:S.times[t]||"",out:sn=="2026"&&(WITHDRAWN.has(n.toLowerCase())||!!mv),moved:mv};A.push(a);BY[a.id]=a});
-    if(season=="2026")EXTRA.forEach((e,k)=>{if(e.d!=d)return;const a={id:"E"+k,n:nc(e.n),d,b:e.b||"",tc:e.t||"",t:S.times[e.t]||"",out:!!e.out||WITHDRAWN.has(String(e.n).toLowerCase()),added:1};A.push(a);BY[a.id]=a})}try{applyBales()}catch{}}
+    if(season==HOME)EXTRA.forEach((e,k)=>{if(e.d!=d)return;const a={id:"E"+k,n:nc(e.n),d,b:e.b||"",tc:e.t||"",t:S.times[e.t]||"",out:!!e.out||WITHDRAWN.has(String(e.n).toLowerCase()),added:1};A.push(a);BY[a.id]=a})}try{applyBales()}catch{}}
 const cleanExtra=d=>{const L=Array.isArray(d?.list)?d.list:[];return L.slice(0,200).map(e=>({n:String(e?.n||"").trim().slice(0,60),d:ORDER.includes(e?.d)?e.d:"BB",b:String(e?.b||"").slice(0,4).toUpperCase(),t:TIMES[e?.t]?e.t:"",out:!!e?.out})).filter(e=>e.n.length>1)};
 function applyExtra(list){EXTRA=list;const sn=season;buildPool(sn);poolChanged();render(true)}
 /* ---- Projections from past Texas Ringer results (adult divisions, 2024-2025) ---- */
@@ -96,8 +108,12 @@ function histText(id,short){const h=PHIST[id]||[];if(!h.length)return short?"No 
 function projRanks(list){const ps=list.map(t=>[t.id,teamProj(t)]);const R={};ps.forEach(([id,p])=>{R[id]=1+ps.filter(([,q])=>q>p+1e-9).length});return R}
 const ordn=n=>n+(n%100>10&&n%100<14?"th":["th","st","nd","rd"][n%10]||"th");
 const teamProj=t=>t.picks.reduce((s,id)=>s+(id&&PROJ[id]!=null?PROJ[id]*(t.cap==id?CAPX:1):0),0);
-buildPool("2026");
+buildPool(HOME);
 const SLOTS=[...LG.team];
+/* A slot is a division ("BB"), a bow style that takes either youth age class ("BOW:FC"), or "FLEX" */
+const slotOk=(slot,d)=>slot=="FLEX"||slot==d||(String(slot).startsWith("BOW:")&&!!DIVISIONS[d]&&DIVISIONS[d].bow==slot.slice(4));
+const slotName=slot=>slot=="FLEX"?"Flex":String(slot).startsWith("BOW:")?(DIVISIONS[slot.slice(4)]?.short||slot.slice(4)):slot=="TR"?"Trad":slot;
+const slotLong=slot=>slot=="FLEX"?"Flex, any division":String(slot).startsWith("BOW:")?`${DIVISIONS[slot.slice(4)]?.name||slot.slice(4)}, any age class`:DIV[slot];
 /* ---- Auto-picks: at the lock, a withdrawn (or moved) archer still on a team is replaced by a random archer from the same
    division (any division for a Flex spot) who isn't already on that team. Same pick on every screen (seeded by team id + spot).
    A withdrawn captain hands the captaincy to the replacement. Saved teams are never changed; the site just counts the replacement. */
@@ -105,10 +121,10 @@ const apHash=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCod
 /* Auto-pick pool frozen at the field on Fri Dec 4, 10:50 PM, so later adds or withdrawals don't reshuffle other teams. If a chosen archer withdraws later, the next archer in line is used. */
 const AP_POOL=new Set(["aaron dominey|FC", "adam shackelford|FC", "aiden maloy|FC", "alex blizzard|FC", "alex gilliam|RC", "amy booth|BB", "andres molina maturino|RC", "andy love|TR", "angela ma|RC", "belinda hale|TR", "bill decker|TR", "brian king|TR", "caelan shanklin|RC", "carson krahe|FC", "carter pearson|BB", "catalina gnoriega|RC", "chap post|RC", "chase manor|BH", "cheyenne mcbride|BB", "chris barden|BB", "chris monaco|BB", "christine mitchell|BH", "cole ware|FC", "connor goehring|FC", "craig cato|BH", "curtis belew|FC", "dan weiss|BB", "dana lampman|TR", "david day|BB", "donnye mitchell|BH", "earle bateman|BB", "ellie booth|RC", "gene cross|TR", "greg chenoweth|FC", "griffin witty|BH", "hasan el-abid|FC", "hector leon|BB", "jack krengel|RC", "jacob goff|FC", "jason gilliland|BH", "jennifer childress|BB", "jeremiah jones|BB", "jeremy woodruff|FC", "jerry lambert|TR", "jessica gilliland|TR", "jessie rhodes|BB", "jewel blakey|FC", "joel bonner|BH", "john blizzard|FC", "john sligh|TR", "john winker|BB", "jon starks|TR", "jordan sullivan|TR", "joshua poindexter|BH", "josiah herrington|FC", "julian castruita|BH", "julie jones|BB", "justin rokohl|TR", "justin sperlazza|BB", "kevin fontenot|FC", "kevin jensen|BB", "khadijah el-abid|FC", "landry blakey|BB", "lesley winker|BB", "levi harkey|FC", "madelyn yi|RC", "marcel laurens|TR", "marcey house|BH", "matt bowen|BH", "matt hudson|BB", "michael davenport|TR", "michael veitch|TR", "mike wynn|FC", "mollie mcdonald|BB", "naila juarez|FC", "nathan schoeneberg|BB", "nathan shaw|BB", "norelis medina|BB", "paul batchelder|TR", "paul lemoine|TR", "philip barnes|TR", "pierce mcadam|RC", "randall chesnutt|FC", "ray arquette|TR", "ray veuleman|FC", "richard bolton|TR", "richard hall|BB", "riley childress|BB", "roger armendariz|TR", "ryan booth|FC", "sam dornan|RC", "sarah phillips|BH", "scooter farber|BB", "scotty segura|BH", "sherry kessler|TR", "sk jentsch|BB", "spanky brooks|BB", "stephen bonds|FC", "stephen ogden|BH", "steve holbert|FC", "suzi swanson|TR", "taylor duhon|TR", "terra timmerman|BH", "tom calpouzos|BB", "tyler mcdaniel|TR", "tyler toomer|BH", "venugopal kunnavakkam|RC", "vivian wong|RC", "will wallace|FC", "william luo|BB", "zachary sleigh|FC"]);const apIn=a=>AP_POOL.has(String(a.n).toLowerCase()+"|"+a.d);
 function autoPicksFor(t,picks,cap){picks=picks||t.picks;cap=cap===undefined?t.cap:cap;const out={picks:[...picks],cap,auto:{}};
-  if(!locked()||season!="2026")return out;const used=new Set(picks.filter(id=>id&&BY[id]&&!BY[id].out));
-  picks.forEach((id,i)=>{if(!id||!BY[id]||!BY[id].out)return;const c=A.filter(a=>apIn(a)&&!used.has(a.id)&&(SLOTS[i]=="FLEX"||a.d==SLOTS[i])).sort((x,y)=>x.id<y.id?-1:1);if(!c.length)return;
+  if(!locked()||season!=HOME)return out;const used=new Set(picks.filter(id=>id&&BY[id]&&!BY[id].out));
+  picks.forEach((id,i)=>{if(!id||!BY[id]||!BY[id].out)return;const c=A.filter(a=>apIn(a)&&!used.has(a.id)&&slotOk(SLOTS[i],a.d)).sort((x,y)=>x.id<y.id?-1:1);if(!c.length)return;
     let k=apHash(String(t.id||"me")+"|"+i+"|"+id)%c.length,n=0;while(c[k].out&&n<c.length){k=(k+1)%c.length;n++}if(c[k].out)return;const r=c[k];used.add(r.id);out.picks[i]=r.id;out.auto[i]=id;if(cap==id)out.cap=r.id});return out}
-function applyAuto(){const L=locked()&&season=="2026";const one=(t,id)=>{if(!t||!t.picks)return;if(!L){if(t._op){t.picks=t._op;t.cap=t._oc;delete t._op;delete t._oc;delete t._auto}return}if(!t._op){t._op=[...t.picks];t._oc=t.cap}const r=autoPicksFor({id:id??t.id},t._op,t._oc);t.picks=r.picks;t.cap=r.cap;t._auto=r.auto};
+function applyAuto(){const L=locked()&&season==HOME;const one=(t,id)=>{if(!t||!t.picks)return;if(!L){if(t._op){t.picks=t._op;t.cap=t._oc;delete t._op;delete t._oc;delete t._auto}return}if(!t._op){t._op=[...t.picks];t._oc=t.cap}const r=autoPicksFor({id:id??t.id},t._op,t._oc);t.picks=r.picks;t.cap=r.cap;t._auto=r.auto};
   teams.forEach(t=>one(t));one(me,myId||"me")}
 /* ---- League settings: lock time, team, captain and scoring live in js/leagues.js ---- */
 const LOCK=new Date(LG.lockAt);
@@ -130,13 +146,13 @@ const fmt=n=>(Math.round(n*10)/10).toString();
 
 let mode="loading",db=null,fs=null,fa=null,auth=null,authUser=null,myId=null,isAdmin=false,canWrite=true,loadedMine=false,slow=false,authMode="in";
 let me={name:"",picks:Array(7).fill(null),cap:null};
-let teams=[],teamsRaw=[],league={scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"auto",season:"2026",link:"",bbTalk:true},DET={},lastRep="",linkDraft=null,testArm=false,autoT=null,pulling=false;
+let teams=[],teamsRaw=[],league={scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"auto",season:HOME,link:"",bbTalk:true},DET={},lastRep="",linkDraft=null,testArm=false,autoT=null,pulling=false;
 let afilter="ALL",q="",sort="name",pendingSlot=null,cdiv="BB",rdiv="BB",resetArm=false,clearArm=false,pend=false,saveT=null;
 
 const cleanTeam=(d,id)=>{const p=Array.isArray(d?.picks)?d.picks.slice(0,7):[];while(p.length<7)p.push(null);
   const picks=p.map(x=>typeof x=="string"&&BY[x]?x:null);return{id,owner:typeof d?.owner=="string"?d.owner.slice(0,60):"",name:typeof d?.name=="string"?d.name.slice(0,40):"",picks,cap:picks.includes(d?.cap)?d.cap:null,at:typeof d?.at=="number"?d.at:null}};
 const atv=t=>t&&typeof t.at=="number"?t.at:Infinity;
-const cleanLeague=d=>{const sn=SEASONS[d?.season]?d.season:"2026";if(sn!==season){buildPool(sn);poolChanged()}const num=src=>{const o={};if(src&&typeof src=="object")for(const k in src){const v=Number(src[k]);if(BY[k]&&Number.isFinite(v))o[k]=v}return o};
+const cleanLeague=d=>{const sn=SEASONS[d?.season]?d.season:HOME;if(sn!==season){buildPool(sn);poolChanged()}const num=src=>{const o={};if(src&&typeof src=="object")for(const k in src){const v=Number(src[k]);if(BY[k]&&Number.isFinite(v))o[k]=v}return o};
   const seeds={},elim={};
   for(const dv of ORDER){const sd=d?.seeds?.[dv];if(Array.isArray(sd))seeds[dv]=Array.from({length:16},(_,i)=>typeof sd[i]=="string"&&BY[sd[i]]&&BY[sd[i]].d==dv?sd[i]:null);
     const e=d?.elim?.[dv];if(e&&typeof e=="object"){const o={};for(const k of MIDS)if(typeof e[k]=="string"&&BY[e[k]])o[k]=e[k];elim[dv]=o}}
@@ -197,7 +213,7 @@ function lockText(){if(locked())return"Lineups locked";const ms=LOCK-Date.now();
   return"Lineups lock in "+(d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m")}
 function liveHeader(){$("#sub").textContent=SEASONS[season].label;const r=route();
   $("#nav").innerHTML=[["results","Live Scores"],["scoreboard","Big Board"],["bales","Bale Board"]].map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}">${l}</a>`).join("")+`<a href="${ROOT}live/" class="ext">All live events</a>`}
-function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEASONS[season].label+" · "+A.filter(x=>!x.out).length+" archers across 5 adult divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
+function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEASONS[season].label+" · "+A.filter(x=>!x.out).length+" archers across "+ORDER.length+(ORDER.every(d=>DIVISIONS[d]&&DIVISIONS[d].age=="adult")?" adult":"")+" divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
   const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","Rules"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","Rules"]];
   if(isAdmin||mode=="local")tabs.push(["checkin","Check-in"],["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())}${authUser.email?` <small class="acem">(${esc(authUser.email)})</small>`:""} · ${(authUser.providerData||[]).some(p=>p.providerId=="google.com")?`<button class="lnk" data-act="switchacct">Switch Google account</button> · `:""}<button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk${G?" gjoin":""}" href="#team" data-act="wantsignin">${G&&!locked()?"Join the league":"Sign in"}</a>`:"");
@@ -287,10 +303,10 @@ function nameView(){return`<div class="card namebox"><h2>First, name your team</
   <p class="err" id="nf-err" role="alert"></p></div>`}
 function teamView(){if(mode=="shared"&&!authUser)return (isGuest()||showSignin)?signInView(true):welcomeView();if(!named()&&!locked()&&mode!="loading")return nameView();const P=pts(),L=locked(),dis=L||!canWrite||mode=="loading";
   const needCap=!L&&!me.cap&&me.picks.some(Boolean);
-  const rows=SLOTS.map((s,i)=>{const id=me.picks[i],a=id&&BY[id],lab=s=="FLEX"?"Flex":DIV[s];
-    if(!a)return`<li class="slot empty"><span class="num">${i+1}</span><div class="who"><small>${lab}</small><button class="pickbtn" data-act="pick" data-i="${i}" ${dis?"disabled":""}>+ Pick ${s=="FLEX"?"an archer from any division":"a "+DIV[s]+" archer"}</button></div></li>`;
+  const rows=SLOTS.map((s,i)=>{const id=me.picks[i],a=id&&BY[id],bw=String(s).startsWith("BOW:"),lab=s=="FLEX"?"Flex":bw?slotLong(s):DIV[s];
+    if(!a)return`<li class="slot empty"><span class="num">${i+1}</span><div class="who"><small>${lab}</small><button class="pickbtn" data-act="pick" data-i="${i}" ${dis?"disabled":""}>+ Pick ${s=="FLEX"?"an archer from any division":bw?"a "+(DIVISIONS[s.slice(4)]?.name||"")+" archer, either age class":"a "+DIV[s]+" archer"}</button></div></li>`;
     const p=P[id],c=me.cap==id,st=status(id);
-    const ap=me._auto&&me._auto[i]&&BY[me._auto[i]];return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${ap?`<span class="apick">Auto-pick for ${esc(ap.n)} (withdrew)</span>`:""}${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st):"Bale "+a.b+" · "+a.t}</span>${ptsEq(id,c)}`}</div><div class="pts">${p==null?"–":fmt(c?p*CAPX:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?CAPX:1)))}${c?` (${Math.round(PROJ[id]||0)} × ${CAPX})`:""}</small></div>
+    const ap=me._auto&&me._auto[i]&&BY[me._auto[i]];return`<li class="slot${c?" cap":""}"><span class="num">${i+1}</span><div class="who"><small>${lab}${s=="FLEX"||bw?" · "+DIV[a.d]:""}${c?" · Captain":""}</small><b>${esc(a.n)}</b>${ap?`<span class="apick">Auto-pick for ${esc(ap.n)} (withdrew)</span>`:""}${a.out?`<span class="capwarn">${a.moved?"Moved to "+DIV[a.moved]+". Tap":"Withdrawn from the Ringer. Tap"} × and pick someone else${L?"":" before lineups lock"}.</span>`:`<span class="meta">${st?esc(st):"Bale "+a.b+" · "+a.t}</span>${ptsEq(id,c)}`}</div><div class="pts">${p==null?"–":fmt(c?p*CAPX:p)}<small class="pj">proj ${fmt(Math.round((PROJ[id]||0)*(c?CAPX:1)))}${c?` (${Math.round(PROJ[id]||0)} × ${CAPX})`:""}</small></div>
       <div class="acts"><button class="ic${c?" on":""}${needCap?" glow":""}" data-act="cap" data-i="${i}" title="Captain scores ${CAPX}×" aria-label="Make ${esc(a.n)} captain" ${dis?"disabled":""}>C</button><button class="ic" data-act="rm" data-i="${i}" aria-label="Remove ${esc(a.n)}" ${dis?"disabled":""}>×</button></div></li>`}).join("");
   const filled=me.picks.filter(Boolean).length;
   const tw=wallView(true);
@@ -335,7 +351,7 @@ function scoutPanel(a){const c=scoutOf(a);const card=pcFull(a);if(!c)return`<div
 function cardPanel(a){const ac=cardOf(a.n),pc=pcardOf(a.n),both=ac&&pc,t=both?(acTab[a.id]||"ac"):ac?"ac":"pc",src=t=="ac"?ac:pc;
   return`<div class="acx">${both?`<div class="actabs"><button class="${t=="ac"?"on":""}" data-act="actab" data-id="${a.id}" data-t="ac">Archemon card</button><button class="${t=="pc"?"on":""}" data-act="actab" data-id="${a.id}" data-t="pc">Player card</button></div>`:""}<img src="${src}" alt="${t=="ac"?"Archemon":"Player"} card for ${esc(a.n)}" data-act="acbig" data-src="${src}" loading="lazy"><p class="meta sm">${t=="ac"?"2026 Texas Ringer ARCHÉMON Limited Edition":"2026 Texas Ringer player card"} · tap to enlarge</p></div>`}
 function alist(){const P=pts(),o=ownMap(),L=locked(),showOwn=(L||mode=="local")&&teams.length,ql=q.trim().toLowerCase();
-  let xs=A.filter(a=>(afilter=="ALL"||a.d==afilter)&&(!ql||a.n.toLowerCase().includes(ql))&&(!scOnly||scoutOf(a))&&(!acOnly||anyCard(a.n)));
+  let xs=A.filter(a=>(afilter=="ALL"||a.d==afilter||(String(afilter).startsWith("BOW:")&&slotOk(afilter,a.d)))&&(!ql||a.n.toLowerCase().includes(ql))&&(!scOnly||scoutOf(a))&&(!acOnly||anyCard(a.n)));
   xs.sort(sort=="pts"?(a,b)=>(P[b.id]??-1)-(P[a.id]??-1):sort=="proj"?(a,b)=>(PROJ[b.id]||0)-(PROJ[a.id]||0):sort=="time"?(a,b)=>(TORD[a.tc]??9)-(TORD[b.tc]??9)||String(a.b).localeCompare(String(b.b),undefined,{numeric:true})||a.n.localeCompare(b.n):(a,b)=>a.n.localeCompare(b.n));
   if(!xs.length)return`<li class="empty-st">${scOnly&&!ql?"No scouting reports in this division yet.":`No archers match “${esc(q)}”.`}</li>`;
   let lastT=null;const cntT={};if(sort=="time")xs.forEach(a=>{const k=a.t||"Time TBD";cntT[k]=(cntT[k]||0)+(a.out?0:1)});
@@ -344,7 +360,7 @@ function alist(){const P=pts(),o=ownMap(),L=locked(),showOwn=(L||mode=="local")&
     return hdr+`<li class="ar">${av(a.n,"md ara")}<div class="who"><b>${esc(a.n)}</b>${a.out?`<span class="wdpill">${a.moved?"Moved to "+DIV[a.moved]:"Withdrawn"}</span>`:""}<span class="meta"><span class="tag t-${a.d}">${DIV[a.d]}</span>Bale ${a.b} · ${a.t||"flight TBD"}</span><span class="hist">${esc(histText(a.id,true))}</span><button class="scbtn${scShow.has(a.id)?" on":""}" data-act="scrow" data-id="${a.id}" aria-expanded="${scShow.has(a.id)}">Player card <i>${scShow.has(a.id)?"▴":"▾"}</i></button>${anyCard(a.n)?`<button class="scbtn acbtn${cardOf(a.n)?"":" pcb"}${acShow.has(a.id)?" on":""}" data-act="acrow" data-id="${a.id}" aria-expanded="${acShow.has(a.id)}">${cardOf(a.n)?"Archemon card":"Player card"} <i>${acShow.has(a.id)?"▴":"▾"}</i></button>`:""}</div><div class="stat">${st}</div>
     ${a.out?`<button class="add" disabled>${a.moved?"Moved":"Withdrawn"}</button>`:`<button class="add${on?" have":""}" data-act="add" data-id="${a.id}" ${on||L||!canWrite||mode=="loading"||(mode=="shared"&&!authUser)?"disabled":""}>${on?"On team":"Add"}</button>`}${anyCard(a.n)&&acShow.has(a.id)?cardPanel(a):""}${scShow.has(a.id)?scoutPanel(a):""}</li>`}).join("")}
 function archersView(){const cnt=d=>A.filter(a=>a.d==d).length;
-  const ban=pendingSlot!=null?`<p class="note">Choosing for slot ${pendingSlot+1} (${SLOTS[pendingSlot]=="FLEX"?"Flex, any division":DIV[SLOTS[pendingSlot]]}). <a href="#team" data-act="cancelpick">Back to my team</a></p>`:"";
+  const ban=pendingSlot!=null?`<p class="note">Choosing for slot ${pendingSlot+1} (${slotLong(SLOTS[pendingSlot])}). <a href="#team" data-act="cancelpick">Back to my team</a></p>`:"";
   return`<h2>The field</h2>${ban}${(mode!="shared"||authUser)&&!named()&&!locked()?`<p class="note"><a href="#team">Name your team</a> first, then add archers.</p>`:""}${mode=="shared"&&!authUser?`<p class="note"><a href="#team">Sign in</a> to add archers to a team.</p>`:""}<div class="tools"><input type="search" id="q" placeholder="Search archers" value="${esc(q)}" aria-label="Search archers">
   <select id="sort" aria-label="Sort"><option value="name"${sort=="name"?" selected":""}>Sort: name</option><option value="time"${sort=="time"?" selected":""}>Sort: shooting time</option><option value="proj"${sort=="proj"?" selected":""}>Sort: projected points</option><option value="pts"${sort=="pts"?" selected":""}>Sort: fantasy points</option></select></div>
   <div class="chips">${[["ALL","All ("+A.length+")"],...ORDER.map(d=>[d,DIV[d]+" ("+cnt(d)+")"])].map(([d,l])=>`<button class="chip${afilter==d?" on":""}" data-act="filter" data-d="${d}">${l}</button>`).join("")}<button class="chip scchip${scOnly?" on":""}" data-act="sconly" aria-pressed="${scOnly}">★ Scouting reports (${A.filter(a=>scoutOf(a)&&(afilter=="ALL"||a.d==afilter)).length})</button><button class="chip acchip${acOnly?" on":""}" data-act="aconly" aria-pressed="${acOnly}">Cards (${A.filter(a=>anyCard(a.n)&&(afilter=="ALL"||a.d==afilter)).length})</button></div>
@@ -364,12 +380,12 @@ function teamPageView(){const id=decodeURIComponent(location.hash.slice(4));cons
   const tot=teamTotal(t,P),pj=teamProj(t),lv=lfpTeam(t),rk=R[t.id];
   const past=bbHist.length?bbHist[0].r[t.id]:null,mv=past&&rk&&sc?past-rk:0;
   const mine=t.id==myId||t.id=="me";
-  const rows=t.picks.map((pid,i)=>{if(!pid||!BY[pid])return`<div class="tmr empty"><span class="tmslot">${SLOTS[i]=="FLEX"?"Flex":SLOTS[i]=="TR"?"Trad":SLOTS[i]}</span><span class="meta">Empty spot</span></div>`;
+  const rows=t.picks.map((pid,i)=>{if(!pid||!BY[pid])return`<div class="tmr empty"><span class="tmslot">${slotName(SLOTS[i])}</span><span class="meta">Empty spot</span></div>`;
     const a=BY[pid],c=t.cap==pid,m=c?CAPX:1,l=archerLine(pid),q=qNow(pid),mid=q.of&&q.shot&&q.shot<q.of,lf=LF[pid],D=DET[pid];
     const big=P[pid]!=null?fmt(P[pid]*m):mid&&lf?"≈ "+fmt(lf.pts*m):"–";
     const sub=P[pid]!=null?(mid?"banked":"pts"):mid&&lf?"live":"proj "+Math.round((PROJ[pid]||0)*m);
     const brk=D?[D.rank?`Qual #${D.rank} +${D.q}`:"",D.cut?`Top 16 +${D.cut}`:"",D.e?`Wins +${D.e}`:"",c&&D.tot?`Captain ×${CAPX}`:""].filter(Boolean).join(" · "):"";
-    return`<div class="tmr${c?" cap":""}${l.out?" out":""}"><span class="tmslot">${SLOTS[i]=="FLEX"?"Flex":SLOTS[i]=="TR"?"Trad":SLOTS[i]}</span>${av(a.n,"tmav")}
+    return`<div class="tmr${c?" cap":""}${l.out?" out":""}"><span class="tmslot">${slotName(SLOTS[i])}</span>${av(a.n,"tmav")}
       <div class="tmn"><b class="qnm" data-act="pcbig" data-n="${esc(a.n)}" role="button" tabindex="0">${esc(a.n)}</b>${c?' <span class="lvcap">C '+CAPX+'×</span>':""} <span class="tag t-${a.d}">${DSHORT[a.d]}</span>
         ${t._auto&&t._auto[i]&&BY[t._auto[i]]?`<small class="apick">Auto-pick for ${esc(BY[t._auto[i]].n)} (withdrew)</small>`:""}<small class="${l.gold?"gd":l.lv?"lv":""}">${l.lv?"● ":""}${l.t}</small>${ptsEq(pid,c)}</div>
       <div class="tmp"><b class="${P[pid]==null&&mid&&lf?"lfp":""}">${big}</b><small>${sub}</small></div></div>`}).join("");
@@ -394,13 +410,13 @@ const ciClean=d=>{const o={in:{},owe:{},paid:{},card:{}};["in","paid","card"].fo
 function ciStart(){if(ciSub)return;ciSub=true;
   if(mode=="local"||devTest){try{CI=ciClean(JSON.parse(localStorage.getItem(ciLocalKey)||"{}"))}catch{}return}
   if(!db||!isAdmin){ciSub=false;return}
-  fs.onSnapshot(fs.doc(db,"checkin","2026"),d=>{CI=ciClean(d.exists()?d.data():{});ciErr="";if(route()=="checkin")render(true)},e=>{ciErr=e&&e.code=="permission-denied"?"perm":"net";ciSub=false;if(route()=="checkin")render(true)})}
+  fs.onSnapshot(CHECKIN(),d=>{CI=ciClean(d.exists()?d.data():{});ciErr="";if(route()=="checkin")render(true)},e=>{ciErr=e&&e.code=="permission-denied"?"perm":"net";ciSub=false;if(route()=="checkin")render(true)})}
 async function ciSave(field,key,val){const prev=JSON.parse(JSON.stringify(CI));if(val==null)delete CI[field][key];else CI[field][key]=val;render(true);
   if(mode=="local"||devTest){try{localStorage.setItem(ciLocalKey,JSON.stringify(CI))}catch{}return true}
-  try{await fs.setDoc(fs.doc(db,"checkin","2026"),{[field]:{[key]:val==null?fs.deleteField():val},at:Date.now()},{merge:true});return true}
+  try{await fs.setDoc(CHECKIN(),{[field]:{[key]:val==null?fs.deleteField():val},at:Date.now()},{merge:true});return true}
   catch(e){CI=prev;render(true);toast(e&&e.code=="permission-denied"?"Check-in isn't set up yet. See the note at the top of the Check-in page.":"Couldn't save. Check your connection and try again.");return false}}
 async function ciSaveOwe(map){if(mode=="local"||devTest){CI.owe=map;try{localStorage.setItem(ciLocalKey,JSON.stringify(CI))}catch{}render(true);return true}
-  const ref=fs.doc(db,"checkin","2026");try{try{await fs.updateDoc(ref,{owe:map,at:Date.now()})}catch(e){if(e&&e.code=="not-found")await fs.setDoc(ref,{owe:map,at:Date.now()},{merge:true});else throw e}return true}catch(e){toast(e&&e.code=="permission-denied"?"Check-in isn't set up yet. See the note at the top of the Check-in page.":"Couldn't save the money list.");return false}}
+  const ref=CHECKIN();try{try{await fs.updateDoc(ref,{owe:map,at:Date.now()})}catch(e){if(e&&e.code=="not-found")await fs.setDoc(ref,{owe:map,at:Date.now()},{merge:true});else throw e}return true}catch(e){toast(e&&e.code=="permission-denied"?"Check-in isn't set up yet. See the note at the top of the Check-in page.":"Couldn't save the money list.");return false}}
 const ciMoney=v=>"$"+(Math.round(v*100)%100?(+v).toFixed(2):Math.round(v));
 const ciOwes=a=>{const k=nameKey(a.n);return CI.owe[k]&&!CI.paid[k]?CI.owe[k]:0};
 function checkinView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can use check-in.</div>`;ciStart();
@@ -765,7 +781,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
   if(C=="info")body=intro("Everything players see on the Event Info and Prizes tabs.")+schedEditView()+infoEditView();
   else if(C=="players")body=intro("Check teams before the lock, get emails for reminders and prizes, and remove a team if needed.")+check+`${emails}${remove}`;
   else if(C=="series")body=SA().view();
-  else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${season=="2026"?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
+  else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${EOS_ROSTER?rosterView():season==HOME?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
   <div class="imp"><label for="eoslink">Results page</label><div class="row" style="margin:6px 0 10px"><input id="eoslink" type="url" placeholder="https://texasringer.eyesonscore.com/events/2026/" value="${esc(linkDraft??(league.link||FEEDS[season]))}"><button class="btn ghost" data-act="savelink">Save link</button>${league.link?`<a class="btn ghost ext" href="${esc(league.link)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
   ${isFeed(league.link)?`<p class="meta">This page can be read automatically. Pull whenever you like; it only changes what's new.</p>
     <div class="row"><button class="btn" data-act="pull" ${pulling?"disabled":""}>${pulling?"Pulling…":"Pull results now"}</button>
@@ -810,14 +826,14 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
 `+`<p class="meta">Shortcuts: <a href="#" data-act="cmtab" data-t="info">Edit schedule or payouts</a> · <a href="#" data-act="cmtab" data-t="players">Team check</a> · <a href="#" data-act="cmtab" data-t="tools">Lineup lock</a></p>`;
   return`<h2>Commissioner</h2>${status}${nav}<div class="cmbody">${body}</div>`}
 
-async function writeTeam(){if(season!="2026"&&mode=="shared"){setStatus("Test mode is on, so changes aren't saved. Your real 2026 team is safe.");return}if(!named()){setStatus("Your team needs a name (at least 2 characters) before it can be saved.");return}if(mode=="local"){saveLocal();setStatus("Saved in this browser");return}
+async function writeTeam(){if(season!=HOME&&mode=="shared"){setStatus("Test mode is on, so changes aren't saved. Your real 2026 team is safe.");return}if(!named()){setStatus("Your team needs a name (at least 2 characters) before it can be saved.");return}if(mode=="local"){saveLocal();setStatus("Saved in this browser");return}
   if(mode!="shared"||!authUser)return;if(!extrasLoaded){setStatus("Still loading the archer list. Try again in a moment.");return}
-  try{await fs.setDoc(fs.doc(db,"teams",myId),{name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap,owner:ownerName(),at:Date.now()});setStatus("Saved");saveContact()}
+  try{await fs.setDoc(LDOC("teams",myId),{name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap,owner:ownerName(),at:Date.now()});setStatus("Saved");saveContact()}
   catch(e){if(e&&e.code=="permission-denied"){setStatus(locked()?"Lineups are locked, so changes can't be saved.":"Couldn't save. Check that the security rules from firestore.rules are published (setup step 5).")}else setStatus("Couldn't save yet. Check your connection and try again.")}}
 function schedSave(){setStatus("Saving…");clearTimeout(saveT);saveT=setTimeout(writeTeam,700)}
 function setStatus(t){const s=$("#status");if(s)s.textContent=t}
 async function writeLeague(next){if(devTest){devSave({league:next});league=cleanLeague(next);render(true);return true}if(mode=="local"){league=cleanLeague(next);saveLocal();render(true);return true}
-  try{await fs.setDoc(fs.doc(db,"league","state"),next);league=cleanLeague(next);render(true);return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner's email (set in firestore.rules) can post scores.":"Couldn't save. Try again.");return false}}
+  try{await fs.setDoc(LD("state"),next);league=cleanLeague(next);render(true);return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner's email (set in firestore.rules) can post scores.":"Couldn't save. Try again.");return false}}
 /* Test mode on this device only: the commissioner tries the site with 2025 data. Nothing is written to the shared league, so players see no change. */
 let devTest=false,realLeague=null,realLive=null;try{devTest=localStorage.getItem("rfDevTest")=="1"}catch{}
 function devLoad(){try{return JSON.parse(localStorage.getItem("rfDevTestData")||"{}")}catch{return{}}}
@@ -840,9 +856,9 @@ let BALES={},realBales={},balesAt=0,baleRes=null;
 const cleanBales=d=>{const m={};const src=d&&typeof d.map=="object"?d.map:{};Object.entries(src).slice(0,400).forEach(([k,v])=>{const b=String(v?.b||"").toUpperCase().replace(/\s+/g,"").slice(0,4),t=TIMES[v?.t]?v.t:"";if(k&&(b||t))m[String(k).slice(0,80)]={b,t}});return m};
 const balesKey=()=>mode=="local"&&!devTest?"rfBales":"rfDevBales";
 const loadLocalBales=()=>{try{return cleanBales({map:JSON.parse(localStorage.getItem(balesKey())||"{}")})}catch{return{}}};
-function applyBales(){if(season!="2026")return;const S=SEASONS[season];for(const a of A){const o=BALES[nameKey(a.n)];if(!o)continue;if(o.b)a.b=o.b;if(o.t&&TIMES[o.t]){a.tc=o.t;a.t=S.times[o.t]||""}}}
+function applyBales(){if(season!=HOME)return;const S=SEASONS[season];for(const a of A){const o=BALES[nameKey(a.n)];if(!o)continue;if(o.b)a.b=o.b;if(o.t&&TIMES[o.t]){a.tc=o.t;a.t=S.times[o.t]||""}}}
 async function saveBales(map){map=cleanBales({map});if(mode=="local"||devTest){try{localStorage.setItem(balesKey(),JSON.stringify(map))}catch{}BALES=map;balesAt=Date.now();buildPool(season);poolChanged();return true}
-  try{await fs.setDoc(fs.doc(db,"league","bales"),{map,at:Date.now()});return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner can change bales.":"Couldn't save bales. Try again.");return false}}
+  try{await fs.setDoc(LD("bales"),{map,at:Date.now()});return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner can change bales.":"Couldn't save bales. Try again.");return false}}
 /* Paste of the whole Eyes on Score archer list -> every archer's bale and time */
 function parseBalePaste(txt){const out=[];const tm={"02:00 PM":"F2","06:00 PM":"F6","08:00 AM":"S8","12:00 PM":"S12","04:00 PM":"S4"};
   for(const line of String(txt).split(/\n/)){const m=line.match(/^\s*(.+?)\s+(?:Ringer Target|Single Target|Target|Adult|Youth).*?\b(\d{1,2}[A-D])\b.*?(12-0[45]-2026)\s+(\d\d:\d\d [AP]M)/i)||line.match(/^\s*(.+?)\t.*?\t.*?\t(\d{1,2}[A-D])\t(\d\d-\d\d-\d{4})\s+(\d\d:\d\d [AP]M)/);
@@ -854,7 +870,7 @@ function baleDiff(rows){const ch=[],miss=[];for(const r of rows){const a=A.find(
 /* Eyes on Score session text ("Texas Archery College Station, 12-04-2026 02:00 PM") -> shooting time code */
 function eosTime(sess){const m=String(sess||"").match(/(\d{1,2})-(\d{1,2})-(\d{4})\s+(\d{1,2}):(\d{2})\s*(AM|PM)/i);if(!m)return"";
   let h=+m[4]%12+(/pm/i.test(m[6])?12:0);const day=+m[2];const k=(day==4?"F":day==5?"S":"")+(h>12?h-12:h);return TIMES[k]?k:""}
-async function balesFromFeed(pairs){if(season!="2026"||!pairs.length)return;const map={...BALES};let n=0;
+async function balesFromFeed(pairs){if(season!=HOME||!pairs.length)return;const map={...BALES};let n=0;
   for(const [a,b,t] of pairs){let bb=String(b||"").toUpperCase().replace(/\s+/g,"");if(!/^\d{1,2}[A-D]$/.test(bb))bb="";const tt=TIMES[t]?t:"";if((!bb||bb==a.b)&&(!tt||tt==a.tc))continue;const k=nameKey(a.n),o=map[k]||{};map[k]={b:bb||o.b||"",t:tt||o.t||""};n++}
   if(n)await saveBales(map);return n}
 function baleUpdateView(){return`<h3 class="sec">Bales and shooting times</h3><p class="meta">The Bale Board and Archers tab use these. Every Eyes on Score pull (Auto-pull or Pull now) copies bale and shooting-time changes by itself, before and during scoring. You can still paste the Eyes on Score archer list here as a backup.${balesAt?` Last bale update ${ago(balesAt)}.`:""}</p>
@@ -917,7 +933,7 @@ const loadLocalInfo=()=>{try{return cleanInfo(JSON.parse(localStorage.getItem(in
 const info=()=>INFO||{prizes:{1:AWARD_PRIZES[1]||"",2:AWARD_PRIZES[2]||"",3:AWARD_PRIZES[3]||""},pay:PAY_DEFAULT,tent:true,note:""};
 const prizeOf=r=>(info().prizes[r]||"").trim();
 function saveInfo(d){d=cleanInfo(d);if(mode=="local"||devTest){try{localStorage.setItem(infoKey(),JSON.stringify(d))}catch{}INFO=d;return Promise.resolve(true)}
-  return fs.setDoc(fs.doc(db,"league","info"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit this.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("info"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit this.":"Couldn't save. Try again.");return false})}
 const money=n=>n?"$"+n.toLocaleString("en-US"):"–";
 function payoutsView(){const I=info();const any=ORDER.some(d=>I.pay[d]&&I.pay[d].some(Boolean));
   if(!any)return`<p class="meta">Payouts will be posted here.</p>`;
@@ -952,7 +968,7 @@ const loadLocalSched=()=>{try{return cleanSched(JSON.parse(localStorage.getItem(
 const sched=()=>SCHED||SCHED_DEFAULT;
 function saveSched(d){d=cleanSched(d);if(!d)return Promise.resolve(false);
   if(mode=="local"||devTest){try{localStorage.setItem(devSchedKey(),JSON.stringify(d))}catch{}SCHED=d;schedAt=Date.now();return Promise.resolve(true)}
-  return fs.setDoc(fs.doc(db,"league","schedule"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit the schedule.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("schedule"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit the schedule.":"Couldn't save. Try again.");return false})}
 /* Read times like "Fri 2:00 PM" or "9:45 AM" (day taken from the section heading) to tag Now / Up next */
 function schedTimes(){const S=sched(),out=[];const base={fri:[2026,11,4],sat:[2026,11,5],sun:[2026,11,6]};
   S.days.forEach((d,di)=>{const dh=(d.h||"").toLowerCase();const dk=/sun/.test(dh)?"sun":/sat/.test(dh)&&!/fri/.test(dh)?"sat":"fri";
@@ -987,7 +1003,7 @@ let NEWS=[],realNews=[];
 const cleanNews=d=>{const L=Array.isArray(d?.list)?d.list:[];return L.slice(0,60).map(e=>({id:String(e?.id||"").slice(0,20),ic:NEWS_IC.some(x=>x[0]==e?.ic)?e.ic:"📣",h:String(e?.h||"").trim().slice(0,160),sub:String(e?.sub||"").trim().slice(0,120),pin:!!e?.pin,at:+e?.at||0})).filter(e=>e.id&&e.h)};
 const devNews=()=>{try{return cleanNews({list:JSON.parse(localStorage.getItem(mode=="local"&&!devTest?"rfNews":"rfDevNews")||"[]")})}catch{return[]}};
 function saveNews(list){list=cleanNews({list});if(mode=="local"||devTest){try{localStorage.setItem(mode=="local"&&!devTest?"rfNews":"rfDevNews",JSON.stringify(list))}catch{}NEWS=list;render(true);return Promise.resolve(true)}
-  return fs.setDoc(fs.doc(db,"league","news"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can post.":"Couldn't post. Try again.");return false})}
+  return fs.setDoc(LD("news"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can post.":"Couldn't post. Try again.");return false})}
 let newsDraft={ic:"📣",h:"",sub:"",pin:false};
 function newsView(){const L=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at);
   return`<h3 class="sec">Post to "What's happening"</h3><p class="meta">Shows at the top of Live Scores for everyone, in the same style as the automatic updates.${devTest?" Test mode: posts stay on this device.":""}</p>
@@ -997,12 +1013,12 @@ function newsView(){const L=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-
   <label class="cnp"><input type="checkbox" id="cnpin"${newsDraft.pin?" checked":""}> Pin to the top</label><button class="btn" data-act="cnpost">Post</button></div>
   ${L.length?`<div class="cnl">${L.map(n=>`<div class="sfi"><span class="sfic">${n.ic}</span><div><b>${esc(n.h)}</b>${n.pin?' <span class="cnpn">📌 Pinned</span>':""}<small>${esc(n.sub)}${n.sub?" · ":""}${ago(n.at)}</small></div><div class="row" style="margin:0;flex:none"><button class="btn ghost sm" data-act="cnpin" data-id="${n.id}">${n.pin?"Unpin":"Pin"}</button><button class="btn ghost sm" data-act="cndel" data-id="${n.id}">Delete</button></div></div>`).join("")}</div>`:""}`}
 function saveExtra(list){if(mode=="local"||devTest){try{localStorage.setItem("rfExtra",JSON.stringify(list))}catch{}applyExtra(list);return Promise.resolve(true)}
-  return fs.setDoc(fs.doc(db,"league","extra"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can add archers.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("extra"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can add archers.":"Couldn't save. Try again.");return false})}
 function saveLocal(){try{const m={name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap};localStorage.setItem(LS,JSON.stringify({me:m,league}))}catch{}}
 
 function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast("Name your team first");location.hash="team";return}if(me.picks.includes(id))return toast(a.n+" is already on your team");
-  const ok=i=>!me.picks[i]&&(SLOTS[i]==a.d||SLOTS[i]=="FLEX");
-  let i=pendingSlot!=null&&ok(pendingSlot)?pendingSlot:SLOTS.findIndex((s,k)=>s==a.d&&!me.picks[k]);
+  const ok=i=>!me.picks[i]&&slotOk(SLOTS[i],a.d);
+  let i=pendingSlot!=null&&ok(pendingSlot)?pendingSlot:SLOTS.findIndex((s,k)=>s!="FLEX"&&slotOk(s,a.d)&&!me.picks[k]);
   if(i<0)i=SLOTS.findIndex((s,k)=>s=="FLEX"&&!me.picks[k]);
   if(i<0)return toast("No open "+DIV[a.d]+" or Flex spot. Remove someone first.");
   me.picks[i]=id;const back=pendingSlot!=null;pendingSlot=null;schedSave();toast(me.picks.every(Boolean)&&!me.cap?"Team full! Now tap C to pick your captain.":"Added "+a.n+" to slot "+(i+1));
@@ -1086,7 +1102,7 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
   if(act=="rmcancel"){rmArm=null;render(true);return}
   if(act=="rmteam"){const id=b.dataset.id;if(rmArm!=id){rmArm=id;render(true);return}rmArm=null;const t=teams.find(x=>x.id==id),nm=t?(t.name||t.owner||"Team"):"Team";
     if(mode=="local"){if(id=="me"){me={name:"",picks:Array(7).fill(null),cap:null,id:"me"};teams=[me];saveLocal()}else teams=teams.filter(x=>x.id!=id);render(true);toast("Removed "+nm);return}
-    try{await fs.deleteDoc(fs.doc(db,"teams",id));try{await fs.deleteDoc(fs.doc(db,"contacts",id))}catch{}teams=teams.filter(x=>x.id!=id);delete contacts[id];render(true);toast("Removed "+nm)}
+    try{await fs.deleteDoc(LDOC("teams",id));try{await fs.deleteDoc(LDOC("contacts",id))}catch{}teams=teams.filter(x=>x.id!=id);delete contacts[id];render(true);toast("Removed "+nm)}
     catch(e){toast(e&&e.code=="permission-denied"?"Couldn't remove. Check that your email is in the Firestore rules.":"Couldn't remove. Try again.")}return}
   if(act=="delpost"){delPost(b.dataset.p);return}
   if(act=="fullscreen"){try{await document.documentElement.requestFullscreen()}catch{toast("Use your browser's full-screen option (F11)")}return}
@@ -1125,7 +1141,8 @@ document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hi
     rd("[data-sid]","sid",s);rd("[data-xid]","xid",x);
     if(bad)return toast("Fix "+bad+" score"+(bad>1?"s":"")+" that aren't numbers");
     const qr={...league.qr};A.filter(a=>a.d==cdiv).forEach(a=>delete qr[a.id]);if(await writeLeague({...league,scores:s,xs:x,qr}))toast(DIV[cdiv]+" qualification saved")}
-  else if(act=="savelink"){const v=$("#eoslink").value.trim();if(v&&!/^https:\/\//.test(v))return toast("The link should start with https://");linkDraft=null;if(await writeLeague({...league,link:v}))toast(v?"Link saved":"Link removed")}
+  else if(act=="rosterpull"){rosterPull();return}
+  if(act=="savelink"){const v=$("#eoslink").value.trim();if(v&&!/^https:\/\//.test(v))return toast("The link should start with https://");linkDraft=null;if(await writeLeague({...league,link:v}))toast(v?"Link saved":"Link removed")}
   else if(act=="pull")doPull(true);
   else if(act=="import"){const txt=$("#eos").value;if(!txt.trim())return toast("Paste the Eyes on Score page first");const P=parseEOS(txt);const [L,rep]=applyImport(P);lastRep=rep;if(L)await writeLeague(L);render(true)}
   else if(act=="t25"||act=="t26"){if(act=="t26"&&devTest){devOff();return}if(!testArm){testArm=true;render(true);return}testArm=false;lastRep="";const sn=act=="t25"?"2025":"2026";
@@ -1233,7 +1250,7 @@ function devName(){try{const v=localStorage.getItem("rfDevName");if(v)return v}c
 const pullShared=()=>mode=="shared"&&!devTest;
 function pullHolder(){return PULL&&PULL.dev?PULL:null}
 function iHoldPull(){const h=pullHolder();return !pullShared()||!h||h.dev==devId||Date.now()-(h.at||0)>PULL_TAKEOVER}
-async function pullBeat(){if(!pullShared())return;const d={dev:devId,name:devName().slice(0,40),at:Date.now()};PULL=d;try{await fs.setDoc(fs.doc(db,"league","pull"),d)}catch(e){console.warn("pull beat",e&&e.code)}}
+async function pullBeat(){if(!pullShared())return;const d={dev:devId,name:devName().slice(0,40),at:Date.now()};PULL=d;try{await fs.setDoc(LD("pull"),d)}catch(e){console.warn("pull beat",e&&e.code)}}
 function eosSchedule(ms){clearTimeout(eosT);eosNext=Date.now()+ms;eosT=setTimeout(eosTick,ms)}
 async function eosTick(){if(!eosAutoOn()){eosT=null;return}
   if(!iHoldPull()){const h=pullHolder();eosSchedule(Math.max(15e3,Math.min(PULL_FAST,(h.at+PULL_TAKEOVER)-Date.now()+2e3)));if(route()=="commish")render(true);return}
@@ -1257,7 +1274,7 @@ function buildLive(ev){const divs={};
     divs[d]={q,rounds}}
   return{season,divs}}
 async function writeLive(L){const body=JSON.stringify(L.divs);if(live&&live.season==L.season&&JSON.stringify(live.divs)==body)return;const doc={season:L.season,at:Date.now(),divs:body};
-  if(devTest){devSave({live:doc});live=cleanLive(doc);return}if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(fs.doc(db,"league","live"),doc)}catch(e){console.warn("live",e&&e.code)}}
+  if(devTest){devSave({live:doc});live=cleanLive(doc);return}if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(LD("live"),doc)}catch(e){console.warn("live",e&&e.code)}}
 function cleanLive(d){if(!d||!d.divs)return null;try{return{season:String(d.season||""),at:+d.at||0,divs:typeof d.divs=="string"?JSON.parse(d.divs):d.divs}}catch{return null}}
 async function doPullEOS(loud){if(eosPulling||!isAdmin)return false;eosPulling=true;let changed=false;if(route()=="commish")render(true);
   try{const ev=await fetchEOS();window.__balePairs=[];for(const dv of ev.divisions||[]){const d=divName(dv.name);if(!d)continue;for(const q of dv.qualification||[]){if(!q.name||!(q.bale||q.tc))continue;const a=findArcher(d,q.name);if(a)window.__balePairs.push([a,q.bale,q.tc])}}const nb=await balesFromFeed(window.__balePairs);if(nb)changed=true;const [L,h]=applyFeed(ev);eosLast=Date.now();const lv=buildLive(ev);changed=!(live&&live.season==lv.season&&JSON.stringify(live.divs)==JSON.stringify(lv.divs));await writeLive(lv);
@@ -1442,13 +1459,13 @@ function cleanPost(d,id){const at=d&&d.at&&typeof d.at.toMillis=="function"?d.at
   return{id,uid:String(d?.uid||""),name:String(d?.name||"").slice(0,60),team:String(d?.team||"").slice(0,40),text:String(d?.text||"").slice(0,280),at}}
 function savePostsLocal(){try{localStorage.setItem(LSP,JSON.stringify({posts,reacts}))}catch{}}
 async function addPost(text){if(mode=="local"){posts.unshift({id:"p"+Date.now(),uid:"me",name:ownerName()||"You",team:me.name,text,at:Date.now()});savePostsLocal();render(true);return true}
-  try{await fs.addDoc(fs.collection(db,"posts"),{uid:myId,name:ownerName(),team:(me.name||"").slice(0,40),text,at:fs.serverTimestamp()});return true}
+  try{await fs.addDoc(LC("posts"),{uid:myId,name:ownerName(),team:(me.name||"").slice(0,40),text,at:fs.serverTimestamp()});return true}
   catch(e){toast(e&&e.code=="permission-denied"?"Couldn't post. The commissioner needs to update the Firestore rules (setup step 5).":"Couldn't post. Try again.");return false}}
 async function react(pid,k){const id=pid+"_"+uidMe(),cur=reacts.find(x=>x.id==id);
   if(mode=="local"){reacts=reacts.filter(x=>x.id!=id);if(!cur||cur.kind!=k)reacts.push({id,uid:"me",post:pid,kind:k});savePostsLocal();render(true);return}
-  try{if(cur&&cur.kind==k)await fs.deleteDoc(fs.doc(db,"reacts",id));else await fs.setDoc(fs.doc(db,"reacts",id),{uid:myId,post:pid,kind:k})}catch(e){toast("Couldn't react. Try again.")}}
+  try{if(cur&&cur.kind==k)await fs.deleteDoc(LDOC("reacts",id));else await fs.setDoc(LDOC("reacts",id),{uid:myId,post:pid,kind:k})}catch(e){toast("Couldn't react. Try again.")}}
 async function delPost(pid){if(mode=="local"){posts=posts.filter(p=>p.id!=pid);reacts=reacts.filter(r=>r.post!=pid);savePostsLocal();render(true);return}
-  try{await fs.deleteDoc(fs.doc(db,"posts",pid));toast("Post deleted")}catch(e){toast("Couldn't delete that post.")}}
+  try{await fs.deleteDoc(LDOC("posts",pid));toast("Post deleted")}catch(e){toast("Couldn't delete that post.")}}
 
 /* ================= Big Board (TV mode) ================= */
 let bbHist=[];
@@ -1997,8 +2014,8 @@ setInterval(()=>{bbTick();if(route()=="bigboard"||route()=="scoreboard"||route()
 let contacts={},contactSub=null,lastContactKey="";
 const PRIV_NOTE="Your email is only visible to the commissioner, so we can contact winners.";
 async function saveContact(){if(mode!="shared"||!authUser||!authUser.email||!myId)return;const k=authUser.email+"|"+ownerName()+"|"+me.name;if(k==lastContactKey)return;
-  try{await fs.setDoc(fs.doc(db,"contacts",myId),{email:authUser.email,name:ownerName(),team:(me.name||"").slice(0,40),at:Date.now()});lastContactKey=k}catch(e){console.warn("contact",e&&e.code)}}
-function watchContacts(){if(mode!="shared")return;if(isAdmin&&!contactSub){contactSub=fs.onSnapshot(fs.collection(db,"contacts"),s=>{contacts={};s.docs.forEach(d=>{const x=d.data();contacts[d.id]={email:String(x.email||""),name:String(x.name||""),team:String(x.team||"")}});render()},e=>{console.warn("contacts",e&&e.code);contactSub=null})}
+  try{await fs.setDoc(LDOC("contacts",myId),{email:authUser.email,name:ownerName(),team:(me.name||"").slice(0,40),at:Date.now()});lastContactKey=k}catch(e){console.warn("contact",e&&e.code)}}
+function watchContacts(){if(mode!="shared")return;if(isAdmin&&!contactSub){contactSub=fs.onSnapshot(LC("contacts"),s=>{contacts={};s.docs.forEach(d=>{const x=d.data();contacts[d.id]={email:String(x.email||""),name:String(x.name||""),team:String(x.team||"")}});render()},e=>{console.warn("contacts",e&&e.code);contactSub=null})}
   else if(!isAdmin&&contactSub){contactSub();contactSub=null;contacts={}}}
 const emailOf=id=>(contacts[id]&&contacts[id].email)||"";
 let emOpen=false,rmOpen=false,rmArm=null;
@@ -2012,10 +2029,21 @@ async function copyText(t){try{await navigator.clipboard.writeText(t);toast("Cop
   const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Copied. Paste into the BCC line of your email.")}catch{toast("Couldn't copy. Select the emails and copy them yourself.")}ta.remove()}
 
 function startLocal(){if(mode=="shared")return;mode="local";isAdmin=true;
-  try{EXTRA=cleanExtra({list:JSON.parse(localStorage.getItem("rfExtra")||"[]")});extrasLoaded=true;buildPool(season||"2026")}catch{extrasLoaded=true}NEWS=devNews();SCHED=loadLocalSched();INFO=loadLocalInfo();BALES=loadLocalBales();if(Object.keys(BALES).length)buildPool(season||"2026");
+  if(EOS_ROSTER)try{const x=JSON.parse(localStorage.getItem("rfRoster:"+LID)||"{}");ROSTER=JSON.parse(x.list||"[]");rosterAt=+x.at||0}catch{}
+  try{EXTRA=cleanExtra({list:JSON.parse(localStorage.getItem("rfExtra")||"[]")});extrasLoaded=true;buildPool(season||HOME)}catch{extrasLoaded=true}NEWS=devNews();SCHED=loadLocalSched();INFO=loadLocalInfo();BALES=loadLocalBales();if(Object.keys(BALES).length)buildPool(season||HOME);
   try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d){league=cleanLeague(d.league);me=cleanTeam(d.me,"me")}}catch{}
   try{const d=JSON.parse(localStorage.getItem(LSP)||"null");if(d){posts=(d.posts||[]).map(p=>cleanPost(p,p.id));reacts=d.reacts||[]}}catch{}
   me.id="me";teams=[me];render(true)}
+/* ---- Archer list from Eyes on Score (leagues whose roster source is "eos") ---- */
+let rosterMsg="";
+function rosterView(){const n=ROSTER.filter(r=>!r.out).length,o=ROSTER.filter(r=>r.out).length,when=rosterAt?new Date(rosterAt).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+  return`<h3 class="sec">Archer list from Eyes on Score</h3><div class="imp"><p class="meta">${n} archer${n==1?"":"s"} registered${o?` · ${o} withdrawn or moved`:""}${when?" · updated "+esc(when):" · not pulled yet"}. New registrations, withdrawals and division changes come in when you refresh. Teams keep their picks; a withdrawn archer is replaced by auto-pick at the lock.</p>${rosterMsg?`<p class="meta"><b>${esc(rosterMsg)}</b></p>`:""}<div class="row" style="margin:0"><button class="btn" data-act="rosterpull">Refresh archer list</button></div></div>`}
+async function rosterPull(){if(!EOS_ROSTER||!isAdmin)return;rosterMsg="Refreshing…";render(true);
+  try{const F=await fetchRoster({tournamentId:EV.scoring.tournamentId,allowed:EV.divisions});const m=mergeRoster(ROSTER,F);const doc={at:Date.now(),list:JSON.stringify(m.list)};
+    if(mode=="shared"&&!devTest)await fs.setDoc(LD("roster"),doc);else{try{localStorage.setItem("rfRoster:"+LID,JSON.stringify(doc))}catch{}}
+    ROSTER=m.list;rosterAt=doc.at;buildPool(season||HOME);poolChanged();
+    rosterMsg=`Updated: ${F.length} registered${m.added?`, ${m.added} new`:""}${m.moved?`, ${m.moved} changed division`:""}${m.out?`, ${m.out} withdrew`:""}.`}
+  catch(e){rosterMsg="Couldn't refresh: "+((e&&e.message)||e)}render(true)}
 function poolChanged(){buildProj();if(mode=="local"){me=cleanTeam(me,"me");me.id="me";teams=[me];return}
   teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));if(authUser&&loadedMine){adoptMine();overlayMine()}}
 function adoptMine(){const mine=teams.find(t=>t.id==myId);me=mine?{name:mine.name,picks:[...(mine._op||mine.picks)],cap:mine._op?mine._oc:mine.cap}:{name:"",picks:Array(7).fill(null),cap:null}}
@@ -2029,23 +2057,24 @@ buildProj();render(true);
     app=fbApp.initializeApp(firebaseConfig);db=fs.getFirestore(app);auth=fa.getAuth(app)}
   catch(e){clearTimeout(slowT);console.error(e);return startLocal()}
   let teamsLoaded=false;
-  fs.onSnapshot(fs.collection(db,"teams"),s=>{clearTimeout(slowT);teamsRaw=s.docs.map(d=>({id:d.id,data:d.data()}));teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));
+  fs.onSnapshot(LC("teams"),s=>{clearTimeout(slowT);teamsRaw=s.docs.map(d=>({id:d.id,data:d.data()}));teams=teamsRaw.map(t=>cleanTeam(t.data,t.id));
       if(!s.metadata.fromCache)teamsLoaded=true;
       if(authUser&&!loadedMine&&teamsLoaded&&extrasLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
       overlayMine();if(devTest)devTeamsApply();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
-  fs.onSnapshot(fs.doc(db,"league","bales"),s=>{const d=s.exists()?s.data():null;realBales=cleanBales(d);if(devTest)return;BALES=realBales;balesAt=d&&d.at||0;buildPool(season);poolChanged();render()},e=>console.warn("bales",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","pull"),s=>{PULL=s.exists()?s.data():null;if(route()=="commish")render()},e=>console.warn("pull",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","info"),s=>{{const sd=s.exists()?s.data():null;realInfo=cleanInfo(sd);if(realInfo&&!((+(sd&&sd.at)||0)>PAY_AT))realInfo.pay=JSON.parse(JSON.stringify(PAY_DEFAULT))}if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","schedule"),s=>{const d=s.exists()?s.data():null;realSched=cleanSched(d);if(!devTest){SCHED=realSched;schedAt=d&&d.at||0}if(["schedule","commish"].includes(route())&&!schedDraft)render()},e=>console.warn("schedule",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","news"),s=>{realNews=cleanNews(s.exists()?s.data():null);NEWS=devTest?devNews():realNews;if(["results","commish","bigboard","scoreboard"].includes(route()))render()},e=>console.warn("news",e&&e.code));
-  fs.onSnapshot(fs.doc(db,"league","extra"),s=>{const L=cleanExtra(s.exists()?s.data():null);const first=!extrasLoaded;extrasLoaded=true;
+  if(EOS_ROSTER)fs.onSnapshot(LD("roster"),d=>{const x=d.exists()?d.data():{};try{ROSTER=JSON.parse(x.list||"[]")}catch{ROSTER=[]}rosterAt=+x.at||0;buildPool(season||HOME);poolChanged();render(true)},()=>{});
+    fs.onSnapshot(LD("bales"),s=>{const d=s.exists()?s.data():null;realBales=cleanBales(d);if(devTest)return;BALES=realBales;balesAt=d&&d.at||0;buildPool(season);poolChanged();render()},e=>console.warn("bales",e&&e.code));
+  fs.onSnapshot(LD("pull"),s=>{PULL=s.exists()?s.data():null;if(route()=="commish")render()},e=>console.warn("pull",e&&e.code));
+  fs.onSnapshot(LD("info"),s=>{{const sd=s.exists()?s.data():null;realInfo=cleanInfo(sd);if(realInfo&&!((+(sd&&sd.at)||0)>PAY_AT))realInfo.pay=JSON.parse(JSON.stringify(PAY_DEFAULT))}if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
+  fs.onSnapshot(LD("schedule"),s=>{const d=s.exists()?s.data():null;realSched=cleanSched(d);if(!devTest){SCHED=realSched;schedAt=d&&d.at||0}if(["schedule","commish"].includes(route())&&!schedDraft)render()},e=>console.warn("schedule",e&&e.code));
+  fs.onSnapshot(LD("news"),s=>{realNews=cleanNews(s.exists()?s.data():null);NEWS=devTest?devNews():realNews;if(["results","commish","bigboard","scoreboard"].includes(route()))render()},e=>console.warn("news",e&&e.code));
+  fs.onSnapshot(LD("extra"),s=>{const L=cleanExtra(s.exists()?s.data():null);const first=!extrasLoaded;extrasLoaded=true;
       if(first||JSON.stringify(L)!=JSON.stringify(EXTRA))applyExtra(L);
       if(authUser&&!loadedMine&&teamsLoaded){loadedMine=true;adoptMine();overlayMine();render()}},e=>{console.warn("extra",e&&e.code);extrasLoaded=true});
-  fs.onSnapshot(fs.doc(db,"league","state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=cleanLeague(realLeague);render()},e=>console.error(e));
-  fs.onSnapshot(fs.doc(db,"league","live"),s=>{realLive=s.exists()?s.data():null;if(devTest)return;live=cleanLive(realLive);if(["results","live","bigboard","scoreboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
-  fs.onSnapshot(fs.query(fs.collection(db,"posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
-  fs.onSnapshot(fs.collection(db,"reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
+  fs.onSnapshot(LD("state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=cleanLeague(realLeague);render()},e=>console.error(e));
+  fs.onSnapshot(LD("live"),s=>{realLive=s.exists()?s.data():null;if(devTest)return;live=cleanLive(realLive);if(["results","live","bigboard","scoreboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
+  fs.onSnapshot(fs.query(LC("posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
+  fs.onSnapshot(LC("reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
   fa.onAuthStateChanged(auth,u=>{authUser=u;myId=u?u.uid:null;loadedMine=false;
     isAdmin=!!(u&&u.emailVerified&&u.email&&COMMISSIONER_EMAILS.map(x=>x.toLowerCase()).includes(u.email.toLowerCase()));try{localStorage.setItem("rfCommish",isAdmin?"1":"0");window.dispatchEvent(new Event("rfcommish"))}catch{}
     if(u&&teamsLoaded){loadedMine=true;adoptMine();overlayMine()}
