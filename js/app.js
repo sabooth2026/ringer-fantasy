@@ -741,7 +741,7 @@ function extraView(){const tOpt=v=>Object.entries(TIMES).map(([k,l])=>`<option v
 /* The Ringer Series tab on the Commissioner screen (js/series-admin.js) */
 let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
-function commishView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can post results.</div>`;
+function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
   const real=teams.filter(t=>t.picks.some(Boolean)||t.name);const noCap=real.filter(t=>!t.cap),short=real.filter(t=>t.picks.filter(Boolean).length<7),noName=real.filter(t=>!(t.name||"").trim()),wd=real.filter(t=>t.picks.some(id=>id&&BY[id]&&BY[id].out));
   const tn=t=>esc(t.name||t.owner||"Unnamed team");
@@ -2045,7 +2045,7 @@ buildProj();render(true);
   fs.onSnapshot(fs.query(fs.collection(db,"posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
   fs.onSnapshot(fs.collection(db,"reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
   fa.onAuthStateChanged(auth,u=>{authUser=u;myId=u?u.uid:null;loadedMine=false;
-    isAdmin=!!(u&&u.emailVerified&&u.email&&COMMISSIONER_EMAILS.map(x=>x.toLowerCase()).includes(u.email.toLowerCase()));
+    isAdmin=!!(u&&u.emailVerified&&u.email&&COMMISSIONER_EMAILS.map(x=>x.toLowerCase()).includes(u.email.toLowerCase()));try{localStorage.setItem("rfCommish",isAdmin?"1":"0");window.dispatchEvent(new Event("rfcommish"))}catch{}
     if(u&&teamsLoaded){loadedMine=true;adoptMine();overlayMine()}
     if(mode=="loading")mode="shared";
     if(u&&me.name)setTimeout(saveContact,500);watchContacts();

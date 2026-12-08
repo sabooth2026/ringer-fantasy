@@ -66,3 +66,5 @@ h2{font-size:clamp(32px,4.6vw,48px);margin-bottom:14px}
 .btn:hover{background:#1a1a1a}.btn.red{background:var(--red);border-color:var(--red)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 footer{color:var(--mut);font-size:14px}
+.ft{display:flex;justify-content:space-between;gap:10px 20px;flex-wrap:wrap;align-items:center}
+.cmlogin{color:#77777d;font-size:13px;text-decoration:none;margin-left:auto}.cmlogin:hover{color:#fff;text-decoration:underline}
