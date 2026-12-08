@@ -12,6 +12,11 @@ import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC } from "./series-core.js";
 
+/* A stop's registration link, only if it is a real web address */
+const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
+const canRegister = s => !!regLink(s) && (s.status || "upcoming") == "upcoming";
+
+
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const SID = Object.keys(SERIES)[0];
 const POLL_MS = 15e3, HUB_MS = 30e3;
@@ -136,7 +141,7 @@ function stopView(id) {
   return `<a class="back" href="#">← All live events</a>
     <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
-    <div class="btns"><a class="btn" href="#tv/${esc(id)}">📺 Big board</a><a class="btn" href="../series/#board">Series standings</a></div>
+    <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a><a class="btn" href="../series/#board">Series standings</a></div>
     ${b && b.err && !ev ? `<p class="empty">${esc(b.err)}</p>` : !ev ? `<p class="meta">Loading scores…</p>` : !divs.length ? `<p class="empty">No scores yet. They'll appear here as soon as archers start shooting.</p>` : `
     ${fol.length ? `<h3 class="sh">★ Following</h3>${table(fol, null, true)}` : `<p class="meta">Tap ☆ next to an archer to follow them. They'll stay pinned at the top.</p>`}
     <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.length}</span></button>`).join("")}</div>

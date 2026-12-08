@@ -28,6 +28,35 @@ export async function eos2Get(path) {
   return j.data;
 }
 
+/* Every public tournament whose name contains the search words (live, upcoming and finished),
+   for the commissioner to pick from. Live events first, then upcoming (soonest first), then finished (newest first).
+   Only "live"-source tournaments: the pre-2026 archive copies can't be scored live. */
+export async function searchTournaments(q, get = eos2Get) {
+  q = String(q || "").trim(); if (!q) return [];
+  const one = async st => {
+    const got = [];
+    for (let page = 1; page <= 3; page++) {
+      const d = await get(`/tournaments/public?status=${st}&search=${encodeURIComponent(q)}&page=${page}&limit=20`);
+      const items = (d && d.items) || []; got.push(...items.map(x => ({ ...x, _st: st })));
+      if (items.length < 20) break;
+    }
+    return got;
+  };
+  const all = (await Promise.all(["live", "upcoming", "completed"].map(st => one(st).catch(e => { if (st == "upcoming") throw e; return []; })))).flat();
+  const seen = new Set(), out = [];
+  for (const x of all) {
+    if (x.source && x.source != "live") continue;
+    const id = String(x.id); if (seen.has(id)) continue; seen.add(id);
+    out.push({ id, name: String(x.tournamentName || "").trim(), date: String(x.startDate || "").slice(0, 10),
+               phase: x._st, club: String(x.clubName || x.venue || "").trim() });
+  }
+  const rank = { live: 0, upcoming: 1, completed: 2 };
+  return out.sort((a, b) => rank[a.phase] - rank[b.phase] || (a.phase == "completed" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
+}
+
+/* Eyes on Score's own registration page for a tournament (new server) */
+export const eos2RegisterUrl = id => `https://www.eyesonscore.online/register/${encodeURIComponent(id)}`;
+
 /* Finds a public tournament's id by its exact name */
 export async function findTournamentId(name, get = eos2Get) {
   const want = String(name || "").trim().toLowerCase();

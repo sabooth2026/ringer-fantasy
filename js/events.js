@@ -101,6 +101,7 @@ export const SERIES = {
     ageRule: "on-the-day", /* a score counts in the age class the archer shot it in */
     round: null,           /* the round every host shoots: to be decided */
     perVenueLimit: null,   /* how many scores per venue may count: to be decided */
+    nationalRecords: false, /* national records can't be set or broken at a series stop: never flag or show them */
   },
 };
 

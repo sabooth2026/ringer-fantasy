@@ -11,16 +11,16 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, matchDivision } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
-import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2 } from "./scoring/eos2.js";
+import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2, searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
 const PROVIDERS = { eos2: "Eyes on Score (new server)", eos: "Eyes on Score (old server)" };
 import { ALIAS_DOC, nameKey, canonKey, looksSame } from "./series-core.js";
 
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
-const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "",
+const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
                        divs: [...CFG.divisions], status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
-const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "divs", "status"];
+const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
 const LOCAL_KEY = "rfSeriesLocal";
 
@@ -45,7 +45,13 @@ const css = `
 .srnames .who{display:grid;gap:2px}.srnames .who span{font-size:13px;color:#aaa}
 .srman{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.srman label{display:grid;gap:4px;font-size:13px;color:#bbb}
 .srman input{font:inherit;font-size:15px;padding:8px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#fff}
-@media(max-width:640px){.srman{grid-template-columns:1fr}}`;
+.srfind{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.srpick{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-height:340px;overflow:auto}
+.srpick button{width:100%;text-align:left;font:inherit;background:#15151b;color:#fff;border:1px solid #3a3a44;border-radius:10px;padding:9px 12px;cursor:pointer;display:grid;gap:2px}
+.srpick button:hover,.srpick button:focus{border-color:#e70000;background:#1e1414}.srpick b{font-size:15px}.srpick span{font-size:12px;color:#aaa}
+.srpick .ph{font-size:11px;font-weight:800;letter-spacing:1px;border-radius:99px;padding:1px 7px;margin-right:6px}.ph.live{background:#c40000;color:#fff}.ph.upcoming{background:#2a2a33;color:#ccc}.ph.completed{background:#1f5f3a;color:#fff}
+.srlinked{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid #2f9e5b;background:#0f1a13;border-radius:10px;padding:9px 12px;margin-top:10px}
+@media(max-width:640px){.srman,.srfind{grid-template-columns:1fr}}`;
 const AUTO_MS = 2 * 60e3;
 
 export function createSeriesAdmin(dep) {
@@ -54,6 +60,7 @@ export function createSeriesAdmin(dep) {
   let draft = null, editId = null, armDel = null, busy = {}, msg = {};
   let autoOn = (() => { try { return localStorage.getItem("rfSeriesAuto") == "1" } catch { return false } })(), autoT = null, autoLast = 0, autoErr = "";
   let namesOpen = false, nameMsg = "";
+  let found = null; /* tournament search in the stop form: { q, list, busy, err } */
   const esc = dep.esc;
 
   try { const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st); } catch {}
@@ -62,6 +69,7 @@ export function createSeriesAdmin(dep) {
   /* Keep what's typed in the form across screen refreshes */
   document.addEventListener("input", e => { if (draft && e.target.closest && e.target.closest("#srform")) readForm(); });
   document.addEventListener("change", e => { if (draft && e.target.closest && e.target.closest("#srform")) readForm(); });
+  document.addEventListener("keydown", e => { if (e.key == "Enter" && draft && e.target && e.target.name == "tname" && e.target.closest("#srform")) { e.preventDefault(); readForm(); e.target.blur(); search(); } });
 
   const local = () => { try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}") } catch { return {} } };
   const saveLocal = o => { try { localStorage.setItem(LOCAL_KEY, JSON.stringify(o)) } catch {} };
@@ -107,6 +115,38 @@ export function createSeriesAdmin(dep) {
     return `<div class="srres">Scores pulled ${esc(when)}: ${parts.length ? parts.join("") : "no matching divisions"}</div>`;
   }
 
+  function findView() {
+    if (!found || found.busy) return "";
+    if (found.err) return `<p class="srmsg bad">${esc(found.err)}</p>`;
+    if (!found.list.length) return `<p class="srmsg bad">No public tournaments match “${esc(found.q)}”. Try fewer words, or ask the host to make the tournament public.</p>`;
+    const PH = { live: "LIVE", upcoming: "UPCOMING", completed: "FINISHED" };
+    return `<p class="meta" style="margin:10px 0 0">${found.list.length} match${found.list.length == 1 ? "" : "es"} for “${esc(found.q)}”. Click the right one:</p>
+      <ul class="srpick">${found.list.map(t => `<li><button data-act="srpick" data-tid="${esc(t.id)}" data-tname="${esc(t.name)}" data-date="${esc(t.date)}">
+        <b>${esc(t.name)}</b><span><span class="ph ${esc(t.phase)}">${PH[t.phase] || ""}</span>${esc(fmtDate(t.date))}${t.club ? " · " + esc(t.club) : ""} · ID ${esc(t.id)}</span></button></li>`).join("")}</ul>`;
+  }
+
+  async function search() {
+    readForm();
+    const q = String(draft && draft.tname || "").trim();
+    if (!q) { found = { q, list: [], err: "Type part of the tournament name first." }; dep.rerender(); return; }
+    found = { q, list: [], busy: true }; dep.rerender();
+    try {
+      if (draft.provider == "eos2") found = { q, list: await searchTournaments(q) };
+      else { const tid = await findTournamentId(q, dep.post); found = { q, list: [{ id: String(tid), name: q, date: "", phase: "", club: "" }] }; }
+    } catch (e) { found = { q, list: [], err: ((e && e.message) || "Search failed") + "." }; }
+    dep.rerender();
+  }
+
+  function pick(el) {
+    readForm();
+    const tid = el.dataset.tid, tname = el.dataset.tname, prevAuto = draft.tid && draft.regUrl == eos2RegisterUrl(draft.tid);
+    draft.tid = tid; draft.tname = tname; draft.tlinked = tname;
+    if (!draft.date && el.dataset.date) draft.date = el.dataset.date;
+    if (!String(draft.name || "").trim()) draft.name = tname;
+    if (draft.provider == "eos2" && (!String(draft.regUrl || "").trim() || prevAuto)) draft.regUrl = eos2RegisterUrl(tid);
+    found = null; dep.rerender();
+  }
+
   function formView() {
     const d = draft, isNew = !editId;
     const opt = (v, l, cur) => `<option value="${v}"${cur == v ? " selected" : ""}>${l}</option>`;
@@ -117,11 +157,15 @@ export function createSeriesAdmin(dep) {
       <div class="g2">${inp("city", "City", 'maxlength="60"')}${inp("state", "State", 'maxlength="2" placeholder="TX" style="text-transform:uppercase"')}
         <label>Date<input type="date" name="date" value="${esc(d.date || "")}"></label>
         <label>Status<select name="status">${Object.entries(STATUS).map(([v, l]) => opt(v, l, d.status)).join("")}</select></label></div>
-      <fieldset><legend>Scoring</legend><div class="g2">
-        <label>Scoring system<select name="provider">${Object.entries(PROVIDERS).map(([v, l]) => opt(v, l, d.provider)).join("")}</select></label>
-        ${inp("tid", "Tournament ID", 'placeholder="from the host or Eyes on Score"')}
-        ${inp("tname", "…or exact tournament name", 'placeholder="as it appears on Eyes on Score"')}</div>
-        <p class="meta" style="margin:8px 0 0">Give the ID if you have it (on the new server it's the number in the tournament's web address, e.g. eyesonscore.online/…/<b>54</b>). With only the name, use <b>Find ID</b> after saving. The host must make the tournament public.</p></fieldset>
+      <fieldset><legend>Scoring and registration</legend>
+        <label style="max-width:320px">Scoring system<select name="provider">${Object.entries(PROVIDERS).map(([v, l]) => opt(v, l, d.provider)).join("")}</select></label>
+        <input type="hidden" name="tid" value="${esc(d.tid || "")}">
+        <div class="srfind" style="margin-top:10px">${inp("tname", "Tournament on Eyes on Score", 'placeholder="Type part of the name, e.g. Ringer" autocomplete="off"')}
+          <button class="btn" data-act="srsearch"${found && found.busy ? " disabled" : ""}>${found && found.busy ? "Searching…" : "🔍 Find"}</button></div>
+        ${d.tid ? `<div class="srlinked">✅ <span>Linked to <b>${esc(d.tlinked || d.tname || "tournament")}</b> <span class="meta">(ID ${esc(d.tid)})</span></span><button class="btn ghost sm" data-act="srunlink">Change</button></div>` : ""}
+        ${findView()}
+        <label style="margin-top:12px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url" autocomplete="off"></label>
+        <p class="meta" style="margin:6px 0 0">Type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in its Eyes on Score registration page; paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
       <fieldset><legend>Divisions at this stop</legend><div class="srchk">${CFG.divisions.map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
       <fieldset class="srpriv"><legend>Host contact · only you can see this</legend><div class="g2">
         ${inp("hname", "Name", 'maxlength="80"')}${inp("hemail", "Email", 'type="email" maxlength="120"')}${inp("hphone", "Phone", 'type="tel" maxlength="30"')}</div>
@@ -138,10 +182,10 @@ export function createSeriesAdmin(dep) {
     return `<li class="srstop"><div class="srh"><div><b>${esc(s.name || "Unnamed stop")}</b><div class="meta">${esc(fmtDate(s.date))}${where(s) ? " · " + esc(where(s)) : ""}</div></div>
       <span class="srst ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}${s.status == "final" ? " 🔒" : ""}</span></div>
       <div class="srdivs">${(s.divs || []).map(c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`).join("")}</div>
-      <div class="meta">${esc(PROVIDERS[s.provider] || PROVIDERS.eos)}: ${s.tid ? `ID <code>${esc(s.tid)}</code>` : s.tname ? `“${esc(s.tname)}” (no ID yet)` : "not linked yet"}${host ? ` · Host: ${host}` : ""}</div>
+      <div class="meta">${esc(PROVIDERS[s.provider] || PROVIDERS.eos)}: ${s.tid ? `ID <code>${esc(s.tid)}</code>` : s.tname ? `“${esc(s.tname)}” (no ID yet)` : "not linked yet"}${s.regUrl ? ` · <a href="${esc(s.regUrl)}" target="_blank" rel="noopener">Registration link</a>` : " · no registration link"}${host ? ` · Host: ${host}` : ""}</div>
       ${resultSummary(s.id)}${m ? `<p class="srmsg${m.bad ? " bad" : ""}">${esc(m.t)}</p>` : ""}
       <div class="row" style="margin:0;flex-wrap:wrap">
-        ${!s.tid && s.tname ? `<button class="btn ghost sm" data-act="srfind" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>Find ID</button>` : ""}
+        ${!s.tid && s.tname ? `<button class="btn ghost sm" data-act="srfind" data-id="${esc(s.id)}">Find tournament</button>` : ""}
         ${canPull ? `<button class="btn ghost sm" data-act="srpull" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>${busy[s.id] ? "Pulling…" : "Pull scores now"}</button>` : ""}
         <a class="btn ghost sm" href="${new URL("../series/#tv/", import.meta.url).href}${esc(s.id)}" target="_blank" rel="noopener">📺 Big board</a>
         <button class="btn ghost sm" data-act="sredit" data-id="${esc(s.id)}">Edit</button>
@@ -167,12 +211,17 @@ export function createSeriesAdmin(dep) {
     if (!d.date) return "Pick the date.";
     if (d.state && !/^[A-Za-z]{2}$/.test(d.state.trim())) return "Use the 2-letter state code, like TX.";
     if (!d.divs.length) return "Pick at least one division.";
+    if (String(d.regUrl || "").trim()) {
+      let u = String(d.regUrl).trim(); if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+      try { const x = new URL(u); if (!/^https?:$/.test(x.protocol) || !x.hostname.includes(".")) throw 0; d.regUrl = x.href; } catch { return "The registration link doesn't look like a web address."; }
+    }
     if (d.hemail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.hemail.trim())) return "The host email doesn't look right.";
     return "";
   }
 
   async function save() {
     readForm();
+    if (draft.tid && draft.tlinked) draft.tname = draft.tlinked;
     const v = validate(draft); if (v) { msg.form = v; dep.rerender(); return; }
     msg.form = ""; busy.save = true; dep.rerender();
     const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? draft.divs : String(draft[k] || "").trim());
@@ -346,13 +395,16 @@ export function createSeriesAdmin(dep) {
   /* Returns true when it handled the click */
   function act(a, el) {
     const id = el && el.dataset ? el.dataset.id : null;
-    if (a == "sradd") { draft = BLANK(); editId = null; msg.form = ""; dep.rerender(); return true; }
-    if (a == "srcancel") { draft = null; editId = null; msg.form = ""; dep.rerender(); return true; }
+    if (a == "sradd") { found = null; draft = BLANK(); editId = null; msg.form = ""; dep.rerender(); return true; }
+    if (a == "srcancel") { found = null; draft = null; editId = null; msg.form = ""; dep.rerender(); return true; }
     if (a == "srsave") { save(); return true; }
-    if (a == "sredit") { const s = stops.find(x => x.id == id); if (!s) return true; draft = { ...BLANK(), ...s, ...(priv[id] || {}) }; draft.divs = [...(s.divs || [])]; editId = id; msg.form = ""; dep.rerender(); scrollTo(0, 0); return true; }
+    if (a == "sredit") { found = null; const s = stops.find(x => x.id == id); if (!s) return true; draft = { ...BLANK(), ...s, ...(priv[id] || {}) }; draft.divs = [...(s.divs || [])]; draft.tlinked = s.tid ? s.tname : ""; editId = id; msg.form = ""; dep.rerender(); scrollTo(0, 0); return true; }
     if (a == "srdel") { if (armDel == id) del(id); else { armDel = id; dep.rerender(); } return true; }
     if (a == "srdelno") { armDel = null; dep.rerender(); return true; }
-    if (a == "srfind") { find(id); return true; }
+    if (a == "srfind") { const s = stops.find(x => x.id == id); if (!s) return true; draft = { ...BLANK(), ...s, ...(priv[id] || {}) }; draft.divs = [...(s.divs || [])]; draft.tlinked = s.tid ? s.tname : ""; editId = id; msg.form = ""; found = null; scrollTo(0, 0); search(); return true; }
+    if (a == "srsearch") { search(); return true; }
+    if (a == "srpick") { pick(el); return true; }
+    if (a == "srunlink") { readForm(); draft.tid = ""; found = null; dep.rerender(); setTimeout(() => { const i = document.querySelector('#srform [name="tname"]'); if (i) { i.focus(); i.select(); } }, 0); return true; }
     if (a == "srpull") { pull(id); return true; }
     if (a == "srauto") { setAuto(!autoOn); return true; }
     if (a == "srmerge") { namesOpen = true; merge(el.dataset.from, el.dataset.to, el.dataset.show); return true; }
