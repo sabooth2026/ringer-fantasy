@@ -39,6 +39,39 @@ export const LEAGUES = {
                     roster: { source: "eos" }, data: "league", photos: false }, */
 };
 
-/* The league the fantasy pages show (until the fantasy home page lists them all) */
+/* The league these pages show. The fantasy loader (js/fantasy-boot.js) picks it from the
+   address (/fantasy/?league=<id>) and hands it over as window.__LEAGUE before the app starts. */
 export const CURRENT_LEAGUE = "ringer-2026";
-export const currentLeague = () => LEAGUES[CURRENT_LEAGUE];
+export const currentLeague = () => (typeof window != "undefined" && window.__LEAGUE) || { ...LEAGUES[CURRENT_LEAGUE], id: CURRENT_LEAGUE };
+
+/* Divisions each kind of event runs, used as defaults on the Create League form */
+export const KIND_DIVISIONS = {
+  ringer: ["BB", "TR", "FC", "BH", "RC"],
+  nextgen: ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"],
+};
+
+/* A league saved from the Commissioner screen (Firestore leagues/<id>) -> settings the app uses.
+   The saved document holds:
+   { name, kind, status: "draft"|"open"|"final", lockAt (timestamp), teamSize, team: [...slots], captain,
+     prizes: {1,2,3}, photos, event: { name, season, start, end, divisions: [...], provider: "eos2", tournamentId } } */
+export function leagueFromDoc(id, d) {
+  const ev = d.event || {};
+  const lockAt = d.lockAt && typeof d.lockAt.toDate == "function" ? d.lockAt.toDate().toISOString()
+    : d.lockAt && d.lockAt.seconds ? new Date(d.lockAt.seconds * 1000).toISOString() : String(d.lockAt || "");
+  const kind = d.kind == "nextgen" ? "nextgen" : "ringer";
+  const team = Array.isArray(d.team) && d.team.length ? d.team.map(String) : TEAM_TEMPLATES[kind];
+  return {
+    id, name: String(d.name || id), kind, status: d.status || "draft", lockAt,
+    team, captain: +d.captain > 0 ? +d.captain : 1.5,
+    scoring: { ...RINGER_SCORING, ...(d.scoring || {}) },
+    roster: { source: "eos" }, data: "league", photos: d.photos !== false && kind != "nextgen" ? true : !!d.photos,
+    prizes: d.prizes || {},
+    eventDef: {
+      name: String(ev.name || d.name || ""), kind, season: String(ev.season || (ev.start || "").slice(0, 4) || ""),
+      dates: { start: ev.start || "", end: ev.end || ev.start || "" },
+      divisions: Array.isArray(ev.divisions) && ev.divisions.length ? ev.divisions : KIND_DIVISIONS[kind],
+      pay: ev.pay || {}, elimAt: ev.elimAt || {},
+      scoring: { provider: ev.provider || "eos2", name: String(ev.name || ""), tournamentId: String(ev.tournamentId || "") },
+    },
+  };
+}

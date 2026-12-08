@@ -3,12 +3,14 @@ import {EOS_API,EOS_KEY,eosRows,findTournamentId,fetchEvent as eosFetchEvent} fr
 import {createSeriesAdmin} from "./series-admin.js";
 import {currentLeague,CURRENT_LEAGUE} from "./leagues.js";
 import {fetchRoster,mergeRoster} from "./roster.js";
+import {fetchEvent as eos2FetchEvent} from "./scoring/eos2.js";
+import {createLeagueAdmin} from "./league-admin.js";
 /* ===== Texas Ringer site app (shared by texasringer.live/ and /live/) =====
    ROOT points at the site's top folder, so images load from any page. */
 const ROOT=new URL("../",import.meta.url).href;
 const SITE=document.documentElement.dataset.site||"fantasy";
 const LG=currentLeague(); /* the fantasy league these pages show (js/leagues.js) */
-const LID=CURRENT_LEAGUE,LEGACY=LG.data=="legacy";
+const LID=LG.id||CURRENT_LEAGUE,LEGACY=LG.data=="legacy";
 /* Where this league's data lives. The 2026 league keeps its original places; every new league gets its own space under leagues/<id>/ */
 const LD=name=>LEGACY?fs.doc(db,"league",name):fs.doc(db,"leagues",LID,"league",name);          // league documents (state, live, info...)
 const LC=col=>LEGACY?fs.collection(db,col):fs.collection(db,"leagues",LID,col);                // teams, posts, reacts, contacts
@@ -20,7 +22,7 @@ const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
 const COMMISSIONER_EMAILS=Array.isArray(CFG.commissionerEmails)?CFG.commissionerEmails:[];
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
 /* Divisions, payouts and scoring settings live in js/events.js */
-const EV=EVENTS[LG.event]||EVENTS["ringer-2026"];
+const EV=LG.eventDef||EVENTS[LG.event]||EVENTS["ringer-2026"]; /* leagues made on the Commissioner screen carry their own event */
 const HOME=String(EV.season||"2026"); /* the season this league plays (test mode can switch to 2025) */
 const EOS_ROSTER=LG.roster&&LG.roster.source=="eos"; /* archer list from Eyes on Score registrations */
 let ROSTER=[],rosterAt=0;
@@ -138,7 +140,7 @@ const RLAB={r:"Round of 16",q:"Quarterfinal",s:"Semifinal",f:"Gold match",b:"Bro
 const PAIRS=[[1,16],[8,9],[5,12],[4,13],[3,14],[6,11],[7,10],[2,15]];
 const MIDS=["r0","r1","r2","r3","r4","r5","r6","r7","q0","q1","q2","q3","s0","s1","f","b"];
 const MAXP=qualPts(1)+SC.cut+SC.win.r+SC.win.q+SC.win.s+SC.win.f;
-const LS="ringerFantasy.v1";
+const LS=LEGACY?"ringerFantasy.v1":"ringerFantasy.v1:"+LID; /* each league saves its own practice team on this device */
 const $=s=>document.querySelector(s);
 const view=$("#view");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -757,6 +759,7 @@ function extraView(){const tOpt=v=>Object.entries(TIMES).map(([k,l])=>`<option v
     ${pasteRes?(pasteRes.length?`<ul class="exnew">${pasteRes.map((r,i)=>`<li><b>${esc(r.n)}</b> · Bale ${esc(r.b)} · ${TIMES[r.t]||"time?"} <select data-exd="${i}" aria-label="Division for ${esc(r.n)}"><option value="">Pick division…</option>${ORDER.map(d=>`<option value="${d}">${DIV[d]}</option>`).join("")}</select> <button class="btn sm" data-act="exaddp" data-i="${i}">Add</button></li>`).join("")}</ul>`:`<p class="meta">Everyone on that list is already in the field.</p>`):""}</details>
   ${list?`<p class="meta" style="margin-top:10px"><b>Added here (${EXTRA.length}):</b></p><ul class="exlist">${list}</ul>`:""}`}
 /* The Ringer Series tab on the Commissioner screen (js/series-admin.js) */
+let LA_=null;const LA=()=>LA_||(LA_=createLeagueAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,current:LID,rerender:f=>{if(route()=="commish"&&cmTab=="leagues")render(f)}}));
 let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
 function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
@@ -771,7 +774,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
     <details class="emd" id="rmd"${rmOpen?" open":""}><summary>${rmOpen?"Hide":"Show"} the list: ${rmRows.length} team${rmRows.length==1?"":"s"}</summary>
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
-  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["tools","⚙️ Tools"]];
+  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];
   const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
   const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
   const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
@@ -781,6 +784,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
   if(C=="info")body=intro("Everything players see on the Event Info and Prizes tabs.")+schedEditView()+infoEditView();
   else if(C=="players")body=intro("Check teams before the lock, get emails for reminders and prizes, and remove a team if needed.")+check+`${emails}${remove}`;
   else if(C=="series")body=SA().view();
+  else if(C=="leagues")body=LA().view();
   else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${EOS_ROSTER?rosterView():season==HOME?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
   <div class="imp"><label for="eoslink">Results page</label><div class="row" style="margin:6px 0 10px"><input id="eoslink" type="url" placeholder="https://texasringer.eyesonscore.com/events/2026/" value="${esc(linkDraft??(league.link||FEEDS[season]))}"><button class="btn ghost" data-act="savelink">Save link</button>${league.link?`<a class="btn ghost ext" href="${esc(league.link)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
   ${isFeed(league.link)?`<p class="meta">This page can be read automatically. Pull whenever you like; it only changes what's new.</p>
@@ -1026,6 +1030,7 @@ function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast(
 
 document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hidden=true;return}const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act,i=+b.dataset.i;
   if(act.startsWith("sr")&&SA().act(act,b)){e.preventDefault();return}
+  if(act.startsWith("lg")&&LA().act(act,b)){e.preventDefault();return}
   if(act=="sharecard"){if(!me.picks.some(Boolean))return toast("Pick some archers first");toast("Making your team card…");showCard(await drawTeamCard(),(me.name||"my-team").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-ringer-fantasy.png","My Ringer Fantasy team");return}
   if(act=="shareawards"){showCard(await drawAwardsCard(),"ringer-fantasy-awards.png","Ringer Fantasy Awards");return}
   if(act=="mclose"){$("#modal").hidden=true;return}
@@ -1263,12 +1268,13 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="
 async function eosPost(path){const r=await fetch(EOS_API+path,{method:"POST",headers:{Authorization:"Bearer "+EOS_KEY},cache:"no-store"});const j=await r.json();if(j.status_code&&j.status_code!=200)throw new Error(j.message||"Eyes on Score error");return j.data}
 async function eosEventId(){const ev=EOS_EVENT[season]||EOS_EVENT["2026"];if(ev.id)return ev.id;if(eosIds[season])return eosIds[season];return eosIds[season]=await findTournamentId(ev.name,eosPost)}
 /* Builds the same shape fetchFeed() returns, so applyFeed() does the rest. Emails in the API response are ignored. */
-async function fetchEOS(){const id=await eosEventId();
+async function fetchEOS(){if(EV.scoring&&EV.scoring.provider=="eos2"&&season==HOME)return eos2FetchEvent({tournamentId:EV.scoring.tournamentId,allowed:EV.divisions,cleanName:nc,sessionCode:eosTime});
+  const id=await eosEventId();
   return eosFetchEvent({tournamentId:id,post:eosPost,mapDivision:divName,cleanName:nc,normName:normN,sessionCode:eosTime,pairs:PAIRS,endsPerMatch:3})}
 /* Live scores for the Scores tab: one record everyone reads, written by the commissioner's pull. */
 let live=null;
 function buildLive(ev){const divs={};
-  for(const dv of ev.divisions||[]){const d=divName(dv.name);if(!d)continue;
+  for(const dv of ev.divisions||[]){const d=dv.code&&ORDER.includes(dv.code)?dv.code:divName(dv.name);if(!d)continue;
     const q=(dv.qualification||[]).map(r=>{const a=findArcher(d,r.name);return[a?a.id:null,a?a.n:r.name,r.run||0,r.shot||0,r.of||0,r.x??null,r.rank||0,r.sid||"",r.tid||""]});
     const rounds=((dv.bracket&&dv.bracket.rounds)||[]).map(rd=>({n:rd.name,m:rd.matches.map(m=>[m.a,m.b].map(p=>{const bye=!p.name||String(p.name).toUpperCase()=="BYE";const a=bye?null:findArcher(d,p.name);return bye?null:[a?a.id:null,a?a.n:p.name,p.seed||0,p.sc,p.winner?1:0,p.ends||0,p.of||0,p.bale||"",p.ts||""]}))}));
     divs[d]={q,rounds}}
@@ -1277,7 +1283,7 @@ async function writeLive(L){const body=JSON.stringify(L.divs);if(live&&live.seas
   if(devTest){devSave({live:doc});live=cleanLive(doc);return}if(mode=="local"){live={...doc,divs:L.divs};return}try{await fs.setDoc(LD("live"),doc)}catch(e){console.warn("live",e&&e.code)}}
 function cleanLive(d){if(!d||!d.divs)return null;try{return{season:String(d.season||""),at:+d.at||0,divs:typeof d.divs=="string"?JSON.parse(d.divs):d.divs}}catch{return null}}
 async function doPullEOS(loud){if(eosPulling||!isAdmin)return false;eosPulling=true;let changed=false;if(route()=="commish")render(true);
-  try{const ev=await fetchEOS();window.__balePairs=[];for(const dv of ev.divisions||[]){const d=divName(dv.name);if(!d)continue;for(const q of dv.qualification||[]){if(!q.name||!(q.bale||q.tc))continue;const a=findArcher(d,q.name);if(a)window.__balePairs.push([a,q.bale,q.tc])}}const nb=await balesFromFeed(window.__balePairs);if(nb)changed=true;const [L,h]=applyFeed(ev);eosLast=Date.now();const lv=buildLive(ev);changed=!(live&&live.season==lv.season&&JSON.stringify(live.divs)==JSON.stringify(lv.divs));await writeLive(lv);
+  try{const ev=await fetchEOS();window.__balePairs=[];for(const dv of ev.divisions||[]){const d=dv.code&&ORDER.includes(dv.code)?dv.code:divName(dv.name);if(!d)continue;for(const q of dv.qualification||[]){if(!q.name||!(q.bale||q.tc))continue;const a=findArcher(d,q.name);if(a)window.__balePairs.push([a,q.bale,q.tc])}}const nb=await balesFromFeed(window.__balePairs);if(nb)changed=true;const [L,h]=applyFeed(ev);eosLast=Date.now();const lv=buildLive(ev);changed=!(live&&live.season==lv.season&&JSON.stringify(live.divs)==JSON.stringify(lv.divs));await writeLive(lv);
     if(!L)eosRep="<b>Connected to Eyes on Score.</b> No qualification scores have been posted for this event yet.";
     else{const same=["scores","xs","qr","seeds","elim"].every(k=>JSON.stringify(L[k])==JSON.stringify(league[k]));if(!same){changed=true;await writeLeague(L)}eosRep=h+(same?" Nothing new since the last pull.":"")}}
   catch(e){eosRep=`<b>Couldn't get scores from Eyes on Score.</b> ${esc(e&&e.message||"Check your connection and try again.")}`}
@@ -1287,7 +1293,7 @@ function eosAutoOn(){try{return localStorage.getItem("rfEOSAuto")=="1"}catch{ret
 function applyFeed(ev){const L={...league,scores:{...league.scores},xs:{...league.xs},qr:{...league.qr},seeds:{...league.seeds},elim:JSON.parse(JSON.stringify(league.elim))};
   let nq=0,nw=0;const miss=new Set(),unplaced=[],seeded=[];const real=p=>p&&p.name&&p.name.toUpperCase()!="BYE";
   const saved=league;league=L;
-  try{for(const dv of ev.divisions||[]){const d=divName(dv.name);if(!d)continue;
+  try{for(const dv of ev.divisions||[]){const d=dv.code&&ORDER.includes(dv.code)?dv.code:divName(dv.name);if(!d)continue;
     for(const q of dv.qualification||[]){if(!q.name||!(q.score>0))continue;const a=findArcher(d,q.name);if(!a){miss.add(q.name+" ("+DIV[d]+")");continue}
       L.scores[a.id]=q.score;if(q.rank>0)L.qr[a.id]=q.rank;if(q.x!=null&&!isNaN(q.x))L.xs[a.id]=q.x;nq++}
     const rounds=(dv.bracket&&dv.bracket.rounds)||[];if(!rounds.length)continue;
@@ -1321,7 +1327,7 @@ async function doPull(loud){if(pulling)return;const url=league.link;if(!isFeed(u
 const DSHORT=Object.fromEntries(Object.entries(DIVISIONS).map(([c,d])=>[c,d.short]));
 const TAGC=Object.fromEntries(Object.entries(DIVISIONS).map(([c,d])=>[c,d.color]));
 const siteHost=()=>(location.host&&!/^(localhost|127\.)/.test(location.host)&&location.protocol.startsWith("http"))?location.host:"texasringer.live";
-const siteUrl=()=>location.protocol.startsWith("http")?location.origin+location.pathname:"https://texasringer.live/";
+const siteUrl=()=>location.protocol.startsWith("http")?location.origin+location.pathname+location.search:"https://texasringer.live/";
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function fitText(ctx,text,font,size,maxW,weight=""){let s=size;while(s>10){ctx.font=`${weight} ${s}px ${font}`;if(ctx.measureText(text).width<=maxW)break;s-=2}return s}
 async function cardBase(){const c=document.createElement("canvas");c.width=1080;c.height=1350;const x=c.getContext("2d");
@@ -1353,7 +1359,7 @@ async function drawTeamCard(){const P=pts(),sc=anyScores(),[c,x]=await cardBase(
     const v=sc?(P[id]!=null?fmt(P[id]*(isC?CAPX:1)):"0"):String(Math.round((PROJ[id]||0)*(isC?CAPX:1)));x.textAlign="right";x.font="44px Forum";x.fillStyle="#fff";x.fillText(v,1008,Y+52);x.font="17px Pridi";x.fillStyle="#b4b4b4";x.fillText(sc?"pts":"proj",1008,Y+78);x.textAlign="left"});
   cardFooter(x);return c}
 async function drawAwardsCard(){const A2=computeAwards(),[c,x]=await cardBase();
-  x.textAlign="center";x.font="600 24px Pridi";x.fillStyle="#e70000";x.fillText(PHASE_LBL[awardsPhase()],540,206);x.font="64px Forum";x.fillStyle="#fff";x.fillText((season=="2025"?"2025":"2026")+" Ringer Fantasy Awards",540,274);x.textAlign="left";
+  x.textAlign="center";x.font="600 24px Pridi";x.fillStyle="#e70000";x.fillText(PHASE_LBL[awardsPhase()],540,206);x.font="64px Forum";x.fillStyle="#fff";x.fillText((season=="2025"?"2025":HOME)+" Ringer Fantasy Awards",540,274);x.textAlign="left";
   const med=["#ffc72c","#cfd3d8","#c98a4b"];A2.top.slice(0,4).forEach((t,i)=>{const Y=320+i*76;x.beginPath();x.arc(112,Y+30,28,0,7);x.fillStyle=med[Math.min(t.rank,3)-1];x.fill();x.font="34px Forum";x.fillStyle="#000";x.textAlign="center";x.fillText(String(t.rank),112,Y+42);x.textAlign="left";
     fitText(x,t.name,"Pridi",32,640,"600");x.fillStyle="#fff";x.fillText(t.name,160,Y+30);x.font="20px Pridi";x.fillStyle="#b4b4b4";x.fillText(t.owner,160,Y+56);x.textAlign="right";x.font="44px Forum";x.fillStyle="#fff";x.fillText(fmt(t.tot),1008,Y+44);x.textAlign="left"});
   A2.cards.forEach((w,i)=>{const X=72+(i%2)*474,Y=640+Math.floor(i/2)*290;rr(x,X,Y,462,270,16);x.fillStyle="#111214";x.fill();x.lineWidth=2;x.strokeStyle="#3b3b3e";x.stroke();
@@ -1409,14 +1415,14 @@ function awTie(w){const tb=w.tb,pl=tb.fav?"projected points":"total points",win=
   const lst=tb.tied.map(t=>`${esc(t.name)} ${fmt(t.tot)}`).join(", ");
   return`<div class="awtb">${win?`<div><span class="meta">${tb.fav?"Favorite":"Award winner"}</span> <b>${esc(win.name)}</b> <span class="meta">· ${esc(win.owner)}</span></div><p class="meta">${tb.tied.length} teams tied for this award. Tiebreaker: most ${pl}${tb.byT?", then earliest submitted lineup":""}. ${lst}.</p>`:`<div><span class="meta">Award winner</span> <b>Still tied</b></div><p class="meta">${tb.tied.length} teams tied for this award and are also tied on ${pl}: ${lst}.</p>`}</div>`}
 /* Prizes for 1st, 2nd and 3rd. Fill these in when the prizes are set, e.g. 1:"$100 Texas Archery gift card" */
-const AWARD_PRIZES={1:"",2:"",3:""};
+const AWARD_PRIZES={1:"",2:"",3:"",...(LG.prizes||{})}; /* prizes set on the Create League form */
 function awardsView(){const ph=awardsPhase(),ready=ph=="final";
   const W=computeAwards();if(!W.n)return`<h2>Awards</h2><div class="empty-st">No teams yet.</div>`;
   const CROWN=`<svg class="awcr" aria-hidden="true" viewBox="0 0 48 40" fill="#ffc72c"><path d="M4 34 L2 8 L14 18 L24 2 L34 18 L46 8 L44 34 Z"/><rect x="4" y="35" width="40" height="5" rx="2"/></svg>`;
   const row=rank=>{const ts=W.top.filter(t=>t.rank==rank);if(!ts.length)return"";const pr=prizeOf(rank);
     return ts.map(t=>`<li class="awp r${rank}"><div class="awm">${rank==1?CROWN:""}<span>${rank}</span></div><div class="awpt"><div class="awpk">${ordn(rank)} place${rank==1?` · ${W.fav?"Favorite":ready?"League champion":"Leading"}`:""}</div><div class="awpn">${esc(t.name)}</div><div class="meta">${esc(t.owner)}</div>${t.tied?`<div class="meta sm">Tied on points · earliest submitted lineup wins the tiebreaker (any change to a team resets its time)</div>`:""}${pr?`<div class="awpz">🎁 Prize: ${esc(pr)}</div>`:""}</div><div class="awps"><b>${fmt(t.tot)}</b><small>${W.fav?"proj pts":"pts"}</small></div></li>`).join("")};
   return`${ph=="fav"?`<p class="note"><b>Preliminary results: pre-event favorites.</b> No arrows have been scored yet, so these are the favorites based on projections. Once scoring starts this switches to the live leaders, and the final results are posted after the last medal match.</p>`:ph=="live"?`<p class="note"><b>Preliminary results.</b> These are the leaders right now and will change as scores come in. Final results are posted after the last medal match.</p>`:""}
-  <div class="awh"><div class="ey">${PHASE_LBL[ph]} · ${W.n} teams</div><h2>${season=="2025"?"2025":"2026"} Ringer Fantasy Prizes</h2></div>
+  <div class="awh"><div class="ey">${PHASE_LBL[ph]} · ${W.n} teams</div><h2>${season=="2025"?"2025":HOME} Ringer Fantasy Prizes</h2></div>
   <div class="pzband">🎁 The top 3 fantasy teams win prizes. Ties go to the team whose lineup was submitted first.</div>
   <ol class="awpl" aria-label="Top 3 teams">${row(1)}${row(2)}${row(3)}</ol>
   <h3 class="funh">Fun awards</h3><p class="funs">Bragging rights only, no prizes. Just for fun.</p>
