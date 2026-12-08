@@ -78,3 +78,5 @@ details.full th{font-weight:500;color:var(--mut);font-size:13px;text-align:left;
 details.full td{padding:7px 8px;border-bottom:1px solid #1d1d22}
 details.full .n{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:640px){.hidem{display:none}}
+a.an{color:inherit;text-decoration:none}a.an:hover{text-decoration:underline}
+.rech{font-size:24px;margin:18px 0 8px;color:#d6d6dc}

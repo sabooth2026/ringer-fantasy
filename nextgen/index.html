@@ -30,6 +30,7 @@
 </header>
 <main class="band"><div class="wrap">
   <section><div id="hist"></div><p class="meta">Results from the Eyes on Score archive.</p></section>
+  <section class="sec"><h2>Next Gen records</h2><div id="recs"></div><div class="btns"><a class="btn" href="../archers/">Find an archer</a></div></section>
   <section class="sec"><h2>Next event</h2><p class="empty">Dates for the next Texas Ringer Next Gen will be posted here. It's usually held on a different weekend from the Texas Ringer.</p></section>
   <section class="sec"><h2>Divisions</h2><div class="stats" id="divs"></div>
     <p class="meta" style="margin-top:12px">Divisions are one field for boys and girls.</p></section>
@@ -40,8 +41,9 @@
 <script type="module">
 import { DIVISIONS, YOUTH_DIVS, divisionCSS } from "../js/events.js";
 const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st);
-import { mountHistory } from "../js/history.js";
+import { mountHistory, mountRecords } from "../js/history.js";
 mountHistory(document.getElementById("hist"), "nextgen");
+mountRecords(document.getElementById("recs"), "nextgen");
 document.getElementById("divs").innerHTML = ["13", "17"].map(a => `<div class="stat"><b>${a}U</b><div class="chips" style="margin-top:8px">${YOUTH_DIVS.filter(c => c.endsWith(a)).map(c => `<span class="tag t-${c}">${DIVISIONS[c].name.replace(a + "U ", "")}</span>`).join("")}</div></div>`).join("");
 </script>
 <script type="module" src="../js/sitebar.js"></script>

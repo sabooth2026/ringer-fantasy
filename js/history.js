@@ -5,13 +5,10 @@
    and every archer's qualification score.
    ===================================================================== */
 import { EVENTS, DIVISIONS, divisionCSS } from "./events.js";
-import { fetchArchive, listArchives } from "./scoring/eos2.js";
+import { archiveList, loadEvent, loadAll, records, fixCase, nameKey, groupInfo } from "./archive-data.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = n => "$" + Number(n).toLocaleString("en-US");
-/* "KEVIN JENSEN" / "Dan weiss" -> "Kevin Jensen" / "Dan Weiss"; mixed case like "McKay" is kept */
-const fixCase = n => String(n || "").trim().replace(/\s+/g, " ").split(" ").map(w =>
-  w == w.toUpperCase() || w == w.toLowerCase() ? w.toLowerCase().replace(/(^|[-'’])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : w).join(" ");
 const BOWS = [["BB", /barebow/i], ["TR", /trad/i], ["FC", /compound|freestyle(?! *limited)/i], ["BH", /bowhunter/i], ["RC", /recurve/i]];
 const bowOf = g => { const s = (g.bow || "") + " " + (g.label || ""); if (/bowhunter/i.test(s)) return "BH"; for (const [c, re] of BOWS) if (re.test(g.bow || s)) return c; return null; };
 const ageRank = c => /adult|open|senior/i.test(c) ? 0 : /17/.test(c) ? 1 : /13/.test(c) ? 2 : 3;
@@ -44,11 +41,11 @@ export function mountHistory(el, kind) {
     const M = ["GOLD", "SILVER", "BRONZE", "4TH"], C = ["g", "s", "b", ""];
     const places = pod.map((e, i) => {
       const k = elim ? e.finalPlace - 1 : i;
-      return `<div class="pl ${C[k] || ""}"><span class="m">${elim ? M[k] : ["1ST", "2ND", "3RD"][k]}</span><b>${esc(fixCase(e.name))}</b>${pay && pay[k] ? `<span class="pay">${money(pay[k])}</span>` : `<span class="pay" style="color:#fff">${e.total || ""}</span>`}<span class="meta">${elim ? `Qualified #${e.place || "?"} · ${e.total || 0}` : `${(e.tieCounts || [])[0] ?? 0} 7s`}</span></div>`;
+      return `<div class="pl ${C[k] || ""}"><span class="m">${elim ? M[k] : ["1ST", "2ND", "3RD"][k]}</span><b><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a></b>${pay && pay[k] ? `<span class="pay">${money(pay[k])}</span>` : `<span class="pay" style="color:#fff">${e.total || ""}</span>`}<span class="meta">${elim ? `Qualified #${e.place || "?"} · ${e.total || 0}` : `${(e.tieCounts || [])[0] ?? 0} 7s`}</span></div>`;
     }).join("");
-    const rows = byQual.map(e => `<tr><td class="n">${e.place || ""}</td><td>${esc(fixCase(e.name))}</td><td class="n">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td class="n">${e.finalPlace ? (e.finalPlace <= 4 ? ["🥇", "🥈", "🥉", "4th"][e.finalPlace - 1] : e.finalPlace) : ""}</td>` : ""}</tr>`).join("");
+    const rows = byQual.map(e => `<tr><td class="n">${e.place || ""}</td><td><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a></td><td class="n">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td class="n">${e.finalPlace ? (e.finalPlace <= 4 ? ["🥇", "🥈", "🥉", "4th"][e.finalPlace - 1] : e.finalPlace) : ""}</td>` : ""}</tr>`).join("");
     return `<div class="pod"><div class="hd"><span class="tag t-${bow || "BB"}">${esc(DIVISIONS[bow]?.short || g.bow || "")}</span><h3>${esc(cleanLabel(g.label))}</h3><span class="meta" style="margin-left:auto">${E.length} archer${E.length == 1 ? "" : "s"}</span></div>
-      ${top ? `<p class="meta" style="margin:-4px 0 10px">Top qualifier: <b style="color:#fff">${esc(fixCase(top.name))}</b> ${top.total} (${(top.tieCounts || [])[0] ?? 0} 7s)${elim ? "" : " · qualification only, no eliminations"}</p>` : ""}
+      ${top ? `<p class="meta" style="margin:-4px 0 10px">Top qualifier: <a class="an" href="../archers/#${esc(nameKey(top.name))}"><b style="color:#fff">${esc(fixCase(top.name))}</b></a> ${top.total} (${(top.tieCounts || [])[0] ?? 0} 7s)${elim ? "" : " · qualification only, no eliminations"}</p>` : ""}
       <div class="places">${places}</div>
       ${rows ? `<details class="full"><summary>All ${byQual.length} qualification scores</summary><table><thead><tr><th class="n">#</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th><th class="n hidem">6s</th>${elim ? `<th class="n">Final</th>` : ""}</tr></thead><tbody>${rows}</tbody></table></details>` : ""}</div>`;
   }
@@ -87,7 +84,7 @@ export function mountHistory(el, kind) {
     cur = id; render();
     if (cache[id] && cache[id] != "failed") return;
     cache[id] = "loading";
-    try { cache[id] = await fetchArchive(id); } catch { cache[id] = "failed"; }
+    try { cache[id] = await loadEvent(id); } catch { cache[id] = "failed"; }
     if (cur == id) render();
   }
 
@@ -96,9 +93,23 @@ export function mountHistory(el, kind) {
   (async () => {
     render();
     try {
-      list = (await listArchives("Texas Ringer")).filter(x => x.source == "archive" && match(x.name));
+      list = (await archiveList()).filter(x => x.kind == kind);
       if (!list.length) throw new Error("none");
       state = "ok"; open(list[0].id);
     } catch { state = "failed"; render(); }
   })();
+}
+
+/* All-time records: the best qualification score ever in each division at this event */
+export async function mountRecords(el, kind) {
+  el.innerHTML = `<p class="meta">Loading records…</p>`;
+  try {
+    const all = await loadAll([kind]);
+    const R = records(all);
+    if (!R.length) { el.innerHTML = ""; return; }
+    const ages = [...new Set(R.map(r => r.age))];
+    el.innerHTML = ages.map(age => `<h3 class="rech">${esc(age == "Adult" ? "Adult" : age)}</h3><div class="recs">${R.filter(r => r.age == age).map(r => `<div class="rec"><span class="tag t-${r.bow}">${esc(DIVISIONS[r.bow]?.name || r.bow)}</span><div class="sc">${r.score}</div>
+      <div>${r.holders.map(h => `<a class="an" href="../archers/#${esc(h.key)}">${esc(h.name)}</a> <span class="meta">${esc(h.year)}${h.x != null ? " · " + h.x + " 7s" : ""}</span>`).join("<br>")}</div>${r.holders.length > 1 ? `<span class="meta">Tied</span>` : ""}</div>`).join("")}</div>`).join("")
+      + `<p class="meta" style="margin-top:10px">Best qualification score at the ${kind == "nextgen" ? "Texas Ringer Next Gen" : "Texas Ringer"} since ${esc(String(Math.min(...all.map(x => +x.meta.date.slice(0, 4)))))}, from the Eyes on Score archive.</p>`;
+  } catch { el.innerHTML = `<p class="meta">Records couldn't load right now.</p>`; }
 }
