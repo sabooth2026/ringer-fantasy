@@ -1,11 +1,13 @@
 /* =====================================================================
-   texasringer.live/checkin/: check-in for helpers.
+   texasringer.live/checkin/: the page for event helpers.
    A helper signs in with Google using the email a commissioner added on the
-   event's Check-in tab, and sees only those events' check-in lists.
+   event's Check-in tab, and sees only those events. For each one they can
+   check archers in, post updates, and add items to the schedule.
    Commissioners see every event here too.
    ===================================================================== */
 import { SERIES, divisionCSS } from "./events.js";
-import { EVENT_KINDS, LOCAL_EVENTS, localGet } from "./event-registry.js";
+import { EVENT_KINDS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, cleanUpdates, when, linkify, localGet } from "./event-registry.js";
+import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml } from "./event-info.js";
 import { createCheckin } from "./checkin-core.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -21,17 +23,19 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 
 let fs = null, fa = null, db = null, auth = null, mode = "loading";
 let user = null, isCommish = false, keys = null, events = [], stops = [], checking = false, authErr = "";
+let updates = {}, infos = {}, lines = {}, ptab = "checkin", upDraft = "", item = { date: "", time: "", what: "" }, busy = {}, msg = {}, arm = null;
 let pick = (() => { try { return localStorage.getItem("rfCheckinPick") || "" } catch { return "" } })();
 
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
 const errText = e => e && e.code == "permission-denied" ? "You don't have access to change this event's check-in. Ask a commissioner to add your email as a helper." : "Couldn't save: " + ((e && e.message) || e);
 const CI = createCheckin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText, rerender: f => render(f) });
 
 /* Events this person can check in for */
 function mine() {
   const all = [
-    ...events.map(e => ({ key: "e-" + e.id, label: e.name || (EVENT_KINDS[e.kind] || EVENT_KINDS.ringer).label, date: e.start, status: e.status || "upcoming", tid: e.tid || "", divs: (EVENT_KINDS[e.kind] || EVENT_KINDS.ringer).divs, kind: "Tournament" })),
-    ...stops.map(s => ({ key: "s-" + s.id, label: s.name || "Ringer Series stop", date: s.date, status: s.status || "upcoming", tid: s.provider == "eos2" ? s.tid || "" : "", divs: s.divs || [], kind: "Ringer Series stop" })),
+    ...events.map(e => ({ key: "e-" + e.id, label: e.name || (EVENT_KINDS[e.kind] || EVENT_KINDS.ringer).label, date: e.start, end: e.end || e.start, status: e.status || "upcoming", tid: e.tid || "", divs: (EVENT_KINDS[e.kind] || EVENT_KINDS.ringer).divs, kind: "Tournament" })),
+    ...stops.map(s => ({ key: "s-" + s.id, label: s.name || "Ringer Series stop", date: s.date, end: s.date, status: s.status || "upcoming", tid: s.provider == "eos2" ? s.tid || "" : "", divs: s.divs || [], kind: "Ringer Series stop" })),
   ];
   const L = isCommish || mode == "local" ? all : all.filter(x => (keys || []).includes(x.key));
   const rank = { live: 0, upcoming: 1, final: 2 };
@@ -42,6 +46,8 @@ async function start() {
   if (!FC.apiKey || /PASTE/.test(FC.apiKey)) {
     mode = "local"; isCommish = true;
     events = Object.entries(localGet(LOCAL_EVENTS)).map(([id, v]) => ({ id, ...v })); stops = (localGet("rfSeriesLocal").stops) || [];
+    Object.entries(localGet(LOCAL_UPDATES)).forEach(([k, v]) => updates[k] = cleanUpdates(v));
+    Object.entries(localGet(LOCAL_INFO)).forEach(([k, v]) => infos[k] = cleanInfo(v));
     render(true); return;
   }
   try {
@@ -50,6 +56,8 @@ async function start() {
     const a = app.initializeApp(FC); db = fs.getFirestore(a); auth = fa.getAuth(a); mode = "fb";
     fs.onSnapshot(fs.collection(db, "events"), s => { events = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {});
+    fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {});
+    fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {});
     fa.onAuthStateChanged(auth, u => { user = u; access(); });
   } catch (e) { mode = "error"; authErr = (e && e.message) || "Couldn't load"; render(true); }
 }
@@ -77,6 +85,12 @@ function render(force) {
   el.innerHTML = view();
   if (keep) { const n = $("#cq"); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
 }
+document.addEventListener("input", e => {
+  if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
+  if (e.target.id == "ittime") item.time = e.target.value; if (e.target.id == "itwhat") item.what = e.target.value;
+});
+document.addEventListener("change", e => { if (e.target.id == "itday") item.date = e.target.value; });
+document.addEventListener("keydown", e => { if (e.key == "Enter" && (e.target.id == "ittime" || e.target.id == "itwhat")) { e.preventDefault(); e.target.blur(); const b = document.querySelector('[data-a="additem"]'); if (b) b.click(); } });
 document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
 setInterval(() => { if (document.visibilityState == "visible") render(); }, 60e3);
 
@@ -94,9 +108,51 @@ function view() {
   const picker = L.length > 1 ? `<div class="pkl ckpick">${L.map(x => `<button class="pk${x.key == cur.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.kind)} · ${esc(fmtDate(x.date))}</span><span class="st ${esc(x.status)}">${pills[x.status] || ""}</span></button>`).join("")}</div>` : "";
   return `<div class="cmtop"><h2 style="margin:0">${esc(cur.label)}</h2><div class="cmwho">${who}</div></div>
     ${picker}
-    <section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
+    <div class="cmtabs" role="tablist">${[["checkin", "✅ Check-in"], ["updates", "📣 Updates"], ["schedule", "📅 Schedule"]].map(([k, l]) => `<button role="tab" class="${ptab == k ? "on" : ""}" aria-selected="${ptab == k}" data-a="ptab" data-k="${k}">${l}</button>`).join("")}</div>
+    ${ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
       noTid: `<p class="meta">This event isn't linked to Eyes on Score yet, so there's no archer list. Ask the organizer to link it.</p>`,
-      deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`;
+      deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}`;
+}
+
+/* ---------- updates ---------- */
+async function saveUpdates(key, items) {
+  items = items.slice().sort((a, b) => b.at - a.at).slice(0, MAX_UPDATES);
+  if (mode == "local") { const U = localGet(LOCAL_UPDATES); U[key] = { items }; lset(LOCAL_UPDATES, U); updates[key] = cleanUpdates({ items }); return; }
+  await fs.setDoc(fs.doc(db, "updates", key), { items, at: Date.now() });
+}
+const pageLink = cur => `../live/#stop/${encodeURIComponent(cur.key.slice(2))}`;
+function updatesView(cur) {
+  const U = updates[cur.key] || [];
+  return `<section class="cmcard"><h3>📣 Post an update</h3><p class="meta">Shows on the <a href="${pageLink(cur)}" target="_blank" rel="noopener">event's live page</a> and at the bottom of the TV big board. Use it for delays, line times, shoot-offs and awards.</p>
+    <textarea id="uptext" class="cktext" rows="3" maxlength="${UPDATE_LEN}" placeholder="e.g. Line 2 starts 15 minutes late, at 6:15 PM">${esc(upDraft)}</textarea>
+    <div class="row"><button class="btn" data-a="post"${busy.post ? " disabled" : ""}>${busy.post ? "Posting…" : "Post update"}</button><span class="meta" id="upcount">${upDraft.length}/${UPDATE_LEN}</span></div>
+    ${msg.post ? `<p class="${msg.post.bad ? "bad" : "ok"}">${esc(msg.post.t)}</p>` : ""}
+    ${U.length ? `<ul class="ups">${U.map(u => `<li><div><span class="meta">${esc(when(u.at))}</span><p>${linkify(esc(u.text))}</p></div>${arm == "up:" + u.id ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "up:" + u.id ? "danger" : "ghost"} sm" data-a="delup" data-k="${esc(u.id)}">${arm == "up:" + u.id ? "Yes, delete" : "Delete"}</button></li>`).join("")}</ul>` : `<p class="meta">No updates posted yet.</p>`}</section>`;
+}
+
+/* ---------- schedule items ---------- */
+function daysOf(cur) {
+  const out = [], A = dparts(cur.date), B = dparts(cur.end) || A; if (!A) return out;
+  for (let d = new Date(A); d <= B && out.length < 10; d.setDate(d.getDate() + 1)) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  return out;
+}
+async function saveItems(key, items) {
+  if (mode == "local") { const I = localGet(LOCAL_INFO); I[key] = { ...(I[key] || {}), items, at: Date.now() }; lset(LOCAL_INFO, I); infos[key] = cleanInfo(I[key]); return; }
+  /* only the schedule items change; payouts and sponsors stay as the commissioner set them */
+  await fs.setDoc(fs.doc(db, "eventInfo", key), { items, at: Date.now() }, { merge: true });
+}
+function scheduleView(cur) {
+  const I = infos[cur.key] || cleanInfo({}), days = daysOf(cur);
+  if (cur.tid && I.eosTimes && !(cur.tid in lines)) { lines[cur.tid] = null; lineTimes(cur.tid).then(L => { lines[cur.tid] = L || []; render(); }); }
+  if (!item.date && days.length) item.date = days[0];
+  const sch = scheduleHtml(I, cur.tid ? lines[cur.tid] : []);
+  return `<section class="cmcard"><h3>📅 Add to the schedule</h3><p class="meta">Shooting times come from Eyes on Score. Add everything else: check-in, eliminations, awards, lunch.</p>
+      <form class="cmf ckadd" onsubmit="return false"><label>Day<select id="itday">${days.map(d => `<option value="${d}"${item.date == d ? " selected" : ""}>${esc(new Date(d + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))}</option>`).join("")}</select></label>
+        <label>Time<input id="ittime" value="${esc(item.time)}" placeholder="e.g. 9:00 AM"></label><label>What's happening<input id="itwhat" value="${esc(item.what)}" maxlength="140" placeholder="e.g. Eliminations start"></label>
+        <div class="row" style="margin:0;align-self:end"><button class="btn" data-a="additem"${busy.item ? " disabled" : ""}>Add</button></div></form>
+      ${msg.item ? `<p class="${msg.item.bad ? "bad" : "ok"}">${esc(msg.item.t)}</p>` : ""}
+      ${I.items.length ? `<h4 class="cmh4">Added items</h4><ul class="ups">${I.items.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).map(x => `<li><div><span class="meta">${esc(x.date ? new Date(x.date + "T12:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "")} ${esc(x.time)}</span><p>${esc(x.what)}</p></div>${arm == "it:" + x.id ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "it:" + x.id ? "danger" : "ghost"} sm" data-a="delitem" data-k="${esc(x.id)}">${arm == "it:" + x.id ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : ""}</section>
+    <section class="cmcard"><h3>The schedule as everyone sees it</h3>${sch || `<p class="meta">Nothing on the schedule yet.</p>`}</section>`;
 }
 
 document.addEventListener("click", async e => {
@@ -105,6 +161,38 @@ document.addEventListener("click", async e => {
   const a = b.dataset.a;
   if (a == "google") { authErr = ""; const gp = new fa.GoogleAuthProvider(); gp.setCustomParameters({ prompt: "select_account" }); try { await fa.signInWithPopup(auth, gp); } catch (x) { if (!/popup-closed|cancelled-popup/.test(x && x.code || "")) { authErr = "Sign-in didn't work: " + ((x && x.code) || x); render(true); } } return; }
   if (a == "signout") { await fa.signOut(auth); return; }
-  if (a == "pick") { pick = b.dataset.k; try { localStorage.setItem("rfCheckinPick", pick); } catch {} render(true); scrollTo(0, 0); return; }
+  if (a == "pick") { pick = b.dataset.k; arm = null; msg = {}; try { localStorage.setItem("rfCheckinPick", pick); } catch {} render(true); scrollTo(0, 0); return; }
+  if (a == "ptab") { ptab = b.dataset.k; arm = null; msg = {}; render(true); return; }
+  if (a == "disarm") { arm = null; render(true); return; }
+  const L = mine(), cur = L.find(x => x.key == pick) || L[0]; if (!cur) return;
+  const k = b.dataset.k;
+  if (a == "post") {
+    const text = String(($("#uptext") || {}).value || upDraft).trim().slice(0, UPDATE_LEN);
+    if (!text) { msg.post = { t: "Type the update first.", bad: 1 }; render(true); return; }
+    busy.post = true; msg.post = null; render(true);
+    try { const now = Date.now(); await saveUpdates(cur.key, [{ id: String(now), text, at: now }, ...(updates[cur.key] || [])]); upDraft = ""; toast("Update posted"); }
+    catch (e) { msg.post = { t: e && e.code == "permission-denied" ? "You don't have access to post updates for this event. Ask the organizer." : "Couldn't post: " + ((e && e.message) || e), bad: 1 }; }
+    busy.post = false; render(true); return;
+  }
+  if (a == "delup") {
+    if (arm != "up:" + k) { arm = "up:" + k; render(true); return; }
+    try { await saveUpdates(cur.key, (updates[cur.key] || []).filter(u => u.id != k)); toast("Update deleted"); } catch (e) { msg.post = { t: "Couldn't delete: " + ((e && e.message) || e), bad: 1 }; }
+    arm = null; render(true); return;
+  }
+  if (a == "additem") {
+    const what = String(item.what || "").trim(), time = String(item.time || "").trim();
+    if (!what) { msg.item = { t: "Say what's happening.", bad: 1 }; render(true); return; }
+    const I = infos[cur.key] || cleanInfo({});
+    busy.item = true; msg.item = null; render(true);
+    try { await saveItems(cur.key, [...I.items, { id: String(Date.now()), date: item.date, time: time.slice(0, 30), what: what.slice(0, 140) }]); item = { date: item.date, time: "", what: "" }; msg.item = { t: "Added to the schedule." }; }
+    catch (e) { msg.item = { t: e && e.code == "permission-denied" ? "You don't have access to change this event's schedule. Ask the organizer." : "Couldn't save: " + ((e && e.message) || e), bad: 1 }; }
+    busy.item = false; render(true); return;
+  }
+  if (a == "delitem") {
+    if (arm != "it:" + k) { arm = "it:" + k; render(true); return; }
+    const I = infos[cur.key] || cleanInfo({});
+    try { await saveItems(cur.key, I.items.filter(x => x.id != k)); msg.item = { t: "Removed." }; } catch (e) { msg.item = { t: "Couldn't remove: " + ((e && e.message) || e), bad: 1 }; }
+    arm = null; render(true); return;
+  }
 });
 start();

@@ -329,9 +329,9 @@ async function saveStaff(key, emails, label) {
 }
 function checkinView(cur) {
   const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
-  const helpers = `<section class="cmcard"><h3>👥 Check-in helpers</h3><p class="meta">Let the host or volunteers check archers in for <b>this event only</b>, including who owes money and who paid. They can't see anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
+  const helpers = `<section class="cmcard"><h3>👥 Event helpers</h3><p class="meta">Let the host or volunteers help run <b>this event only</b>: check archers in (including who owes money and who paid), post updates, and add schedule items. They can't change anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
     <div class="row"><input id="stemail" class="srch" type="email" placeholder="helper@gmail.com" aria-label="Helper email"><button class="btn sm" data-a="staffadd">+ Add helper</button>
-      <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy check-in link</button></div>
+      <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy helper link</button></div>
     ${msg.staff ? `<p class="${msg.staff.bad ? "bad" : "ok"}">${esc(msg.staff.t)}</p>` : ""}
     ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No helpers yet. Commissioners can always use check-in.</p>`}</section>`;
   const list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
@@ -528,7 +528,7 @@ async function act(a, b) {
     const em = String(($("#stemail") || {}).value || "").trim().toLowerCase(), key = keyOf(cur);
     if (!EMAIL_RE.test(em)) { msg.staff = { t: "That email doesn't look right.", bad: 1 }; render(true); return; }
     if ((staff[key] || []).includes(em)) { msg.staff = { t: `${em} is already a helper.`, bad: 1 }; render(true); return; }
-    try { await saveStaff(key, [...(staff[key] || []), em], cur.label); msg.staff = { t: `Added ${em}. Send them the check-in link.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
+    try { await saveStaff(key, [...(staff[key] || []), em], cur.label); msg.staff = { t: `Added ${em}. Send them the helper link.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
     render(true); return;
   }
   if (a == "staffrm" && cur) {
