@@ -1,0 +1,67 @@
+/* =====================================================================
+   The Ringer Series: shared helpers for the public page and the
+   Commissioner tools.
+   Archer names are matched by a loose key ("Jon Starks Jr." -> "jon-starks").
+   Name merges made by the commissioner are saved in the results collection
+   as a document named "_aliases" (publicly readable, commissioner-only
+   writes, same rules as results):
+     { map: { "jonathan-starks": "jon-starks" },   spelling key -> archer key
+       names: { "jon-starks": "Jon Starks" },       archer key -> name to show
+       no: [ "jon-starks|john-starks" ] }            pairs marked "not the same person"
+   ===================================================================== */
+
+export const ALIAS_DOC = "_aliases";
+
+export const nameKey = n => String(n || "").toLowerCase()
+  .replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, " ")
+  .replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim().replace(/ /g, "-");
+
+/* Follows merges to the archer's main key (merges can chain: A -> B -> C) */
+export function canonKey(k, al) {
+  const map = (al && al.map) || {};
+  for (let i = 0; i < 8 && map[k] && map[k] != k; i++) k = map[k];
+  return k;
+}
+
+/* Key and display name for a name as spelled in a stop's results */
+export function resolveName(name, al) {
+  const k = canonKey(nameKey(name), al);
+  return { k, name: (al && al.names && al.names[k]) || name };
+}
+
+const lev = (a, b) => {
+  if (a == b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+};
+
+/* Common nicknames, so "Andy Love" and "Andrew Love" are suggested as the same archer */
+const NICK = [["andrew","andy","drew"],["william","bill","will","billy","liam"],["robert","bob","rob","bobby","robbie"],["michael","mike","mikey"],
+  ["james","jim","jimmy","jamie"],["richard","rick","rich","dick","ricky"],["thomas","tom","tommy"],["joseph","joe","joey"],["charles","chuck","charlie"],
+  ["christopher","chris"],["daniel","dan","danny"],["david","dave"],["steven","steve"],["stephen","steve"],["matthew","matt"],["anthony","tony"],["edward","ed","eddie","ted"],
+  ["jonathan","jon","john","johnny"],["john","jack","johnny"],["nicholas","nick"],["benjamin","ben"],["samuel","sam"],["alexander","alex"],["zachary","zach","zack"],
+  ["joshua","josh"],["jacob","jake"],["timothy","tim"],["kenneth","ken","kenny"],["ronald","ron"],["donald","don"],["gregory","greg"],["jeffrey","jeff"],["patrick","pat"],
+  ["elizabeth","liz","beth","betsy","lizzy"],["katherine","kate","katie","kathy"],["catherine","cathy","kate","katie"],["jennifer","jen","jenny"],["margaret","maggie","meg","peggy"],
+  ["rebecca","becky"],["deborah","debbie","deb"],["patricia","pat","patty","trish"],["victoria","vicky","tori"],["samantha","sam"],["alexandra","alex"],["susan","sue","susie"],
+  ["kimberly","kim"],["jessica","jess"],["christine","chris"],["vivian","viv"],["catalina","cat"],["nathan","nate"],["nathaniel","nate","nathan"],["spencer","spanky"]];
+const NICKSET = new Map(); NICK.forEach(g => g.forEach(n => { const s = NICKSET.get(n) || new Set(); g.forEach(x => s.add(x)); NICKSET.set(n, s); }));
+const nickOf = (a, b) => !!(NICKSET.get(a) && NICKSET.get(a).has(b));
+
+/* Do two name keys look like the same person? ("jon-starks" / "jonathan-starks", "chris-ott" / "chris-otto") */
+export function looksSame(a, b) {
+  if (a == b) return false;
+  const A = a.split("-"), B = b.split("-");
+  const fa = A[0], fb = B[0], la = A[A.length - 1], lb = B[B.length - 1];
+  if (la == lb && fa && fb) {
+    if (fa.startsWith(fb) || fb.startsWith(fa)) return true;   /* Jon / Jonathan, Chris / Christopher */
+    if (nickOf(fa, fb)) return true;                         /* Andy / Andrew, Bill / William */
+    if (lev(fa, fb) <= 1 && Math.min(fa.length, fb.length) >= 3) return true; /* typo in the first name */
+  }
+  if (fa == fb && la && lb && lev(la, lb) <= 2 && Math.min(la.length, lb.length) >= 4) return true; /* typo in the last name */
+  return a.length >= 8 && lev(a, b) <= 2;
+}

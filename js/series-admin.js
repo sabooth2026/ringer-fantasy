@@ -11,6 +11,7 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, matchDivision } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
+import { ALIAS_DOC, nameKey, canonKey, looksSame } from "./series-core.js";
 
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
@@ -34,16 +35,28 @@ const css = `
 .srform fieldset{border:1px solid #333;border-radius:10px;padding:10px;margin:0}.srform legend{font-size:13px;color:#bbb;padding:0 6px}
 .srchk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}.srchk label{display:flex;gap:6px;align-items:center;color:#ddd;font-size:14px}
 .srpriv{background:#15151b}.srmsg{font-size:13px;color:#9ec9ff}.srmsg.bad{color:#ff8a8a}
-.srres{font-size:13px;color:#bbb}.srres span{margin-right:10px;white-space:nowrap}`;
+.srres{font-size:13px;color:#bbb}.srres span{margin-right:10px;white-space:nowrap}
+.srauto{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:1px solid #333;border-radius:12px;padding:10px 14px;margin:6px 0 14px}
+.srauto.on{border-color:#2f9e5b;background:#0f1a13}
+.srnames{list-style:none;padding:0;margin:8px 0 16px;display:grid;gap:8px}
+.srnames li{border:1px solid #333;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.srnames .who{display:grid;gap:2px}.srnames .who span{font-size:13px;color:#aaa}
+.srman{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}.srman label{display:grid;gap:4px;font-size:13px;color:#bbb}
+.srman input{font:inherit;font-size:15px;padding:8px 10px;border-radius:8px;border:1px solid #444;background:#111;color:#fff}
+@media(max-width:640px){.srman{grid-template-columns:1fr}}`;
+const AUTO_MS = 2 * 60e3;
 
 export function createSeriesAdmin(dep) {
   /* dep: { get: () => ({ fs, db, isAdmin, shared }), esc, rerender, toast, post } */
   let stops = [], priv = {}, results = {}, subs = [], started = "", err = "";
   let draft = null, editId = null, armDel = null, busy = {}, msg = {};
+  let autoOn = (() => { try { return localStorage.getItem("rfSeriesAuto") == "1" } catch { return false } })(), autoT = null, autoLast = 0, autoErr = "";
+  let namesOpen = false, nameMsg = "";
   const esc = dep.esc;
 
   try { const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st); } catch {}
 
+  document.addEventListener("toggle", e => { if (e.target && e.target.id == "srnamesd") namesOpen = e.target.open; }, true);
   /* Keep what's typed in the form across screen refreshes */
   document.addEventListener("input", e => { if (draft && e.target.closest && e.target.closest("#srform")) readForm(); });
   document.addEventListener("change", e => { if (draft && e.target.closest && e.target.closest("#srform")) readForm(); });
@@ -55,6 +68,7 @@ export function createSeriesAdmin(dep) {
     const { fs, db, isAdmin, shared } = dep.get();
     const want = shared && db ? "fb" : "local";
     if (started == want) return;
+    if (autoOn) setTimeout(autoTick, 3000);
     subs.forEach(u => { try { u() } catch {} }); subs = []; started = want; err = "";
     if (want == "local") {
       const L = local(); stops = L.stops || []; priv = L.priv || {}; results = L.results || {}; return;
@@ -139,8 +153,10 @@ export function createSeriesAdmin(dep) {
     return `<p class="cmint">Add each Ringer Series stop as hosts sign up. Stops show on the series calendar, and scores are pulled from the scoring system. Set a stop to <b>Final</b> when its results are checked: that locks its scores.</p>
       ${rulesNote}
       <p class="meta">${esc(CFG.name)} ${esc(CFG.season)} · best ${CFG.countBest} scores count · ${L.length} stop${L.length == 1 ? "" : "s"}${started == "local" ? " · saved on this device only (not connected to the shared league)" : ""}</p>
+      ${autoView()}
       ${draft ? formView() : `<div class="row"><button class="btn" data-act="sradd">+ Add Ringer Series stop</button></div>`}
-      ${L.length ? `<ul class="srlist">${L.map(stopView).join("")}</ul>` : draft ? "" : `<p class="meta">No stops yet.</p>`}`;
+      ${L.length ? `<ul class="srlist">${L.map(stopView).join("")}</ul>` : draft ? "" : `<p class="meta">No stops yet.</p>`}
+      ${L.some(s => results[s.id]) ? namesView() : ""}`;
   }
 
   function validate(d) {
@@ -209,8 +225,9 @@ export function createSeriesAdmin(dep) {
   }
 
   /* Pulls every archer's qualification score for the stop's divisions. A round counts once every arrow is shot. */
-  async function pull(id) {
+  async function pull(id, quiet) {
     const s = stops.find(x => x.id == id); if (!s || !s.tid) return;
+    if (quiet && (busy[id] || s.status != "live")) return;
     if (s.status == "final") { msg[id] = { t: "This stop is Final, so its scores are locked. Edit it and set it back to Live to pull again.", bad: 1 }; dep.rerender(); return; }
     busy[id] = true; msg[id] = null; dep.rerender();
     try {
@@ -223,13 +240,102 @@ export function createSeriesAdmin(dep) {
       }
       const doc = { at: Date.now(), tid: s.tid, divs: JSON.stringify(divs) };
       const { fs, db } = dep.get();
+      const same = results[id] && results[id].divs == doc.divs;
+      if (same && quiet) { busy[id] = false; return; } /* nothing new: no write */
       if (started == "local") { const L = local(); L.results = L.results || {}; L.results[id] = doc; saveLocal(L); results = L.results; }
       else await fs.setDoc(fs.doc(db, "series", SID, "results", id), doc);
       const found = Object.keys(divs).length;
       msg[id] = found ? { t: `Pulled ${n} archer${n == 1 ? "" : "s"} in ${found} division${found == 1 ? "" : "s"} (${done} finished their round).` }
                       : { t: "Connected, but none of the tournament's divisions matched this stop's divisions. Check the divisions ticked for this stop.", bad: 1 };
-    } catch (e) { msg[id] = { t: "Couldn't pull scores: " + ((e && e.message) || e), bad: 1 }; }
+    } catch (e) { msg[id] = { t: "Couldn't pull scores: " + ((e && e.message) || e), bad: 1 }; if (quiet) autoErr = s.name + ": " + ((e && e.message) || e); }
     busy[id] = false; dep.rerender();
+  }
+
+  /* ---- Auto-pull: every 2 minutes, pulls each Live stop that has a tournament ID ----
+     Runs while the Commissioner screen is open on this device (like the Ringer's auto-pull). */
+  const liveStops = () => stops.filter(s => s.status == "live" && s.tid);
+  async function autoTick() {
+    clearTimeout(autoT); autoT = null;
+    if (!autoOn) return;
+    autoErr = "";
+    for (const s of liveStops()) await pull(s.id, true);
+    autoLast = Date.now(); dep.rerender();
+    autoT = setTimeout(autoTick, AUTO_MS);
+  }
+  function setAuto(on) {
+    autoOn = on; try { localStorage.setItem("rfSeriesAuto", on ? "1" : "0") } catch {}
+    clearTimeout(autoT); autoT = null; if (on) autoTick(); dep.rerender();
+  }
+  function autoView() {
+    const L = liveStops(), ago = autoLast ? Math.max(0, Math.round((Date.now() - autoLast) / 60e3)) : null;
+    return `<div class="srauto${autoOn ? " on" : ""}"><span>${autoOn ? "🟢 <b>Auto-pull on</b>" : "⚪ <b>Auto-pull off</b>"} · pulls Live stops every 2 minutes while this screen is open${autoOn ? ` · ${L.length ? L.length + " Live stop" + (L.length == 1 ? "" : "s") : "no Live stops right now"}${ago != null ? " · last pull " + (ago < 1 ? "just now" : ago + " min ago") : ""}` : ""}</span>
+      <button class="btn ${autoOn ? "ghost " : ""}sm" data-act="srauto">${autoOn ? "Turn off" : "Turn on"}</button>${autoErr ? `<span class="srmsg bad">${esc(autoErr)}</span>` : ""}</div>`;
+  }
+
+  /* ---- Archer names: merge spellings of the same archer ---- */
+  const AL = () => results[ALIAS_DOC] || { map: {}, names: {}, no: [] };
+  function nameIndex() {
+    const al = AL(), byKey = {};
+    for (const s of stops) {
+      const r = results[s.id]; if (!r) continue;
+      let D = {}; try { D = typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {} } catch {}
+      for (const [c, rows] of Object.entries(D)) for (const row of rows) {
+        const nm = row[0]; if (!nm) continue; const sk = nameKey(nm); if (!sk) continue;
+        const e = byKey[sk] = byKey[sk] || { sk, name: nm, bows: new Set(), divs: new Set(), stops: new Set() };
+        e.bows.add(DIVISIONS[c]?.bow || c); e.divs.add(c); e.stops.add(s.id);
+      }
+    }
+    /* group spellings under each archer's main key */
+    const groups = {};
+    for (const e of Object.values(byKey)) {
+      const k = canonKey(e.sk, al);
+      const g = groups[k] = groups[k] || { k, name: (al.names || {})[k] || (byKey[k] && byKey[k].name) || e.name, bows: new Set(), divs: new Set(), stops: new Set(), spell: [] };
+      e.bows.forEach(x => g.bows.add(x)); e.divs.forEach(x => g.divs.add(x)); e.stops.forEach(x => g.stops.add(x)); g.spell.push(e);
+    }
+    return { byKey, groups };
+  }
+  function suggestions(groups) {
+    const al = AL(), no = new Set(al.no || []), G = Object.values(groups), out = [];
+    for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
+      const a = G[i], b = G[j];
+      if (![...a.bows].some(x => b.bows.has(x))) continue;            /* same bow style only */
+      if ([...a.stops].some(x => b.stops.has(x))) continue;           /* both shot the same stop: two different people */
+      const pk = [a.k, b.k].sort().join("|"); if (no.has(pk)) continue;
+      if (looksSame(a.k, b.k)) out.push([a, b, pk]);
+    }
+    return out.slice(0, 40);
+  }
+  async function saveAliases(al) {
+    al.at = Date.now();
+    const { fs, db } = dep.get();
+    if (started == "local") { const L = local(); L.results = L.results || {}; L.results[ALIAS_DOC] = al; saveLocal(L); results = L.results; }
+    else await fs.setDoc(fs.doc(db, "series", SID, "results", ALIAS_DOC), al);
+    results[ALIAS_DOC] = al; dep.rerender();
+  }
+  async function merge(from, to, show) {
+    const al = JSON.parse(JSON.stringify(AL())); al.map = al.map || {}; al.names = al.names || {};
+    from = canonKey(from, al); to = canonKey(to, al); if (!from || !to || from == to) return;
+    al.map[from] = to; if (show) al.names[to] = show; delete al.names[from];
+    try { await saveAliases(al); nameMsg = "Merged. The leaderboard now counts them as one archer."; } catch (e) { nameMsg = "Couldn't save: " + ((e && e.message) || e); }
+    dep.rerender();
+  }
+  function namesView() {
+    const { byKey, groups } = nameIndex(), al = AL(), sug = suggestions(groups);
+    const merged = Object.entries(al.map || {}).filter(([a, b]) => a != b);
+    const nm = k => esc((al.names || {})[k] || (byKey[k] && byKey[k].name) || k.replace(/-/g, " "));
+    const facts = g => `${[...g.divs].map(c => DIVISIONS[c]?.short || c).join(", ")} · ${g.stops.size} stop${g.stops.size == 1 ? "" : "s"}`;
+    const all = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
+    return `<details class="emd"${namesOpen ? " open" : ""} id="srnamesd"><summary>Archer names: ${all.length} archer${all.length == 1 ? "" : "s"}${sug.length ? ` · <b>${sug.length} possible duplicate${sug.length == 1 ? "" : "s"}</b>` : ""}</summary>
+      <p class="meta">Hosts type names their own way, so one archer can show up twice ("Jon Starks" and "Jonathan Starks"). Merge them here and the series counts all their scores together. Only names in the same bow style that never shot the same stop are suggested.</p>
+      ${nameMsg ? `<p class="srmsg">${esc(nameMsg)}</p>` : ""}
+      ${sug.length ? `<h4 style="margin:12px 0 4px">Possible duplicates</h4><ul class="srnames">${sug.map(([a, b, pk]) => `<li><div class="who"><b>${esc(a.name)}</b><span>${esc(facts(a))}</span></div><div class="who"><b>${esc(b.name)}</b><span>${esc(facts(b))}</span></div>
+        <div class="row" style="margin:0;flex-wrap:wrap"><button class="btn sm" data-act="srmerge" data-from="${esc(b.k)}" data-to="${esc(a.k)}" data-show="${esc(a.name)}">Same: keep “${esc(a.name)}”</button><button class="btn sm" data-act="srmerge" data-from="${esc(a.k)}" data-to="${esc(b.k)}" data-show="${esc(b.name)}">Same: keep “${esc(b.name)}”</button><button class="btn ghost sm" data-act="srnosame" data-pk="${esc(pk)}">Different people</button></div></li>`).join("")}</ul>`
+        : `<p class="meta">No possible duplicates right now.</p>`}
+      <h4 style="margin:14px 0 6px">Merge two names yourself</h4>
+      <datalist id="srnl">${all.map(g => `<option value="${esc(g.name)}">`).join("")}</datalist>
+      <div class="srman"><label>Name as spelled<input id="srmfrom" list="srnl" placeholder="e.g. Jonathan Starks"></label><label>is the same archer as<input id="srmto" list="srnl" placeholder="e.g. Jon Starks"></label><button class="btn sm" data-act="srmanual">Merge</button></div>
+      ${merged.length ? `<h4 style="margin:16px 0 4px">Merged names</h4><ul class="srnames">${merged.map(([a, b]) => `<li><span><b>${nm(a)}</b> → counted as <b>${nm(canonKey(b, al))}</b></span><button class="btn ghost sm" data-act="srunmerge" data-k="${esc(a)}">Undo</button></li>`).join("")}</ul>` : ""}
+    </details>`;
   }
 
   /* Returns true when it handled the click */
@@ -243,6 +349,18 @@ export function createSeriesAdmin(dep) {
     if (a == "srdelno") { armDel = null; dep.rerender(); return true; }
     if (a == "srfind") { find(id); return true; }
     if (a == "srpull") { pull(id); return true; }
+    if (a == "srauto") { setAuto(!autoOn); return true; }
+    if (a == "srmerge") { namesOpen = true; merge(el.dataset.from, el.dataset.to, el.dataset.show); return true; }
+    if (a == "srnosame") { namesOpen = true; const al = JSON.parse(JSON.stringify(AL())); al.no = [...new Set([...(al.no || []), el.dataset.pk])]; saveAliases(al).then(() => { nameMsg = "Got it. They stay separate."; dep.rerender(); }).catch(e => { nameMsg = "Couldn't save: " + ((e && e.message) || e); dep.rerender(); }); return true; }
+    if (a == "srunmerge") { namesOpen = true; const al = JSON.parse(JSON.stringify(AL())); if (al.map) delete al.map[el.dataset.k]; saveAliases(al).then(() => { nameMsg = "Unmerged. They count as separate archers again."; dep.rerender(); }); return true; }
+    if (a == "srmanual") {
+      namesOpen = true; const f = document.getElementById("srmfrom"), t = document.getElementById("srmto");
+      const fk = nameKey(f && f.value), tk = nameKey(t && t.value), { byKey } = nameIndex();
+      if (!fk || !tk) { nameMsg = "Type both names."; dep.rerender(); return true; }
+      if (!byKey[fk] && !Object.values(byKey).some(e => canonKey(e.sk, AL()) == fk)) { nameMsg = `No archer named “${f.value}” in the pulled scores.`; dep.rerender(); return true; }
+      if (!byKey[tk] && !Object.values(byKey).some(e => canonKey(e.sk, AL()) == tk)) { nameMsg = `No archer named “${t.value}” in the pulled scores.`; dep.rerender(); return true; }
+      merge(fk, tk, t.value.trim()); return true;
+    }
     return false;
   }
 

@@ -6,6 +6,7 @@
    Pages: #board/BB · #calendar · #stop/<id> · #archer/<division>/<name key>
    ===================================================================== */
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
+import { ALIAS_DOC, nameKey, resolveName } from "./series-core.js";
 
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
@@ -15,8 +16,9 @@ const STATUS = { upcoming: "Upcoming", live: "Live now", final: "Final" };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* Loose name key so "Jon Starks" and "jon  starks jr." land on the same archer */
-const key = n => String(n || "").toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, " ")
-  .replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim().replace(/ /g, "-");
+const AL = () => results[ALIAS_DOC] || null;
+const key = n => resolveName(n, AL()).k;
+const shown = n => resolveName(n, AL()).name;
 
 let stops = [], results = {}, loaded = false, failed = "";
 
@@ -57,7 +59,7 @@ function allScores() {
       if (!(s.divs || []).includes(div)) continue;
       for (const [name, score, x, six, shot, of] of rows) {
         if (!name || !(of > 0) || shot < of) continue; /* only completed rounds count */
-        out.push({ div, name, k: key(name), score: +score || 0, x: +x || 0, six: +six || 0, stop: s, live: s.status == "live" });
+        out.push({ div, name: shown(name), k: key(name), score: +score || 0, x: +x || 0, six: +six || 0, stop: s, live: s.status == "live" });
       }
     }
   }
