@@ -18,7 +18,7 @@ const LID=LG.id||CURRENT_LEAGUE,LEGACY=LG.data=="legacy";
 const LD=name=>LEGACY?fs.doc(db,"league",name):fs.doc(db,"leagues",LID,"league",name);          // league documents (state, live, info...)
 const LC=col=>LEGACY?fs.collection(db,col):fs.collection(db,"leagues",LID,col);                // teams, posts, reacts, contacts
 const LDOC=(col,id)=>LEGACY?fs.doc(db,col,id):fs.doc(db,"leagues",LID,col,id);
-const CHECKIN=()=>LEGACY?CHECKIN():fs.doc(db,"leagues",LID,"private","checkin"); // commissioner only
+const CHECKIN=()=>LEGACY?fs.doc(db,"checkin","2026"):fs.doc(db,"leagues",LID,"private","checkin"); // commissioner only
 /* Settings live in config.js (edit that file, not this one), so updating index.html never touches them. */
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
@@ -241,7 +241,7 @@ function liveHeader(){$("#sub").textContent=SEASONS[season].label;const r=route(
   $("#nav").innerHTML=[["results","Live Scores"],["scoreboard","Big Board"],["bales","Bale Board"]].map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}">${l}</a>`).join("")+`<a href="${ROOT}live/" class="ext">All live events</a>`}
 function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEASONS[season].label+" · "+A.filter(x=>!x.out).length+" archers across "+ORDER.length+(ORDER.every(d=>DIVISIONS[d]&&DIVISIONS[d].age=="adult")?" adult":"")+" divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
   const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","Rules"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","Rules"]];
-  if(isAdmin||mode=="local")tabs.push(["checkin","Check-in"],["commish","Commissioner"]);
+  if(isAdmin||mode=="local")tabs.push(["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())}${authUser.email?` <small class="acem">(${esc(authUser.email)})</small>`:""} · ${(authUser.providerData||[]).some(p=>p.providerId=="google.com")?`<button class="lnk" data-act="switchacct">Switch Google account</button> · `:""}<button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk${G?" gjoin":""}" href="#team" data-act="wantsignin">${G&&!locked()?"Join the league":"Sign in"}</a>`:"");
   /* Phones show the main tabs plus a More button for the rest */
   const MAIN=G?["results","live","archers","awards"]:["team","live","standings","archers"];
@@ -255,13 +255,13 @@ const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 /* texasringer.live/live/ shows only the live scoring screens */
 const LIVE_ROUTES=["results","scoreboard","bales"];
-function route(){const h=location.hash.slice(1);if(SITE=="live")return LIVE_ROUTES.includes(h)?h:"results";if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
+function route(){const h=location.hash.slice(1);if(h=="checkin"&&SITE!="live"){try{cmTab="checkin";localStorage.setItem("rfCmTab","checkin")}catch{}history.replaceState(null,"","#commish");return"commish"}if(SITE=="live")return LIVE_ROUTES.includes(h)?h:"results";if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
 
 function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
   pend=false;const r=route();if(r=="standings")markWallSeen();eosResume();header();
   document.body.classList.toggle("bb",r=="bigboard"||r=="scoreboard"||r=="bales");if(r=="bales"){view.innerHTML=baleBoardView();drawQR();tickSpeed();return}if(r=="scoreboard"){view.innerHTML=scoreBoardView();drawQR();sbFit();pcFit();tickSpeed();bbNextAlert();return}if(r=="bigboard"){view.innerHTML=bigBoardView();drawQR();bbFitFeed();sbFitBr();pcFit();tickSpeed();bbDemoCheck();bbNextAlert();return}
-  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():r=="tm"?teamPageView():r=="checkin"?checkinView():commishView());
+  view.innerHTML=(devTest?`<div class="devbar"><span>🧪 Test mode on this device only. Players see the real site.</span><button class="btn sm" data-act="devoff">Turn off</button></div>`:"")+notes()+(r=="team"?teamView():r=="live"?liveView():r=="archers"?archersView():r=="standings"?`<div class="stwrap"><div class="stcol">${standingsView()}</div>${wallView()}</div>`:r=="awards"?awardsView():r=="results"?resultsView():r=="rules"?rulesView():r=="schedule"?scheduleView():r=="tm"?teamPageView():commishView());
 }
 
 function notes(){let s="";
@@ -436,10 +436,11 @@ let CI={in:{},owe:{},paid:{},card:{}},ciSub=false,ciErr="",ciF="all",ciQ="",ciSo
 const ciLocalKey="rfCheckin";
 const ciClean=d=>{const o={in:{},owe:{},paid:{},card:{}};["in","paid","card"].forEach(k=>{const m=d&&d[k];if(m&&typeof m=="object")Object.entries(m).forEach(([n,v])=>{if(+v>0)o[k][String(n).slice(0,80)]=+v})});
   const w=d&&d.owe;if(w&&typeof w=="object")Object.entries(w).forEach(([n,v])=>{const a=Math.round(+v*100)/100;if(a>0)o.owe[String(n).slice(0,80)]=a});return o};
+const ciOn=()=>route()=="commish"&&cmTab=="checkin"; /* check-in lives on the Commissioner screen */
 function ciStart(){if(ciSub)return;ciSub=true;
   if(mode=="local"||devTest){try{CI=ciClean(JSON.parse(localStorage.getItem(ciLocalKey)||"{}"))}catch{}return}
   if(!db||!isAdmin){ciSub=false;return}
-  fs.onSnapshot(CHECKIN(),d=>{CI=ciClean(d.exists()?d.data():{});ciErr="";if(route()=="checkin")render(true)},e=>{ciErr=e&&e.code=="permission-denied"?"perm":"net";ciSub=false;if(route()=="checkin")render(true)})}
+  fs.onSnapshot(CHECKIN(),d=>{CI=ciClean(d.exists()?d.data():{});ciErr="";if(ciOn())render(true)},e=>{ciErr=e&&e.code=="permission-denied"?"perm":"net";ciSub=false;if(ciOn())render(true)})}
 async function ciSave(field,key,val){const prev=JSON.parse(JSON.stringify(CI));if(val==null)delete CI[field][key];else CI[field][key]=val;render(true);
   if(mode=="local"||devTest){try{localStorage.setItem(ciLocalKey,JSON.stringify(CI))}catch{}return true}
   try{await fs.setDoc(CHECKIN(),{[field]:{[key]:val==null?fs.deleteField():val},at:Date.now()},{merge:true});return true}
@@ -803,7 +804,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
   if(cmTab=="admins"&&!isOwner)cmTab="day";
-  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];if(isOwner)tabsDef.push(["admins","👤 Commissioners"]);
+  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["checkin","✅ Check-in"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];if(isOwner)tabsDef.push(["admins","👤 Commissioners"]);
   const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
   const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
   const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
@@ -814,6 +815,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
   else if(C=="players")body=intro("Check teams before the lock, get emails for reminders and prizes, and remove a team if needed.")+check+`${emails}${remove}`;
   else if(C=="series")body=SA().view();
   else if(C=="leagues")body=LA().view();
+  else if(C=="checkin")body=checkinView();
   else if(C=="admins"&&isOwner)body=CA().view();
   else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${EOS_ROSTER?rosterView():season==HOME?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
   <div class="imp"><label for="eoslink">Results page</label><div class="row" style="margin:6px 0 10px"><input id="eoslink" type="url" placeholder="https://texasringer.eyesonscore.com/events/2026/" value="${esc(linkDraft??(league.link||FEEDS[season]))}"><button class="btn ghost" data-act="savelink">Save link</button>${league.link?`<a class="btn ghost ext" href="${esc(league.link)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
