@@ -130,6 +130,12 @@ function stopCard(s, live) {
 }
 const tagOf = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
 
+/* The last Texas Ringer Next Gen before tournaments were added on the Commissioner page. Its results and
+   brackets are on the Next Gen page. It stays under Just finished until a newer Next Gen has finished. */
+const NG_PAST = { name: "2026 Texas Ringer Next Gen", date: "2026-08-29" };
+const ngCard = () => `<a class="card" href="../nextgen/"><div class="ch"><span class="dd">${esc(fmt(NG_PAST.date, { month: "short", day: "numeric", year: "numeric" }))}</span><h3>${esc(NG_PAST.name)}</h3><div class="meta">Texas Ringer Next Gen · full results and brackets</div></div><span class="go">Results and brackets →</span></a>`;
+const ngNewer = L => L.some(s => s.type == "event" && s.kind == "nextgen" && String(s.date) > NG_PAST.date && !isLive(s) && (s.status == "final" || (daysFrom(lastDay(s)) ?? 0) < 0));
+
 /* Search: every event (live, coming up at any date, and finished) by name, club, city, state or event type */
 let hq = "";
 const hayOf = s => [s.name, s.club, s.city, s.state, s.kindLabel, s.type == "event" ? "" : "Ringer Series", fmt(s.date, { month: "long", year: "numeric" })].filter(Boolean).join(" ").toLowerCase();
@@ -141,7 +147,8 @@ function searchView(L, R, ringerCard) {
   const soon = M.filter(s => !isLive(s) && s.status != "final" && (daysFrom(lastDay(s)) ?? -1) >= 0).sort((a, b) => a.date.localeCompare(b.date));
   const done = M.filter(s => !isLive(s) && !soon.includes(s)).sort((a, b) => b.date.localeCompare(a.date));
   const ringerHit = R && words.every(w => `${R.name} texas ringer ${R.season || ""}`.toLowerCase().includes(w));
-  const doneCards = [...(ringerHit && !ringerLive() ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
+  const ngHit = words.every(w => `${NG_PAST.name} nextgen next gen youth texas ringer august 2026`.toLowerCase().includes(w));
+  const doneCards = [...(ringerHit && !ringerLive() ? [ringerCard("done")] : []), ...(ngHit ? [ngCard()] : []), ...done.map(s => stopCard(s, false))];
   const n = live.length + soon.length + doneCards.length;
   const sec = (t, cards) => cards.length ? `<section class="sec"><h2>${t} <span class="meta" style="font-size:18px">${cards.length}</span></h2><div class="cards">${cards.join("")}</div></section>` : "";
   return `<p class="meta">${n ? `${n} event${n == 1 ? " matches" : "s match"} “${esc(hq.trim())}”.` : `No events match “${esc(hq.trim())}”. Try a city, a club, or part of the name.`}</p>
@@ -157,7 +164,7 @@ function hubView() {
   const R = ringerEv(), rDays = R && R.dates ? daysFrom(R.dates.end) : null;
   const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
   const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
-  const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
+  const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...(ngNewer(L) ? [] : [ngCard()]), ...done.map(s => stopCard(s, false))];
   if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
   return searchBox() + `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
     <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="../series/#calendar">Ringer Series calendar</a>.</p>`}</section>
