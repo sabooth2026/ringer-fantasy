@@ -89,6 +89,9 @@ export function signupHtml(lines, detailed) {
   const n = lines.reduce((t, l) => t + (l.occupancy || 0), 0), cap = lines.reduce((t, l) => t + (l.capacity || 0), 0);
   const left = cap ? Math.max(0, cap - n) : null;
   const short = `👥 <b>${n}</b> signed up${left != null ? ` · ${left ? `${left} spot${left == 1 ? "" : "s"} left` : "<b>full</b>"}` : ""}`;
-  if (!detailed) return `<span class="sgn">${short}</span>`;
-  return `<div class="sgnd"><span>${short}</span>${lines.length > 1 || lines[0].name ? `<span class="sgnl">${lines.map(l => `${esc(l.name || clock(l.time))} <b>${l.occupancy || 0}${l.capacity ? "/" + l.capacity : ""}</b>${l.capacity && l.occupancy >= l.capacity ? " (full)" : ""}`).join(" · ")}</span>` : ""}</div>`;
+  /* each shooting time: its name from Eyes on Score (with the clock time added if the name has none) and the open spots */
+  const label = l => { const nm = String(l.name || "").trim(), t = clock(l.time); return !nm ? t : /\d/.test(nm) || !t ? nm : `${nm} ${t}`; };
+  const one = l => { const lf = l.capacity ? Math.max(0, l.capacity - (l.occupancy || 0)) : null;
+    return `<span class="sgnt${lf === 0 ? " full" : ""}">${esc(label(l))} · ${lf == null ? `${l.occupancy || 0} signed up` : lf ? `<b>${lf}</b> left` : "full"}</span>`; };
+  return `<div class="sgnd"><span>${short}</span><span class="sgnl">Shooting times: ${lines.map(one).join("")}</span></div>`;
 }
