@@ -77,7 +77,7 @@ export function createSeriesAdmin(dep) {
   function ensure() {
     const { fs, db, isAdmin, shared } = dep.get();
     const want = shared && db ? "fb" : "local";
-    if (started == want) return;
+    if (started == want) { if (want == "local") { const L = local(); stops = L.stops || []; priv = L.priv || {}; results = L.results || {}; } return; }
     if (autoOn) setTimeout(autoTick, 3000);
     subs.forEach(u => { try { u() } catch {} }); subs = []; started = want; err = "";
     if (want == "local") {
@@ -178,7 +178,8 @@ export function createSeriesAdmin(dep) {
   function stopView(s) {
     const p = priv[s.id] || {}, armed = armDel == s.id, m = msg[s.id];
     const host = [p.hname, p.hemail, p.hphone].filter(Boolean).map(esc).join(" · ");
-    const canPull = s.tid && s.status != "final";
+    const canPull = s.tid && s.status != "final" && s.provider != "eos2";   /* old server only */
+    const canResave = s.tid && s.status == "final";
     return `<li class="srstop"><div class="srh"><div><b>${esc(s.name || "Unnamed stop")}</b><div class="meta">${esc(fmtDate(s.date))}${where(s) ? " · " + esc(where(s)) : ""}</div></div>
       <span class="srst ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}${s.status == "final" ? " 🔒" : ""}</span></div>
       <div class="srdivs">${(s.divs || []).map(c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`).join("")}</div>
@@ -187,6 +188,7 @@ export function createSeriesAdmin(dep) {
       <div class="row" style="margin:0;flex-wrap:wrap">
         ${!s.tid && s.tname ? `<button class="btn ghost sm" data-act="srfind" data-id="${esc(s.id)}">Find tournament</button>` : ""}
         ${canPull ? `<button class="btn ghost sm" data-act="srpull" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>${busy[s.id] ? "Pulling…" : "Pull scores now"}</button>` : ""}
+        ${canResave ? `<button class="btn ghost sm" data-act="srresave" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>${busy[s.id] ? "Saving…" : "Save scores again"}</button>` : ""}
         <a class="btn ghost sm" href="${new URL("../series/#tv/", import.meta.url).href}${esc(s.id)}" target="_blank" rel="noopener">📺 Big board</a>
         <button class="btn ghost sm" data-act="sredit" data-id="${esc(s.id)}">Edit</button>
         ${armed ? `<button class="btn ghost sm" data-act="srdelno">Cancel</button>` : ""}
@@ -197,10 +199,10 @@ export function createSeriesAdmin(dep) {
     ensure();
     const L = sorted();
     const rulesNote = err == "rules" ? `<p class="srmsg bad">The database won't let the site read series stops yet. Add the Ringer Series rules in the Firebase console (see the steps Claude gave you), then refresh.</p>` : err ? `<p class="srmsg bad">${esc(err)}</p>` : "";
-    return `<p class="cmint">Add each Ringer Series stop as hosts sign up. Stops show on the series calendar, and scores are pulled from the scoring system. Set a stop to <b>Final</b> when its results are checked: that locks its scores.</p>
+    return `<p class="cmint">Add each Ringer Series stop as hosts sign up. Stops show on the series calendar. While a stop is Live, everyone sees its scores straight from Eyes on Score, and the series standings show them as unofficial. Set it to <b>Final</b> when the results are checked: that saves its scores to the series and locks them.</p>
       ${rulesNote}
       <p class="meta">${esc(CFG.name)} ${esc(CFG.season)} · best ${CFG.countBest} scores count · ${L.length} stop${L.length == 1 ? "" : "s"}${started == "local" ? " · saved on this device only (not connected to the shared league)" : ""}</p>
-      ${autoView()}
+      ${hasOldServer() ? autoView() : ""}
       ${draft ? formView() : `<div class="row"><button class="btn" data-act="sradd">+ Add Ringer Series stop</button></div>`}
       ${L.length ? `<ul class="srlist">${L.map(stopView).join("")}</ul>` : draft ? "" : `<p class="meta">No stops yet.</p>`}
       ${L.some(s => results[s.id]) ? namesView() : ""}`;
@@ -227,19 +229,23 @@ export function createSeriesAdmin(dep) {
     const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? draft.divs : String(draft[k] || "").trim());
     pub.state = pub.state.toUpperCase(); pub.at = Date.now();
     const pv = {}; PRIVATE_KEYS.forEach(k => pv[k] = String(draft[k] || "").trim()); pv.series = SID; pv.at = Date.now();
+    const wasFinal = editId && (stops.find(x => x.id == editId) || {}).status == "final";
+    let savedId = editId;
     try {
       const { fs, db } = dep.get();
       if (started == "local") {
         const L = local(); L.stops = L.stops || []; L.priv = L.priv || {};
-        const id = editId || "s" + Math.random().toString(36).slice(2, 9);
+        const id = savedId = editId || "s" + Math.random().toString(36).slice(2, 9);
         L.stops = L.stops.filter(x => x.id != id).concat([{ id, ...pub }]); L.priv[id] = pv; saveLocal(L);
         stops = L.stops; priv = L.priv;
       } else {
         const ref = editId ? fs.doc(db, "series", SID, "stops", editId) : fs.doc(fs.collection(db, "series", SID, "stops"));
         await fs.setDoc(ref, pub);
-        await fs.setDoc(fs.doc(db, "seriesPrivate", ref.id), pv);
+        await fs.setDoc(fs.doc(db, "seriesPrivate", ref.id), pv); savedId = ref.id;
       }
       dep.toast(editId ? "Stop saved" : "Stop added"); draft = null; editId = null;
+      /* Set to Final just now: save its scores to the series and lock them */
+      if (pub.status == "final" && !wasFinal && pub.tid) finalize({ id: savedId, ...pub });
     } catch (e) {
       msg.form = e && e.code == "permission-denied" ? "The database refused the save. Check that the Ringer Series rules are published in the Firebase console." : "Couldn't save: " + ((e && e.message) || e);
     }
@@ -276,12 +282,15 @@ export function createSeriesAdmin(dep) {
     busy[id] = false; dep.rerender();
   }
 
-  /* Pulls every archer's qualification score for the stop's divisions. A round counts once every arrow is shot. */
-  async function pull(id, quiet) {
-    const s = stops.find(x => x.id == id); if (!s || !s.tid) return;
-    if (quiet && (busy[id] || s.status != "live")) return;
-    if (s.status == "final") { msg[id] = { t: "This stop is Final, so its scores are locked. Edit it and set it back to Live to pull again.", bad: 1 }; dep.rerender(); return; }
+  /* Saves every archer's qualification score for the stop's divisions (a round counts once every arrow is shot).
+     New-server stops: saved once, when the stop is set to Final (and again with "Save scores again").
+     Old-server stops: pulled while Live (Pull now / Auto-pull), since that server can't be read by visitors' browsers. */
+  async function pull(id, quiet, force, stopObj) {
+    const s = stopObj || stops.find(x => x.id == id); if (!s || !s.tid) return false;
+    if (quiet && (busy[id] || s.status != "live")) return false;
+    if (s.status == "final" && !force) { msg[id] = { t: "This stop is Final, so its scores are locked. Use Save scores again, or set it back to Live.", bad: 1 }; dep.rerender(); return false; }
     busy[id] = true; msg[id] = null; dep.rerender();
+    let ok = false;
     try {
       const ev = s.provider == "eos2"
         ? await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName })
@@ -292,22 +301,26 @@ export function createSeriesAdmin(dep) {
         const rows = dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of]);
         divs[dv.code] = (divs[dv.code] || []).concat(rows); n += rows.length; done += dv.qualification.filter(r => r.of && r.shot >= r.of).length;
       }
-      const doc = { at: Date.now(), tid: s.tid, divs: JSON.stringify(divs) };
+      const doc = { at: Date.now(), tid: s.tid, divs: JSON.stringify(divs), ...(force ? { final: true } : {}) };
       const { fs, db } = dep.get();
       const same = results[id] && results[id].divs == doc.divs;
-      if (same && quiet) { busy[id] = false; return; } /* nothing new: no write */
-      if (started == "local") { const L = local(); L.results = L.results || {}; L.results[id] = doc; saveLocal(L); results = L.results; }
+      if (same && quiet) { busy[id] = false; return true; } /* nothing new: no write */
+      if (started == "local" || !(dep.get().shared && db)) { const L = local(); L.results = L.results || {}; L.results[id] = doc; saveLocal(L); results = L.results; }
       else await fs.setDoc(fs.doc(db, "series", SID, "results", id), doc);
-      const found = Object.keys(divs).length;
-      msg[id] = found ? { t: `Pulled ${n} archer${n == 1 ? "" : "s"} in ${found} division${found == 1 ? "" : "s"} (${done} finished their round).` }
+      const found = Object.keys(divs).length; ok = !!found;
+      msg[id] = found ? { t: `${force ? "Saved and locked" : "Pulled"} ${n} archer${n == 1 ? "" : "s"} in ${found} division${found == 1 ? "" : "s"} (${done} finished their round).` }
                       : { t: "Connected, but none of the tournament's divisions matched this stop's divisions. Check the divisions ticked for this stop.", bad: 1 };
-    } catch (e) { msg[id] = { t: "Couldn't pull scores: " + ((e && e.message) || e), bad: 1 }; if (quiet) autoErr = s.name + ": " + ((e && e.message) || e); }
+    } catch (e) { msg[id] = { t: "Couldn't get scores: " + ((e && e.message) || e), bad: 1 }; if (quiet) autoErr = s.name + ": " + ((e && e.message) || e); }
     busy[id] = false; dep.rerender();
+    return ok;
   }
+  /* Called when a stop is set to Final (here or on the Commissioner page's Event day) */
+  const finalize = (stop) => stop && stop.tid ? pull(stop.id, false, true, { ...stop, status: "final" }) : Promise.resolve(false);
 
   /* ---- Auto-pull: every 2 minutes, pulls each Live stop that has a tournament ID ----
      Runs while the Commissioner screen is open on this device (like the Ringer's auto-pull). */
-  const liveStops = () => stops.filter(s => s.status == "live" && s.tid);
+  const liveStops = () => stops.filter(s => s.status == "live" && s.tid && s.provider != "eos2");
+  const hasOldServer = () => stops.some(s => s.provider == "eos");
   async function autoTick() {
     clearTimeout(autoT); autoT = null;
     if (!autoOn) return;
@@ -406,6 +419,7 @@ export function createSeriesAdmin(dep) {
     if (a == "srpick") { pick(el); return true; }
     if (a == "srunlink") { readForm(); draft.tid = ""; found = null; dep.rerender(); setTimeout(() => { const i = document.querySelector('#srform [name="tname"]'); if (i) { i.focus(); i.select(); } }, 0); return true; }
     if (a == "srpull") { pull(id); return true; }
+    if (a == "srresave") { pull(id, false, true); return true; }
     if (a == "srauto") { setAuto(!autoOn); return true; }
     if (a == "srmerge") { namesOpen = true; merge(el.dataset.from, el.dataset.to, el.dataset.show); return true; }
     if (a == "srnosame") { namesOpen = true; const al = JSON.parse(JSON.stringify(AL())); al.no = [...new Set([...(al.no || []), el.dataset.pk])]; saveAliases(al).then(() => { nameMsg = "Got it. They stay separate."; dep.rerender(); }).catch(e => { nameMsg = "Couldn't save: " + ((e && e.message) || e); dep.rerender(); }); return true; }
@@ -421,5 +435,5 @@ export function createSeriesAdmin(dep) {
     return false;
   }
 
-  return { view, act, ensure, get stops() { return stops; }, get results() { return results; }, seriesId: SID };
+  return { view, act, ensure, finalize, get stops() { return stops; }, get results() { return results; }, seriesId: SID };
 }

@@ -30,7 +30,7 @@ export function mountNextEvent(el, kind, emptyHtml) {
         <h3>${esc(next.name)}</h3><div class="meta">${[next.status == "live" ? range(next.date, next.end) : "", next.club, [next.city, next.state].filter(Boolean).join(", ")].filter(Boolean).map(esc).join(" · ")}</div></div></div>
       ${u ? `<div class="evup"><span class="meta">📣 ${esc(when(u.at))}</span><p>${linkify(esc(u.text))}</p></div>` : ""}
       <div class="btns" style="margin-top:12px">${reg ? `<a class="btn reg" href="${esc(reg)}" target="_blank" rel="noopener">📝 Register</a>` : ""}
-        ${next.tid ? `<a class="btn${next.status == "live" ? " red" : ""}" href="../live/#stop/${encodeURIComponent(next.id)}">${next.status == "live" ? "🔴 Watch live" : "Live scores page"}</a><a class="btn" href="../live/#tv/${encodeURIComponent(next.id)}">📺 Big board for TVs</a>` : ""}</div></div>`;
+        <a class="btn${next.status == "live" ? " red" : ""}" href="../live/#stop/${encodeURIComponent(next.id)}">${next.status == "live" ? "🔴 Watch live" : "Schedule and event page"}</a>${next.tid ? `<a class="btn" href="../live/#tv/${encodeURIComponent(next.id)}">📺 Big board for TVs</a>` : ""}</div></div>`;
   }
   (async () => {
     const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};

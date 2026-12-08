@@ -14,6 +14,7 @@ import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
+import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml } from "./event-info.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -21,6 +22,17 @@ const canRegister = s => !!regLink(s) && (s.status || "upcoming") == "upcoming";
 const merge = () => { stops = [...rawStops.map(x => ({ ...x, type: "stop" })), ...evItems]; };
 const updatesOf = s => updates[updateKey(s.type == "event" ? "event" : "stop", s.id)] || [];
 const lastDay = s => s.end || s.date;
+const infoOf = s => infos[updateKey(s.type == "event" ? "event" : "stop", s.id)] || cleanInfo({});
+/* Schedule, payouts and sponsors the commissioner set on the Event info tab */
+function infoView(s) {
+  const I = infoOf(s), tid = s.provider == "eos2" ? s.tid : "";
+  if (tid && I.eosTimes && !(tid in lines)) { lines[tid] = null; lineTimes(tid).then(L => { lines[tid] = L || []; render(); }); }
+  const sch = scheduleHtml(I, tid ? lines[tid] : []), pay = payoutsHtml(I, s.divs), sp = sponsorsHtml(I);
+  if (!sch && !pay && !sp) return "";
+  return `<div class="einfo">${sch ? `<details class="ei"${s.status == "live" ? "" : " open"}><summary><h3 class="sh">📅 Schedule</h3></summary>${sch}</details>` : ""}
+    ${pay ? `<details class="ei"${s.status == "live" ? "" : " open"}><summary><h3 class="sh">💰 Payouts</h3></summary>${pay}</details>` : ""}
+    ${sp ? `<div class="ei"><h3 class="sh">🤝 Thank you to our sponsors</h3>${sp}</div>` : ""}</div>`;
+}
 
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -38,7 +50,7 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 /* Old links to the 2026 Ringer screens (/live/#scoreboard ...) */
 { const h = location.hash.slice(1); if (["results", "scoreboard", "bales"].includes(h)) location.replace("ringer/#" + h); }
 
-let stops = [], rawStops = [], evItems = [], updates = {}, aliases = null, ringerAt = 0, ringerSeason = "", eosLive = new Set(), loaded = false;
+let stops = [], rawStops = [], evItems = [], updates = {}, infos = {}, lines = {}, aliases = null, ringerAt = 0, ringerSeason = "", eosLive = new Set(), loaded = false;
 const boards = {};           /* stop id -> { ev, at, err } */
 let follow = (() => { try { return JSON.parse(localStorage.getItem("rfLiveFollow") || "[]") } catch { return [] } })();
 let tab = {}, tvPage = 0, tvTimer = null;
@@ -148,11 +160,12 @@ function stopView(id) {
     <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
     <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a>${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
-    ${updatesView(s)}
+    ${updatesView(s)}${live || (ev && divs.length) ? "" : infoView(s)}
     ${b && b.err && !ev ? `<p class="empty">${esc(b.err)}</p>` : !ev ? `<p class="meta">Loading scores…</p>` : !divs.length ? `<p class="empty">No scores yet. They'll appear here as soon as archers start shooting.</p>` : `
     ${fol.length ? `<h3 class="sh">★ Following</h3>${table(fol, null, true)}` : `<p class="meta">Tap ☆ next to an archer to follow them. They'll stay pinned at the top.</p>`}
     <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.length}</span></button>`).join("")}</div>
     ${d ? table(rank(rowsOf(d)), d.code, false) : ""}`}
+    ${live || (ev && divs.length) ? infoView(s) : ""}
     <p class="meta sec">Scores straight from Eyes on Score${s.provider == "eos2" ? "" : " (via the Commissioner's auto-pull)"}. This page updates on its own.</p>`;
 }
 
@@ -225,6 +238,7 @@ async function start() {
     try { const L = JSON.parse(localStorage.getItem("rfSeriesLocal") || "{}"); rawStops = L.stops || []; pulled = L.results || {}; aliases = pulled[ALIAS_DOC] || null; } catch {}
     evItems = Object.entries(localGet(LOCAL_EVENTS)).map(([id, v]) => asLiveItem({ id, ...v }));
     updates = {}; Object.entries(localGet(LOCAL_UPDATES)).forEach(([k, v]) => updates[k] = cleanUpdates(v)); merge();
+    infos = {}; Object.entries(localGet(LOCAL_INFO)).forEach(([k, v]) => infos[k] = cleanInfo(v));
     await ready(); return;
   }
   try {
@@ -234,6 +248,7 @@ async function start() {
     let waiting = 2; const one = () => { if (--waiting == 0) ready(); else if (waiting < 0) render(); };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { rawStops = s.docs.map(d => ({ id: d.id, ...d.data() })); merge(); one(); }, () => one());
     fs.onSnapshot(fs.collection(db, "events"), s => { evItems = s.docs.map(d => asLiveItem({ id: d.id, ...d.data() })); merge(); one(); }, () => one());
+    fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); if (loaded) render(); }, () => {});
     fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); if (loaded) render(); }, () => {});
     fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => { pulled = {}; s.docs.forEach(d => pulled[d.id] = d.data()); aliases = pulled[ALIAS_DOC] || null; }, () => {});
     fs.onSnapshot(fs.doc(db, "league", "live"), d => { const x = d.exists() ? d.data() : {}; ringerAt = +x.at || 0; ringerSeason = String(x.season || ""); if (loaded && route().v == "hub") render(); }, () => {});

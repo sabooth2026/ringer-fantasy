@@ -7,6 +7,7 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
 import { ALIAS_DOC, nameKey, resolveName } from "./series-core.js";
+import { fetchEvent as eos2Event } from "./scoring/eos2.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -26,6 +27,21 @@ const key = n => resolveName(n, AL()).k;
 const shown = n => resolveName(n, AL()).name;
 
 let stops = [], results = {}, loaded = false, failed = "";
+/* Live stops on the new Eyes on Score server are read straight from Eyes on Score (unofficial until the stop is Final) */
+const liveRes = {};
+const resOf = s => (s.status == "live" && s.provider == "eos2" && liveRes[s.id]) || results[s.id];
+async function refreshLive() {
+  const L = stops.filter(s => s.status == "live" && s.provider == "eos2" && s.tid);
+  await Promise.all(L.map(async s => {
+    try {
+      const ev = await eos2Event({ tournamentId: s.tid, allowed: s.divs || [] }), divs = {};
+      for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of]));
+      liveRes[s.id] = { at: Date.now(), divs, live: true };
+    } catch {}
+  }));
+  if (L.length && loaded) render();
+  clearTimeout(refreshLive.t); refreshLive.t = setTimeout(refreshLive, 60e3);
+}
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st); } catch {}
 
@@ -34,12 +50,12 @@ async function start() {
   const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};
   if (!fc.apiKey || /PASTE/.test(fc.apiKey)) { /* local preview: use what the Commissioner tab saved on this device */
     try { const L = JSON.parse(localStorage.getItem("rfSeriesLocal") || "{}"); stops = L.stops || []; results = L.results || {}; } catch {}
-    loaded = true; render(); return;
+    loaded = true; render(); refreshLive(); return;
   }
   try {
     const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
     const db = fs.getFirestore(app.initializeApp(fc));
-    let a = false, b = false; const ready = () => { if (a && b) { loaded = true; render(); } };
+    let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
     fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => { results = {}; s.docs.forEach(d => results[d.id] = d.data()); b = true; ready(); if (loaded) render(); },
@@ -59,7 +75,7 @@ function allScores() {
   const out = [];
   for (const s of visible()) {
     if (s.status == "upcoming") continue;
-    const r = results[s.id]; if (!r) continue;
+    const r = resOf(s); if (!r) continue;
     for (const [div, rows] of Object.entries(divsOf(r))) {
       if (!(s.divs || []).includes(div)) continue;
       for (const [name, score, x, six, shot, of] of rows) {
@@ -131,7 +147,7 @@ function calendarView() {
   const L = byDate(visible());
   if (!L.length) return `<h2>Calendar</h2><p class="empty">Stops will be listed here as hosts sign up.</p>`;
   const item = s => {
-    const r = results[s.id], n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
+    const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
     return `<li class="stop"><div class="dt"><span>${esc(fmt(s.date, { month: "short" }).toUpperCase())}</span><b>${esc(fmt(s.date, { day: "numeric" }))}</b><span>${esc(fmt(s.date, { weekday: "short" }).toUpperCase())}</span></div>
       <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div><div class="dv">${(s.divs || []).map(tag).join("")}</div></div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
@@ -144,7 +160,7 @@ function calendarView() {
 function stopView(id) {
   const s = visible().find(x => x.id == id);
   if (!s) return `<a class="back" href="#calendar">← Calendar</a><p class="empty">That stop isn't listed.</p>`;
-  const D = divsOf(results[s.id] || {});
+  const D = divsOf(resOf(s) || {});
   const sec = c => {
     const rows = (D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of }))
       .sort((p, q) => (q.done - p.done) || q.score - p.score || q.x - p.x || p.name.localeCompare(q.name));
@@ -191,7 +207,7 @@ let tvPage = 0, tvTimer = null;
 function tvView(id) {
   const s = visible().find(x => x.id == id);
   if (!s) return `<div class="tvmsg">That stop isn't listed. <a href="#calendar">Back to the calendar</a></div>`;
-  const D = divsOf(results[s.id] || {});
+  const D = divsOf(resOf(s) || {});
   const panels = (s.divs || []).filter(c => (D[c] || []).some(r => r[0])).map(c => {
     const rows = D[c].filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0 }))
       .sort((p, q) => q.sc - p.sc || q.x - p.x || p.name.localeCompare(q.name));
@@ -203,7 +219,7 @@ function tvView(id) {
   });
   const pages = Math.max(1, Math.ceil(panels.length / TV_PER)), per = Math.ceil(panels.length / pages) || TV_PER; tvPage %= pages;
   clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, TV_SECS * 1000);
-  const at = results[s.id] && results[s.id].at ? new Date(results[s.id].at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  const at = resOf(s) && resOf(s).at ? new Date(resOf(s).at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
   return `<div class="tv"><div class="tvh"><img src="../img/ringer-logo.png" alt=""><div class="tvt"><div class="k">THE RINGER SERIES</div><h1>${esc(s.name)}</h1><div class="m">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       ${s.status == "live" ? `<span class="tvlive"><i></i>LIVE</span>` : s.status == "final" ? `<span class="tvfin">FINAL</span>` : ""}
       <div class="tvr"><div class="url">texasringer.live/series</div><div class="m">${at ? "Updated " + esc(at) : "Waiting for scores"}${pages > 1 ? ` · page ${tvPage + 1} of ${pages}` : ""}</div><button class="tvfs" data-tvfs>Full screen</button></div></div>

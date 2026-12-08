@@ -54,7 +54,11 @@
 #cm h3.sec{font-size:22px;margin:18px 0 8px}#cm .cmint{color:var(--mut);margin:0 0 6px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;transition:.25s;pointer-events:none;border-bottom:3px solid var(--red);z-index:9}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-width:760px){.picker{grid-template-columns:1fr}.srfind{grid-template-columns:1fr}}
+.cmh4{font-size:16px;font-family:Pridi,Georgia,serif;font-weight:600;margin:14px 0 6px}
+.ltl{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:15px}.ltl li{border-left:3px solid #2f9e5b;padding-left:10px}
+.sitems{display:grid;gap:6px}.sitem{display:grid;grid-template-columns:150px 150px 1fr auto;gap:6px;align-items:center}.sitem.sp{grid-template-columns:1fr 1fr auto}
+.pgrid{border-collapse:collapse}.pgrid th{font-weight:500;color:var(--mut);font-size:13px;padding:4px}.pgrid td{padding:3px}.pgrid input{width:90px!important}
+@media(max-width:760px){.picker{grid-template-columns:1fr}.srfind{grid-template-columns:1fr}.sitem,.sitem.sp{grid-template-columns:1fr auto}.sitem select,.sitem input:first-of-type{grid-column:1}}
 </style>
 </head>
 <body>

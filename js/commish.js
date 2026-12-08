@@ -16,6 +16,8 @@ import { eosPost } from "./scoring/eos.js";
 import { createSeriesAdmin } from "./series-admin.js";
 import { createCommishAdmin } from "./commish-admin.js";
 import { fixCase } from "./archive-data.js";
+import { DIVISIONS } from "./events.js";
+import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -36,7 +38,8 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 /* ---------- state ---------- */
 let fs = null, fa = null, db = null, auth = null, mode = "loading";   /* loading | local | fb */
 let user = null, isAdmin = false, isOwner = false, checking = false, authErr = "";
-let events = [], stops = [], updates = {}, subs = [];
+let events = [], stops = [], updates = {}, infos = {}, subs = [];
+let infoDraft = null, infoKey = "", lines = {};   /* Event info being edited; shooting times from Eyes on Score by tournament id */
 let section = (() => { try { return localStorage.getItem("rfCmSection") || "events" } catch { return "events" } })();
 let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch { return "" } })();
 let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
@@ -86,11 +89,18 @@ function watch() {
     e => { msg.load = e && e.code == "permission-denied" ? "rules" : (e && e.message); render(); }));
   subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {}));
+  subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
   const E = localGet(LOCAL_EVENTS); events = Object.entries(E).map(([id, v]) => ({ id, ...v }));
   const U = localGet(LOCAL_UPDATES); updates = {}; Object.entries(U).forEach(([k, v]) => updates[k] = cleanUpdates(v));
   stops = (localGet("rfSeriesLocal").stops) || [];
+  const I = localGet(LOCAL_INFO); infos = {}; Object.entries(I).forEach(([k, v]) => infos[k] = cleanInfo(v));
+}
+async function saveInfo(key, data) {
+  data = { ...cleanInfo(data), at: Date.now() };
+  if (mode == "local") { const I = localGet(LOCAL_INFO); I[key] = data; localSet(LOCAL_INFO, I); loadLocal(); return; }
+  await fs.setDoc(fs.doc(db, "eventInfo", key), data);
 }
 
 /* ---------- saving ---------- */
@@ -190,7 +200,7 @@ function dayView(cur) {
   const x = cur.type == "stop" ? cur.s : cur.e, id = x.id, U = updates[key] || [];
   const L = liveLinks(cur.type, id), status = x.status || "upcoming";
   const scores = x.tid && (x.provider || "eos2") == "eos2"
-    ? `<p class="ok">✅ Scores come straight from Eyes on Score${x.tname ? ` (“${esc(x.tname)}”)` : ""}. Every phone and TV updates on its own, so there's nothing to pull.</p>`
+    ? `<p class="ok">✅ Scores come straight from Eyes on Score${x.tname ? ` (“${esc(x.tname)}”)` : ""}. Every phone and TV updates on its own, so there's nothing to pull.</p>${cur.type == "stop" ? `<p class="meta">Setting it to <b>Final</b> saves its scores to the series standings and locks them. Until then the standings show them as unofficial.</p>` : ""}`
     : x.tid ? `<p class="meta">This stop uses the old Eyes on Score server, so its scores need the auto-pull on the Ringer Series tab.</p>`
     : `<p class="bad">No Eyes on Score tournament linked yet, so there are no live scores. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in the details</button>.`}</p>`;
   return `<section class="cmcard"><h3>Status</h3><p class="meta">Set it to <b>Live</b> when shooting starts (it also goes live on its own when Eyes on Score shows it live). <b>Final</b> when results are checked.</p>
@@ -204,6 +214,52 @@ function dayView(cur) {
     <section class="cmcard"><h3>📺 TV screens</h3><p class="meta">Open the big board on the laptop connected to the TV at the venue and click Full screen. It updates on its own. The same buttons are on the event's public page, so anyone can open them.</p>
       <div class="row"><a class="btn" href="${esc(L.tv)}" target="_blank" rel="noopener">Open the big board</a><a class="btn ghost" href="${esc(L.live)}" target="_blank" rel="noopener">Open the live scores page</a><button class="btn ghost" data-a="copy" data-k="${esc(L.tv)}">Copy big board link</button></div></section>`;
 }
+
+/* ---------- Event info tab ---------- */
+const keyOf = cur => cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
+const divsOf = cur => cur.type == "stop" ? (cur.s.divs || []) : (EVENT_KINDS[cur.e.kind] || EVENT_KINDS.ringer).divs;
+function daysOf(cur) {
+  const a = cur.type == "stop" ? cur.s.date : cur.e.start, b = cur.type == "stop" ? cur.s.date : (cur.e.end || cur.e.start);
+  const out = [], A = dparts(a), B = dparts(b) || A; if (!A) return out;
+  for (let d = new Date(A); d <= B && out.length < 10; d.setDate(d.getDate() + 1)) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+  return out;
+}
+function infoView(cur) {
+  const key = keyOf(cur), x = cur.type == "stop" ? cur.s : cur.e;
+  if (infoKey != key || !infoDraft) { infoKey = key; infoDraft = JSON.parse(JSON.stringify(infos[key] || cleanInfo({}))); }
+  const D = infoDraft, days = daysOf(cur), divs = divsOf(cur), tid = x.provider == "eos2" ? x.tid : "";
+  if (tid && !(tid in lines)) { lines[tid] = "loading"; lineTimes(tid).then(L => { lines[tid] = L; render(); }); }
+  const L = tid ? lines[tid] : undefined;
+  const t = (k, v, ph, extra = "") => `<input data-i="${k}" value="${esc(v ?? "")}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" ${extra}>`;
+  const dayOpt = (v) => `<option value="">Day…</option>${days.map(d => `<option value="${d}"${v == d ? " selected" : ""}>${esc(fmtDate(d, { weekday: "short", month: "short", day: "numeric" }))}</option>`).join("")}${v && !days.includes(v) ? `<option value="${esc(v)}" selected>${esc(fmtDate(v))}</option>` : ""}`;
+  const eosLines = !tid ? `<p class="meta">Link the Eyes on Score tournament ${cur.type == "stop" ? "on the Ringer Series tab" : "in ⚙️ Details"} to pull its shooting times.</p>`
+    : L == "loading" ? `<p class="meta">Loading shooting times from Eyes on Score…</p>` : L === null ? `<p class="bad">Couldn't load the shooting times from Eyes on Score right now.</p>`
+    : !L.length ? `<p class="meta">Eyes on Score has no shooting times for this tournament yet.</p>`
+    : `<ul class="ltl">${L.map(l => `<li><b>${esc(fmtDate(l.date, { weekday: "short", month: "short", day: "numeric" }))} ${esc(clock(l.time))}</b> ${esc(l.name)}${l.capacity ? ` <span class="meta">${Math.min(l.occupancy, l.capacity)}/${l.capacity} registered</span>` : ""}</li>`).join("")}</ul>`;
+  const P = D.pay;
+  return `<form id="infoform" class="cmf" onsubmit="return false">
+    <section class="cmcard"><h3>📅 Schedule</h3><p class="meta">Shows on the event's page. Shooting times come from Eyes on Score; add everything else yourself (check-in, eliminations, awards).</p>
+      <label class="ck"><input type="checkbox" data-i="eosTimes"${D.eosTimes ? " checked" : ""}> Show the shooting times from Eyes on Score</label>${eosLines}
+      <h4 class="cmh4">Your schedule items</h4>
+      <div class="sitems">${D.items.map((it, i) => `<div class="sitem"><select data-i="items.${i}.date" aria-label="Day">${dayOpt(it.date)}</select>${t(`items.${i}.time`, it.time, "Time, e.g. 9:00 AM")}${t(`items.${i}.what`, it.what, "What's happening, e.g. Eliminations start", 'maxlength="140"')}<button class="btn ghost sm" data-a="irm" data-k="items.${i}" aria-label="Remove">✕</button></div>`).join("")}</div>
+      <div class="row"><button class="btn ghost sm" data-a="iadd" data-k="items">+ Add a schedule item</button></div>
+      <label style="margin-top:10px">Note above the schedule (optional)${t("note", D.note, "e.g. Times can change. Check back here.", 'maxlength="400"')}</label></section>
+    <section class="cmcard"><h3>💰 Payouts</h3>
+      <label class="ck"><input type="checkbox" data-i="pay.on"${P.on ? " checked" : ""}> This event has payouts</label>
+      ${P.on ? `<div class="row"><label style="display:flex;gap:8px;align-items:center">Places paid <select data-i="pay.places">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option${n == P.places ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
+        <div class="tblw"><table class="pgrid"><thead><tr><th></th>${Array.from({ length: P.places }, (_, i) => `<th>${i + 1}</th>`).join("")}</tr></thead><tbody>
+        ${divs.map(c => `<tr><td><span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span></td>${Array.from({ length: P.places }, (_, i) => `<td>${t(`pay.rows.${c}.${i}`, (P.rows[c] || [])[i] || "", "$", 'inputmode="numeric"')}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+        <p class="meta">Whole dollars. Leave a division blank to hide it.</p>
+        <label class="ck"><input type="checkbox" data-i="pay.tent"${P.tent ? " checked" : ""}> Mark as <b>Tentative</b> (uncheck when the numbers are official)</label>
+        <label style="margin-top:8px">Payout note (optional)${t("pay.note", P.note, "e.g. Paid at the awards ceremony", 'maxlength="300"')}</label>` : `<p class="meta">Off: nothing about payouts shows for this event.</p>`}</section>
+    <section class="cmcard"><h3>🤝 Sponsors</h3><p class="meta">Listed on the event's page, with a link if you add one.</p>
+      <div class="sitems">${D.sponsors.map((sp, i) => `<div class="sitem sp">${t(`sponsors.${i}.n`, sp.n, "Sponsor name", 'maxlength="60"')}${t(`sponsors.${i}.url`, sp.url, "Website (optional)", 'inputmode="url"')}<button class="btn ghost sm" data-a="irm" data-k="sponsors.${i}" aria-label="Remove">✕</button></div>`).join("")}</div>
+      <div class="row"><button class="btn ghost sm" data-a="iadd" data-k="sponsors">+ Add a sponsor</button></div></section>
+    ${msg.info ? `<p class="${msg.info.bad ? "bad" : "ok"}">${esc(msg.info.t)}</p>` : ""}
+    <div class="row"><button class="btn" data-a="saveinfo"${busy.info ? " disabled" : ""}>${busy.info ? "Saving…" : "Save event info"}</button><a class="btn ghost" href="${ROOT}live/#stop/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">See the event page</a></div>
+  </form>`;
+}
+function setPath(o, path, v) { const k = path.split("."); let t = o; for (let i = 0; i < k.length - 1; i++) { t = t[k[i]] = t[k[i]] ?? (/^\d+$/.test(k[i + 1]) ? [] : {}); } t[k[k.length - 1]] = v; }
 
 function soonView(what) {
   const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
@@ -226,7 +282,7 @@ function eventsView() {
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -283,8 +339,15 @@ async function save() {
 document.addEventListener("input", e => {
   if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
   else if (form && e.target.closest && e.target.closest("#evform")) readForm();
+  else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
 });
-document.addEventListener("change", e => { if (form && e.target.closest && e.target.closest("#evform")) readForm(); });
+document.addEventListener("change", e => {
+  if (form && e.target.closest && e.target.closest("#evform")) readForm();
+  if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) {
+    setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value);
+    if (e.target.type == "checkbox" || e.target.tagName == "SELECT") { if (e.target.dataset.i == "pay.places") infoDraft.pay.places = +e.target.value; render(true); }
+  }
+});
 document.addEventListener("keydown", e => {
   if (e.key == "Enter" && form && e.target.name == "tname" && e.target.closest("#evform")) { e.preventDefault(); e.target.blur(); eosFind(); }
   if (e.key == "Enter" && (e.target.id == "siem" || e.target.id == "sipw")) { e.preventDefault(); e.target.blur(); act("emailin"); }
@@ -305,7 +368,7 @@ async function act(a, b) {
   if (a == "emailin") { authErr = ""; try { await fa.signInWithEmailAndPassword(auth, $("#siem").value.trim(), $("#sipw").value); } catch (x) { authErr = "That email and password didn't work."; render(true); } return; }
   if (a == "signout") { await fa.signOut(auth); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
-  if (a == "pick") { pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; remember(); render(true); return; }
+  if (a == "pick") { pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
   if (a == "tab") { tab = k; arm = null; render(true); return; }
   if (a == "newevent") { form = { kind: "ringer", status: "upcoming", fantasy: false }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
   if (a == "editevent" && cur && cur.type == "event") { form = { ...cur.e, tlinked: cur.e.tid ? cur.e.tname : "" }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
@@ -325,7 +388,13 @@ async function act(a, b) {
   }
   if (a == "status" && cur) {
     busy.status = true; msg.status = ""; render(true);
-    try { if (cur.type == "stop") await setStopStatus(cur.s.id, k); else await saveEvent(cur.e.id, { status: k, at: Date.now() }); toast("Status: " + STATUS[k]); }
+    try {
+      if (cur.type == "stop") {
+        const was = cur.s.status; await setStopStatus(cur.s.id, k); toast("Status: " + STATUS[k]);
+        /* Final saves the stop's scores to the series standings and locks them */
+        if (k == "final" && was != "final" && cur.s.tid) { const ok = await SA().finalize({ ...cur.s, status: "final" }); toast(ok ? "Scores saved to the series and locked" : "Status is Final, but the scores couldn't be saved. Use Save scores again on the Ringer Series tab."); }
+      } else { await saveEvent(cur.e.id, { status: k, at: Date.now() }); toast("Status: " + STATUS[k]); }
+    }
     catch (e) { msg.status = errText(e); }
     busy.status = false; render(true); return;
   }
@@ -343,6 +412,17 @@ async function act(a, b) {
     const key = cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
     try { await saveUpdates(key, (updates[key] || []).filter(u => u.id != k)); toast("Update deleted"); } catch (e) { msg.post = errText(e); }
     arm = null; render(true); return;
+  }
+  if (a == "iadd" && infoDraft) { infoDraft[k].push(k == "items" ? { id: String(Date.now()), date: "", time: "", what: "" } : { n: "", url: "" }); render(true);
+    const L = document.querySelectorAll(`#infoform [data-i^="${k}."]`); if (L.length) (k == "items" ? L[L.length - 2] : L[L.length - 2] || L[L.length - 1]).focus(); return; }
+  if (a == "irm" && infoDraft) { const [arr, i] = k.split("."); infoDraft[arr].splice(+i, 1); render(true); return; }
+  if (a == "saveinfo" && cur && infoDraft) {
+    const bad = infoDraft.sponsors.find(sp => sp.url && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(sp.url.trim()));
+    if (bad) { msg.info = { t: `The website for “${bad.n || "a sponsor"}” should start with https://`, bad: 1 }; render(true); return; }
+    busy.info = true; msg.info = null; render(true);
+    try { await saveInfo(keyOf(cur), infoDraft); infoDraft = JSON.parse(JSON.stringify(infos[keyOf(cur)] || cleanInfo(infoDraft))); msg.info = { t: "Saved. It's on the event's page now." }; toast("Event info saved"); }
+    catch (e) { msg.info = { t: errText(e), bad: 1 }; }
+    busy.info = false; render(true); return;
   }
   if (a == "copy") { try { await navigator.clipboard.writeText(k); toast("Link copied"); } catch { prompt("Copy this link:", k); } return; }
 }

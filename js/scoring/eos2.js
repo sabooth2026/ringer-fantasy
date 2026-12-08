@@ -54,6 +54,16 @@ export async function searchTournaments(q, get = eos2Get) {
   return out.sort((a, b) => rank[a.phase] - rank[b.phase] || (a.phase == "completed" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
 }
 
+/* A tournament's shooting times (line times) from its public registration info:
+   [{ date: "2026-12-04", time: "14:00", name: "Friday 2pm", capacity, occupancy }], in order.
+   The server stores line times as clock times, so the date and time are read as written. */
+export async function fetchLineTimes(id, get = eos2Get) {
+  const d = await get(`/tournaments/${encodeURIComponent(id)}/registration/info`);
+  return ((d && d.slots) || []).map(x => ({ date: String(x.slotDate || "").slice(0, 10), time: (String(x.slotTime || "").match(/T(\d\d:\d\d)/) || [])[1] || "",
+    name: String(x.slotName || "").trim(), capacity: +x.capacity || 0, occupancy: +x.occupancy || 0 }))
+    .filter(x => x.date || x.name).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+}
+
 /* Eyes on Score's own registration page for a tournament (new server) */
 export const eos2RegisterUrl = id => `https://www.eyesonscore.online/register/${encodeURIComponent(id)}`;
 
