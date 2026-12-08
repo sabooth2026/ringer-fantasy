@@ -739,7 +739,7 @@ function pastBody(){const {e,D,G}=pastPick();
     else{const card=(cls,lab,n)=>n?`<div class="pod1 ${cls}"><span>${lab}</span>${av(n,"lg")}${nmb(n)}<span class="meta sm">${esc(G.lab)}</span></div>`:"";
       body=`<div class="pod3">${card("s","2nd",pd[0])}${card("g","🥇 Champion",pd[1])}${card("bz","3rd",pd[2])}</div>${hasBr?"":`<p class="meta sm">No bracket in this division, so placings come from qualification.</p>`}`}}
   return`${chips}${views}${body}`}
-function pastRow(){return`<div class="pevr"><span class="meta sm">Event</span><div class="chips pevc"><button class="chip${pev?"":" on"}" data-act="pev" data-e="">2026 Texas Ringer${liveNow()?' <i class="chlv">●</i>':""}</button>${PAST.map(e=>`<button class="chip${pev==e.k?" on":""}" data-act="pev" data-e="${e.k}">${esc(e.n.replace("2026 Texas Ringer Next Gen","2026 Next Gen").replace("2025 Texas Ringer Next Gen","2025 Next Gen"))}</button>`).join("")}</div></div>`}
+function pastRow(){if(!LEGACY)return"";return`<div class="pevr"><span class="meta sm">Event</span><div class="chips pevc"><button class="chip${pev?"":" on"}" data-act="pev" data-e="">2026 Texas Ringer${liveNow()?' <i class="chlv">●</i>':""}</button>${PAST.map(e=>`<button class="chip${pev==e.k?" on":""}" data-act="pev" data-e="${e.k}">${esc(e.n.replace("2026 Texas Ringer Next Gen","2026 Next Gen").replace("2025 Texas Ringer Next Gen","2025 Next Gen"))}</button>`).join("")}</div></div>`}
 function resultsView(){if(pev){const e=PAST.find(x=>x.k==pev);if(e&&!PC[e.id])setTimeout(()=>pastLoad(e),0);
   return`<div class="sch2"><h2>Results <span class="lspow">powered by <img src="${ROOT}img/sponsors/eyes-on-score.webp" alt="Eyes on Score"></span></h2></div>${pastRow()}<h3 class="pevh">${esc(e?e.n:"")}</h3>${pastBody()}`}
   const d=rdiv,P=pts(),L=locked(),M=bracket(d),LD=liveDiv(d);const N=teams.filter(t=>t.picks.some(Boolean));
@@ -791,7 +791,8 @@ let LA_=null;const LA=()=>LA_||(LA_=createLeagueAdmin({get:()=>({fs,db,isAdmin,s
 let CA_=null;const CA=()=>CA_||(CA_=createCommishAdmin({get:()=>({fs,db,shared:mode=="shared"&&!devTest}),esc,toast,owner:OWNER_EMAIL,configEmails:COMMISSIONER_EMAILS,rerender:()=>{if(route()=="commish"&&cmTab=="admins")render()}}));
 let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
-function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
+function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner</h3>This game is set up and managed on the Commissioner page: players and teams, prizes, lineup lock and scoring.<div class="row" style="justify-content:center;margin-top:14px"><a class="btn" href="../commish/#e:${esc(LID)}/fantasy" style="display:inline-flex;align-items:center;text-decoration:none">Open the Commissioner page</a></div><p class="meta" style="margin-top:12px">Scores come straight from Eyes on Score on every phone and TV, so there's nothing to pull.</p></div>`;
+  if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
   const real=teams.filter(t=>t.picks.some(Boolean)||t.name);const noCap=real.filter(t=>!t.cap),short=real.filter(t=>t.picks.filter(Boolean).length<7),noName=real.filter(t=>!(t.name||"").trim()),wd=real.filter(t=>t.picks.some(id=>id&&BY[id]&&BY[id].out));
   const tn=t=>esc(t.name||t.owner||"Unnamed team");
@@ -1325,6 +1326,25 @@ async function doPullEOS(loud){if(eosPulling||!isAdmin)return false;eosPulling=t
     else{const same=["scores","xs","qr","seeds","elim"].every(k=>JSON.stringify(L[k])==JSON.stringify(league[k]));if(!same){changed=true;await writeLeague(L)}eosRep=h+(same?" Nothing new since the last pull.":"")}}
   catch(e){eosRep=`<b>Couldn't get scores from Eyes on Score.</b> ${esc(e&&e.message||"Check your connection and try again.")}`}
   await pullBeat();eosPulling=false;if(route()=="commish")render(true);return changed}
+/* New-server leagues: every visitor's browser reads Eyes on Score directly (scores, brackets and the
+   archer list), so nobody has to keep a pull running. Nothing is written; the 2026 league is unchanged. */
+const SELF_FEED=!LEGACY&&!!(EV.scoring&&EV.scoring.provider=="eos2"&&(EV.scoring.tournamentId||EV.scoring.archiveId));
+let feedOver=null,selfT=null,selfBusy=false,lastFresh=null;
+const withFeed=L=>feedOver&&L?{...L,...feedOver}:L;
+async function selfPull(){if(!SELF_FEED||devTest||season!=HOME){clearTimeout(selfT);selfT=setTimeout(selfPull,60e3);return}
+  if(selfBusy)return;selfBusy=true;
+  try{const ev=await fetchEOS();
+    /* the archer list: saved list + whoever is on the scoreboard now (ids stay the same, so teams keep their picks) */
+    if(EOS_ROSTER&&!EV.scoring.archiveId){const fresh=[];for(const dv of ev.divisions||[])for(const r of dv.qualification||[])if(r.name)fresh.push({eid:String(r.sid||r.name),n:r.name,d:dv.code,b:String(r.bale||"").toUpperCase(),t:r.time||""});
+      if(fresh.length){lastFresh=fresh;const m=mergeRoster(ROSTER,fresh);if(JSON.stringify(m.list)!=JSON.stringify(ROSTER)){ROSTER=m.list;buildPool(season||HOME);poolChanged()}}}
+    const [L]=applyFeed(ev);
+    if(L){feedOver={scores:L.scores,xs:L.xs,qr:L.qr,seeds:L.seeds,elim:L.elim};league={...league,...feedOver}}
+    const lv=buildLive(ev);live={season:lv.season,at:Date.now(),divs:lv.divs};eosLast=Date.now();render()}
+  catch(e){console.warn("Eyes on Score",e&&e.message)}
+  selfBusy=false;clearTimeout(selfT);
+  const lock=LG.lockAt?+new Date(LG.lockAt):0,early=lock&&Date.now()<lock-36e5;
+  selfT=setTimeout(selfPull,early?5*60e3:document.visibilityState=="visible"?30e3:120e3)}
+if(SELF_FEED)document.addEventListener("visibilitychange",()=>{if(document.visibilityState=="visible")selfPull()});
 function eosAutoSet(on){clearTimeout(eosT);eosT=null;eosQuiet=0;try{localStorage.setItem("rfEOSAuto",on?"1":"")}catch{}if(on){wakeOn();eosSchedule(500)}else{try{wakeL&&wakeL.release()}catch{}wakeL=null}}
 function eosAutoOn(){try{return localStorage.getItem("rfEOSAuto")=="1"}catch{return false}}
 function applyFeed(ev){const L={...league,scores:{...league.scores},xs:{...league.xs},qr:{...league.qr},seeds:{...league.seeds},elim:JSON.parse(JSON.stringify(league.elim))};
@@ -2093,6 +2113,7 @@ function adoptMine(){const mine=teams.find(t=>t.id==myId);me=mine?{name:mine.nam
 function overlayMine(){if(!authUser)return;const i=teams.findIndex(t=>t.id==myId);const live={id:myId,owner:ownerName(),name:me.name,picks:[...(me._op||me.picks)],cap:me._op?me._oc:me.cap};if(i<0)teams.push(live);else teams[i]=live}
 
 buildProj();render(true);
+if(SELF_FEED)setTimeout(selfPull,800);
 (async()=>{if(!firebaseConfig.apiKey||String(firebaseConfig.apiKey).startsWith("PASTE"))return startLocal();
   const slowT=setTimeout(()=>{slow=true;if(mode=="loading")render()},10000);
   let app;
@@ -2105,7 +2126,7 @@ buildProj();render(true);
       if(authUser&&!loadedMine&&teamsLoaded&&extrasLoaded){loadedMine=true;adoptMine();if(me.name)setTimeout(saveContact,500)}
       overlayMine();if(devTest)devTeamsApply();if(mode=="loading")mode="shared";render()},
     e=>{clearTimeout(slowT);console.error(e);mode="shared";render(true)});
-  if(EOS_ROSTER)fs.onSnapshot(LD("roster"),d=>{const x=d.exists()?d.data():{};try{ROSTER=JSON.parse(x.list||"[]")}catch{ROSTER=[]}rosterAt=+x.at||0;buildPool(season||HOME);poolChanged();render(true)},()=>{});
+  if(EOS_ROSTER)fs.onSnapshot(LD("roster"),d=>{const x=d.exists()?d.data():{};try{ROSTER=JSON.parse(x.list||"[]")}catch{ROSTER=[]}if(SELF_FEED&&lastFresh)ROSTER=mergeRoster(ROSTER,lastFresh).list;rosterAt=+x.at||0;buildPool(season||HOME);poolChanged();render(true)},()=>{});
     fs.onSnapshot(LD("bales"),s=>{const d=s.exists()?s.data():null;realBales=cleanBales(d);if(devTest)return;BALES=realBales;balesAt=d&&d.at||0;buildPool(season);poolChanged();render()},e=>console.warn("bales",e&&e.code));
   fs.onSnapshot(LD("pull"),s=>{PULL=s.exists()?s.data():null;if(route()=="commish")render()},e=>console.warn("pull",e&&e.code));
   fs.onSnapshot(LD("info"),s=>{{const sd=s.exists()?s.data():null;realInfo=cleanInfo(sd);if(realInfo&&!((+(sd&&sd.at)||0)>PAY_AT))realInfo.pay=JSON.parse(JSON.stringify(PAY_DEFAULT))}if(!devTest)INFO=realInfo;if(["schedule","awards","commish","bigboard","scoreboard"].includes(route())&&!infoDraft)render()},e=>console.warn("info",e&&e.code));
@@ -2114,8 +2135,8 @@ buildProj();render(true);
   fs.onSnapshot(LD("extra"),s=>{const L=cleanExtra(s.exists()?s.data():null);const first=!extrasLoaded;extrasLoaded=true;
       if(first||JSON.stringify(L)!=JSON.stringify(EXTRA))applyExtra(L);
       if(authUser&&!loadedMine&&teamsLoaded){loadedMine=true;adoptMine();overlayMine();render()}},e=>{console.warn("extra",e&&e.code);extrasLoaded=true});
-  fs.onSnapshot(LD("state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=cleanLeague(realLeague);render()},e=>console.error(e));
-  fs.onSnapshot(LD("live"),s=>{realLive=s.exists()?s.data():null;if(devTest)return;live=cleanLive(realLive);if(["results","live","bigboard","scoreboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
+  fs.onSnapshot(LD("state"),s=>{realLeague=s.exists()?s.data():null;if(devTest)return;league=withFeed(cleanLeague(realLeague));render()},e=>console.error(e));
+  fs.onSnapshot(LD("live"),s=>{realLive=s.exists()?s.data():null;if(devTest||(SELF_FEED&&feedOver))return;live=cleanLive(realLive);if(["results","live","bigboard","scoreboard","team","standings"].includes(route()))render()},e=>console.warn("live",e&&e.code));
   fs.onSnapshot(fs.query(LC("posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
   fs.onSnapshot(LC("reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
   fa.onAuthStateChanged(auth,u=>{authUser=u;myId=u?u.uid:null;loadedMine=false;

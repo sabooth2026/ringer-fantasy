@@ -20,6 +20,7 @@ import { DIVISIONS } from "./events.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
+import { createFantasyAdmin } from "./fantasy-admin.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -39,7 +40,7 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 /* ---------- state ---------- */
 let fs = null, fa = null, db = null, auth = null, mode = "loading";   /* loading | local | fb */
 let user = null, isAdmin = false, isOwner = false, checking = false, authErr = "";
-let events = [], stops = [], updates = {}, infos = {}, subs = [];
+let evLoaded = false, events = [], stops = [], updates = {}, infos = {}, subs = [];
 let infoDraft = null, infoKey = "", lines = {};
 let roster = {};                     /* tournament id -> { at, list: [{ k, name, code, time, bale, shot, of, run, x }], err, busy } */
 let staff = {};                      /* check-in helper emails by event key */
@@ -89,7 +90,7 @@ async function checkAdmin() {
   render(true);
 }
 function watch() {
-  subs.push(fs.onSnapshot(fs.collection(db, "events"), s => { events = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+  subs.push(fs.onSnapshot(fs.collection(db, "events"), s => { events = s.docs.map(d => ({ id: d.id, ...d.data() })); evLoaded = true; render(); },
     e => { msg.load = e && e.code == "permission-denied" ? "rules" : (e && e.message); render(); }));
   subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {}));
@@ -338,6 +339,15 @@ function checkinView(cur) {
   return list + helpers;
 }
 
+/* ---------- Fantasy tab ---------- */
+const FZ = createFantasyAdmin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText: e => errText(e), rerender: f => render(f), root: ROOT });
+const fzEv = cur => ({ lid: cur.e.id, name: cur.e.name || "", kind: cur.e.kind || "ringer", date: cur.e.start || "", end: cur.e.end || cur.e.start || "", divs: divsOf(cur), tid: cur.e.tid || "" });
+function fantasyView(cur) {
+  const tid = cur.e.tid; if (tid && !(tid in lines)) { lines[tid] = "loading"; lineTimes(tid).then(L => { lines[tid] = L; render(); }); }
+  const L = tid && Array.isArray(lines[tid]) ? lines[tid] : null;
+  return FZ.view(fzEv(cur), L && L[0] ? { date: L[0].date, time: L[0].time } : null);
+}
+
 function soonView(what) {
   const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
     archers: ["🏹 Archers", "The archer list and results from Eyes on Score, with hand-entry tools as a backup."],
@@ -348,6 +358,7 @@ function soonView(what) {
 
 function eventsView() {
   if (form) return eventForm();
+  if (mode == "fb" && !evLoaded && /^e:/.test(pick)) return `<p class="meta">Loading tournaments…</p>`;
   const cur = current();
   if (!cur) return pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
   let body;
@@ -359,7 +370,7 @@ function eventsView() {
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -414,7 +425,8 @@ async function save() {
     venue: String(d.venue || "").trim().slice(0, 80), city: String(d.city || "").trim().slice(0, 60), state: String(d.state || "").trim().toUpperCase(),
     provider: "eos2", tid: String(d.tid || "").trim(), tname: String(d.tname || "").trim().slice(0, 120), regUrl: reg, fantasy: !!d.fantasy, at: Date.now() };
   busy.save = true; msg.form = ""; render(true);
-  try { await saveEvent(id, data); toast(d.id ? "Saved" : "Tournament added"); form = null; found = null; pick = "e:" + id; section = "events"; remember(); }
+  try { await saveEvent(id, data); if (data.fantasy) FZ.syncEvent(id, { lid: id, name: data.name, kind: data.kind, date: data.start, end: data.end, divs: (EVENT_KINDS[data.kind] || EVENT_KINDS.ringer).divs, tid: data.tid }).catch(() => {});
+    toast(d.id ? "Saved" : "Tournament added"); form = null; found = null; pick = "e:" + id; section = "events"; remember(); }
   catch (e) { msg.form = errText(e); }
   busy.save = false; render(true);
 }
@@ -439,6 +451,8 @@ document.addEventListener("keydown", e => {
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-a]");
   if (b && b.closest("#cm")) { e.preventDefault(); act(b.dataset.a, b); return; }
+  const z = e.target.closest("[data-fz]");
+  if (z && z.closest("#cm")) { e.preventDefault(); const cur = current(); if (cur && cur.type == "event") FZ.act(z.dataset.fz, z, fzEv(cur)); return; }
   /* Ringer Series and Commissioners sections reuse the old screen's modules, which use data-act */
   const o = e.target.closest("[data-act]");
   if (o && o.closest("#cm")) { const a = o.dataset.act;
@@ -526,5 +540,7 @@ async function act(a, b) {
   if (a == "copy") { try { await navigator.clipboard.writeText(k); toast("Link copied"); } catch { prompt("Copy this link:", k); } return; }
 }
 
+/* Links like /commish/#e:ringer-2027/fantasy open that event's tab */
+{ const m = /^#(e|s):([^/]+)(?:\/(\w+))?$/.exec(decodeURIComponent(location.hash)); if (m) { pick = m[1] + ":" + m[2]; section = "events"; if (m[3]) tab = m[3]; remember(); history.replaceState(null, "", location.pathname); } }
 addEventListener("storage", e => { if (mode == "local" && e.key && /^rf(Events|Updates|Series)Local$/.test(e.key)) { loadLocal(); render(); } });
 start();
