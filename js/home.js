@@ -1,7 +1,7 @@
 /* =====================================================================
    texasringer.live: home page
-   Shows what's live right now, the next Ringer Series stops and the
-   latest Texas Ringer champions. Reads only; never writes.
+   Shows what's live right now and the next Ringer Series stops.
+   Reads only; never writes.
    ===================================================================== */
 import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 
@@ -36,15 +36,6 @@ function render() {
     : `<p class="empty">Ringer Series stops will be announced here as hosts sign up. <a href="series/">See the series →</a></p>`;
 }
 
-function champions() {
-  const ev = Object.values(EVENTS).filter(e => e.kind == "ringer" && e.podium).sort((a, b) => String(b.season).localeCompare(String(a.season)))[0];
-  if (!ev) { $("#champs").closest("section").hidden = true; return; }
-  $("#champsT").textContent = ev.name + " champions";
-  $("#champs").innerHTML = ev.divisions.filter(d => ev.podium[d]).map(d => {
-    const [n, seed] = ev.podium[d][0];
-    return `<div class="stat"><span class="tag t-${d}">${esc(DIVISIONS[d].name)}</span><b style="font-size:26px;margin-top:8px">${esc(n)}</b><span class="meta">🥇 Gold · qualified #${seed}</span></div>`;
-  }).join("");
-}
 
 async function load() {
   const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};
@@ -60,5 +51,5 @@ async function load() {
   } catch { render(); }
 }
 
-champions(); render(); load();
+render(); load();
 setInterval(render, 60e3); /* the live banner turns off on its own when scores stop coming in */
