@@ -29,21 +29,24 @@
   </div>
 </header>
 <main class="band"><div class="wrap">
-  <section><div id="hist"></div><p class="meta">Results from the Eyes on Score archive.</p></section>
+  <section><h2>Next event</h2><div id="nextev"></div></section>
+  <section class="sec"><div id="hist"></div><p class="meta">Results from the Eyes on Score archive.</p></section>
   <section class="sec"><h2>Next Gen records</h2><div id="recs"></div><div class="btns"><a class="btn" href="../archers/">Find an archer</a></div></section>
-  <section class="sec"><h2>Next event</h2><p class="empty">Dates for the next Texas Ringer Next Gen will be posted here. It's usually held on a different weekend from the Texas Ringer.</p></section>
   <section class="sec"><h2>Divisions</h2><div class="stats" id="divs"></div>
     <p class="meta" style="margin-top:12px">Divisions are one field for boys and girls.</p></section>
   <section class="sec"><h2>Shoot the series</h2><p>Youth archers can also shoot <a href="../series/">The Ringer Series</a>: the same 13U and 17U divisions, at stops across the country. Each score counts in the age class the archer shot it in.</p>
     <div class="btns"><a class="btn red" href="../series/">The Ringer Series</a><a class="btn" href="../live/">Live scoring</a></div></section>
 </div></main>
-<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../fantasy/#commish">Commissioner sign-in</a></div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../commish/">Commissioner sign-in</a></div></footer>
+<script src="../config.js"></script>
 <script type="module">
 import { DIVISIONS, YOUTH_DIVS, divisionCSS } from "../js/events.js";
 const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st);
 import { mountHistory, mountRecords } from "../js/history.js";
 mountHistory(document.getElementById("hist"), "nextgen");
 mountRecords(document.getElementById("recs"), "nextgen");
+import { mountNextEvent } from "../js/event-card.js";
+mountNextEvent(document.getElementById("nextev"), "nextgen", `<p class="empty">Dates for the next Texas Ringer Next Gen will be posted here. It's usually held on a different weekend from the Texas Ringer.</p>`);
 document.getElementById("divs").innerHTML = ["13", "17"].map(a => `<div class="stat"><b>${a}U</b><div class="chips" style="margin-top:8px">${YOUTH_DIVS.filter(c => c.endsWith(a)).map(c => `<span class="tag t-${c}">${DIVISIONS[c].name.replace(a + "U ", "")}</span>`).join("")}</div></div>`).join("");
 </script>
 <script type="module" src="../js/sitebar.js"></script>

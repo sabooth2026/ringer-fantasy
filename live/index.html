@@ -42,6 +42,9 @@
 .lt tr.fol td{background:#16140c}.star{background:none;border:0;color:#777;font-size:20px;cursor:pointer;padding:0 2px;line-height:1}.star.on{color:var(--gold)}
 .sh{font-size:24px;margin:20px 0 6px;color:var(--gold)}
 .showm{display:none}
+.ups{margin:18px 0 6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px}.ups .sh{margin:0 0 6px;font-size:22px}
+.ups ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ups li{border-left:3px solid #444;padding:2px 0 2px 10px}.ups li.new{border-left-color:var(--red)}
+.ups p{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}.ups a{color:#fff}
 @media(max-width:640px){.hidem{display:none}.showm{display:inline}.lt .sc{font-size:22px}}
 /* Big board (#tv/<stop>) */
 body.bb header,body.bb footer,body.bb>main{padding:0}body.bb header,body.bb footer{display:none}body.bb .wrap{max-width:none}
@@ -65,7 +68,7 @@ body.bb header,body.bb footer,body.bb>main{padding:0}body.bb header,body.bb foot
 .tvp .x{text-align:right;color:#bbb;font-variant-numeric:tabular-nums}.tvp .x small{color:#777;font-size:.75em;margin-left:1px}
 .tvp .s{text-align:right;font-family:Forum,Georgia,serif;font-weight:400;font-size:1.7vw;line-height:1.1;font-variant-numeric:tabular-nums}
 .tvp .more{color:#777;font-size:.95vw;margin-top:.4vh}
-.tvf{text-align:center;color:#888;font-size:1vw}.tvmsg{flex:1;display:grid;place-items:center;color:#aaa;font-size:2vw;text-align:center;padding:4vh}
+.tvf{text-align:center;color:#888;font-size:1vw}.tvf.tvup{background:#c40000;color:#fff;font-size:1.7vw;font-weight:600;border-radius:.6vw;padding:.8vh 1.2vw}.tvf.tvup span{font-weight:400;opacity:.8;font-size:1.1vw;margin-left:1vw}.tvmsg{flex:1;display:grid;place-items:center;color:#aaa;font-size:2vw;text-align:center;padding:4vh}
 @media(max-aspect-ratio:1/1){.tvg{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr))}.tvp li{font-size:2.4vw;grid-template-columns:4vw 1fr auto 6vw 8vw}.tvt h1{font-size:6vw}}
 
 </style>
@@ -78,7 +81,7 @@ body.bb header,body.bb footer,body.bb>main{padding:0}body.bb header,body.bb foot
   </div>
 </header>
 <main class="band"><div class="wrap" id="view"></div></main>
-<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../fantasy/#commish">Commissioner sign-in</a></div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../commish/">Commissioner sign-in</a></div></footer>
 <script src="../config.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js" defer></script>
 <script type="module" src="../js/live-hub.js"></script>

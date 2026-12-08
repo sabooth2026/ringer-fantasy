@@ -1,0 +1,351 @@
+/* =====================================================================
+   texasringer.live/commish/: the Commissioner page.
+   Pick an event at the top (a Texas Ringer or Next Gen tournament, or a
+   Ringer Series stop), then manage it below. Site-wide sections: the
+   Ringer Series stops and the commissioner list.
+
+   Only commissioners can use it: the owner (first email in config.js
+   commissionerEmails, or ownerEmail), anyone else listed there, and anyone
+   the owner added on the Commissioners section. The database rules check
+   the same list, so the page itself is only a convenience.
+   ===================================================================== */
+import { EVENTS, SERIES, divisionCSS } from "./events.js";
+import { EVENT_KINDS, STATUS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, updateKey, cleanUpdates, localGet, localSet, when, linkify } from "./event-registry.js";
+import { searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
+import { eosPost } from "./scoring/eos.js";
+import { createSeriesAdmin } from "./series-admin.js";
+import { createCommishAdmin } from "./commish-admin.js";
+import { fixCase } from "./archive-data.js";
+import { nameKey } from "./series-core.js";
+
+const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+const CFG = window.RINGER_CONFIG || {};
+const FC = CFG.firebaseConfig || {};
+const CONFIG_EMAILS = (Array.isArray(CFG.commissionerEmails) ? CFG.commissionerEmails : []).map(x => String(x).trim().toLowerCase()).filter(Boolean);
+const OWNER = String(CFG.ownerEmail || CONFIG_EMAILS[0] || "").trim().toLowerCase();
+const SID = Object.keys(SERIES)[0];
+const LEGACY = EVENTS["ringer-2026"];
+const ROOT = new URL("../", import.meta.url).href;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
+const fmtDate = (d, o = { weekday: "short", month: "short", day: "numeric", year: "numeric" }) => { const x = dparts(d); return x ? x.toLocaleDateString("en-US", o) : "Date TBD"; };
+const fmtRange = (a, b) => !a ? "Dates TBD" : !b || b == a ? fmtDate(a) : `${fmtDate(a, { month: "short", day: "numeric" })} – ${fmtDate(b, { month: "short", day: "numeric", year: "numeric" })}`;
+try { const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st); } catch {}
+
+/* ---------- state ---------- */
+let fs = null, fa = null, db = null, auth = null, mode = "loading";   /* loading | local | fb */
+let user = null, isAdmin = false, isOwner = false, checking = false, authErr = "";
+let events = [], stops = [], updates = {}, subs = [];
+let section = (() => { try { return localStorage.getItem("rfCmSection") || "events" } catch { return "events" } })();
+let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch { return "" } })();
+let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
+
+const remember = () => { try { localStorage.setItem("rfCmSection", section); localStorage.setItem("rfCmPick", pick); } catch {} };
+function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ---------- the event list (picker) ---------- */
+const byStart = (a, b) => String(b.start || "").localeCompare(String(a.start || ""));
+function pickList() {
+  const ev = events.slice().sort(byStart).map(e => ({ key: "e:" + e.id, type: "event", label: e.name || EVENT_KINDS[e.kind]?.label, sub: fmtRange(e.start, e.end), status: e.status || "upcoming", e }));
+  const legacy = { key: "legacy", type: "legacy", label: LEGACY.name, sub: "Dec 4–6, 2026 · old screen", status: "final" };
+  const st = stops.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(s => ({ key: "s:" + s.id, type: "stop", label: s.name || "Unnamed stop", sub: fmtDate(s.date), status: s.status || "upcoming", s }));
+  return { tournaments: [...ev, legacy], stops: st };
+}
+function current() {
+  const L = pickList(), all = [...L.tournaments, ...L.stops];
+  return all.find(x => x.key == pick) || all.find(x => x.status == "live") || L.tournaments.find(x => x.type == "event" && x.status != "final") || all[0];
+}
+
+/* ---------- Firebase / practice mode ---------- */
+async function start() {
+  if (!FC.apiKey || /PASTE/.test(FC.apiKey)) { mode = "local"; isAdmin = true; isOwner = true; loadLocal(); render(true); return; }
+  try {
+    const app = await import(SDK + "firebase-app.js");
+    [fs, fa] = await Promise.all([import(SDK + "firebase-firestore.js"), import(SDK + "firebase-auth.js")]);
+    const a = app.initializeApp(FC); db = fs.getFirestore(a); auth = fa.getAuth(a); mode = "fb";
+    fa.onAuthStateChanged(auth, u => { user = u; checkAdmin(); });
+  } catch (e) { mode = "error"; authErr = (e && e.message) || "Couldn't load"; render(true); }
+}
+async function checkAdmin() {
+  const em = user && user.emailVerified && user.email ? user.email.toLowerCase() : "";
+  isOwner = !!em && em == OWNER;
+  isAdmin = !!em && (isOwner || CONFIG_EMAILS.includes(em));
+  if (em && !isAdmin) {
+    checking = true; render(true);
+    try { const d = await fs.getDoc(fs.doc(db, "commissioners", em)); isAdmin = d.exists(); } catch { isAdmin = false; }
+    checking = false;
+  }
+  try { localStorage.setItem("rfCommish", isAdmin ? "1" : "0"); dispatchEvent(new Event("rfcommish")); } catch {}
+  subs.forEach(u => { try { u() } catch {} }); subs = [];
+  if (isAdmin) watch();
+  render(true);
+}
+function watch() {
+  subs.push(fs.onSnapshot(fs.collection(db, "events"), s => { events = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+    e => { msg.load = e && e.code == "permission-denied" ? "rules" : (e && e.message); render(); }));
+  subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
+  subs.push(fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {}));
+}
+function loadLocal() {
+  const E = localGet(LOCAL_EVENTS); events = Object.entries(E).map(([id, v]) => ({ id, ...v }));
+  const U = localGet(LOCAL_UPDATES); updates = {}; Object.entries(U).forEach(([k, v]) => updates[k] = cleanUpdates(v));
+  stops = (localGet("rfSeriesLocal").stops) || [];
+}
+
+/* ---------- saving ---------- */
+async function saveEvent(id, data) {
+  if (mode == "local") { const E = localGet(LOCAL_EVENTS); E[id] = { ...(E[id] || {}), ...data }; localSet(LOCAL_EVENTS, E); loadLocal(); return; }
+  await fs.setDoc(fs.doc(db, "events", id), data, { merge: true });
+}
+async function deleteEvent(id) {
+  if (mode == "local") { const E = localGet(LOCAL_EVENTS); delete E[id]; localSet(LOCAL_EVENTS, E); const U = localGet(LOCAL_UPDATES); delete U[updateKey("event", id)]; localSet(LOCAL_UPDATES, U); loadLocal(); return; }
+  await fs.deleteDoc(fs.doc(db, "events", id));
+  await fs.deleteDoc(fs.doc(db, "updates", updateKey("event", id))).catch(() => {});
+}
+async function setStopStatus(id, status) {
+  if (mode == "local") { const L = localGet("rfSeriesLocal"); L.stops = (L.stops || []).map(s => s.id == id ? { ...s, status } : s); localSet("rfSeriesLocal", L); loadLocal(); return; }
+  await fs.setDoc(fs.doc(db, "series", SID, "stops", id), { status }, { merge: true });
+}
+async function saveUpdates(key, items) {
+  items = items.slice().sort((a, b) => b.at - a.at).slice(0, MAX_UPDATES);
+  if (mode == "local") { const U = localGet(LOCAL_UPDATES); U[key] = { items }; localSet(LOCAL_UPDATES, U); loadLocal(); return; }
+  await fs.setDoc(fs.doc(db, "updates", key), { items, at: Date.now() });
+}
+const errText = e => e && e.code == "permission-denied" ? "The database refused. Check that the new Commissioner rules (events and updates) are published in the Firebase console." : "Couldn't save: " + ((e && e.message) || e);
+
+/* ---------- modules shared with the old screen ---------- */
+let SA_ = null, CA_ = null;
+const shared = () => mode == "fb";
+const SA = () => SA_ || (SA_ = createSeriesAdmin({ get: () => ({ fs, db, isAdmin, shared: shared() }), esc, toast, post: p => eosPost(p), cleanName: fixCase, normName: nameKey, rerender: () => { if (section == "series") render(); } }));
+const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared: shared() }), esc, toast, owner: OWNER, configEmails: CONFIG_EMAILS, rerender: () => { if (section == "admins") render(); } }));
+
+/* ---------- views ---------- */
+function signInView() {
+  if (mode == "error") return `<div class="cmcard"><h2>Commissioner</h2><p class="bad">The page couldn't load: ${esc(authErr)}. Check your connection and refresh.</p></div>`;
+  if (!user) return `<div class="cmcard narrow"><h2>Commissioner sign-in</h2><p class="meta">Sign in with the email you were added as a commissioner with.</p>
+    <div class="row"><button class="btn" data-a="google">Sign in with Google</button></div>
+    <details class="emd"><summary>Or sign in with email and password</summary>
+      <form class="cmf" onsubmit="return false"><label>Email<input id="siem" type="email" autocomplete="email"></label><label>Password<input id="sipw" type="password" autocomplete="current-password"></label>
+      <div class="row"><button class="btn ghost" data-a="emailin">Sign in</button></div></form></details>
+    ${authErr ? `<p class="bad">${esc(authErr)}</p>` : ""}</div>`;
+  if (checking) return `<div class="cmcard narrow"><p class="meta">Checking your access…</p></div>`;
+  return `<div class="cmcard narrow"><h2>Not a commissioner</h2><p>You're signed in as <b>${esc(user.email || "")}</b>${user.emailVerified ? "" : " (email not verified yet)"}, but that email isn't on the commissioner list.</p>
+    <p class="meta">Ask the site owner to add this email on the Commissioner page, or sign in with a different account.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
+}
+
+function topNav() {
+  const S = [["events", "📅 Events"], ["series", "🏁 Ringer Series"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
+    <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
+}
+
+const pill = s => `<span class="st ${esc(s)}">${esc(STATUS[s] || "Upcoming")}</span>`;
+function pickerView(cur) {
+  const L = pickList();
+  const item = x => `<button class="pk${cur && cur.key == x.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.sub)}</span>${pill(x.status)}</button>`;
+  return `<div class="picker"><div class="pkg"><div class="pkh">Tournaments <button class="btn sm" data-a="newevent">+ Add tournament</button></div><div class="pkl">${L.tournaments.map(item).join("")}</div></div>
+    <div class="pkg"><div class="pkh">Ringer Series stops <button class="btn ghost sm" data-a="section" data-k="series">+ Add stop</button></div><div class="pkl">${L.stops.length ? L.stops.map(item).join("") : `<p class="meta">No stops yet.</p>`}</div></div></div>`;
+}
+
+function eventForm() {
+  const d = form, isNew = !d.id;
+  const opt = (v, l, c) => `<option value="${v}"${c == v ? " selected" : ""}>${esc(l)}</option>`;
+  const inp = (k, l, x = "") => `<label>${l}<input name="${k}" value="${esc(d[k] || "")}" ${x}></label>`;
+  const PH = { live: "LIVE", upcoming: "UPCOMING", completed: "FINISHED" };
+  const list = found && !found.busy ? (found.err ? `<p class="bad">${esc(found.err)}</p>` : !found.list.length ? `<p class="bad">No public tournaments match “${esc(found.q)}”.</p>` :
+    `<ul class="srpick">${found.list.map(t => `<li><button data-a="eospick" data-tid="${esc(t.id)}" data-tname="${esc(t.name)}" data-date="${esc(t.date)}"><b>${esc(t.name)}</b><span><span class="ph ${esc(t.phase)}">${PH[t.phase] || ""}</span>${esc(fmtDate(t.date))}${t.club ? " · " + esc(t.club) : ""}</span></button></li>`).join("")}</ul>`) : "";
+  return `<form id="evform" class="cmcard cmf" onsubmit="return false"><h2>${isNew ? "Add a tournament" : "Tournament details"}</h2>
+    <div class="g2"><label>Event<select name="kind">${Object.entries(EVENT_KINDS).map(([k, v]) => opt(k, v.label, d.kind)).join("")}</select></label>
+      ${inp("name", "Name", 'placeholder="e.g. 2027 Texas Ringer" maxlength="80"')}</div>
+    <div class="g2"><label>First day<input type="date" name="start" value="${esc(d.start || "")}"></label><label>Last day<input type="date" name="end" value="${esc(d.end || "")}"></label>
+      <label>Status<select name="status">${Object.entries(STATUS).map(([k, v]) => opt(k, v, d.status)).join("")}</select></label></div>
+    <div class="g2">${inp("venue", "Venue", 'maxlength="80" placeholder="e.g. Texas Archery, College Station"')}${inp("city", "City", 'maxlength="60"')}${inp("state", "State", 'maxlength="2" placeholder="TX" style="text-transform:uppercase"')}</div>
+    <fieldset><legend>Eyes on Score</legend>
+      <input type="hidden" name="tid" value="${esc(d.tid || "")}">
+      <div class="srfind">${inp("tname", "Tournament on Eyes on Score", 'placeholder="Type part of the name, e.g. Ringer" autocomplete="off"')}<button class="btn" data-a="eosfind"${found && found.busy ? " disabled" : ""}>${found && found.busy ? "Searching…" : "🔍 Find"}</button></div>
+      ${d.tid ? `<div class="srlinked">✅ Linked to <b>${esc(d.tlinked || d.tname || "tournament")}</b><button class="btn ghost sm" data-a="eosunlink">Change</button></div>` : `<p class="meta">Live scores, the archer list and shooting times come from this tournament. The host must make it public.</p>`}
+      ${list}
+      <label style="margin-top:10px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url"></label></fieldset>
+    <fieldset><legend>Fantasy</legend><label class="ck"><input type="checkbox" name="fantasy"${d.fantasy ? " checked" : ""}> Run a fantasy game for this tournament</label>
+      <p class="meta">Adds a Fantasy tab for this event. You'll set up the game (team size, lock time, prizes) there.</p></fieldset>
+    ${msg.form ? `<p class="bad">${esc(msg.form)}</p>` : ""}
+    <div class="row"><button class="btn" data-a="saveevent"${busy.save ? " disabled" : ""}>${busy.save ? "Saving…" : isNew ? "Add tournament" : "Save changes"}</button><button class="btn ghost" data-a="cancelform">Cancel</button>
+      ${!isNew ? `<span style="flex:1"></span>${arm == "del" ? `<button class="btn ghost" data-a="disarm">Keep it</button>` : ""}<button class="btn ${arm == "del" ? "danger" : "ghost"}" data-a="delevent">${arm == "del" ? "Yes, delete this tournament" : "Delete"}</button>` : ""}</div></form>`;
+}
+
+function readForm() {
+  const f = $("#evform"); if (!f || !form) return;
+  ["kind", "name", "start", "end", "status", "venue", "city", "state", "tid", "tname", "regUrl"].forEach(k => { const el = f.querySelector(`[name="${k}"]`); if (el) form[k] = el.value; });
+  const fz = f.querySelector('[name="fantasy"]'); if (fz) form.fantasy = fz.checked;
+}
+
+function liveLinks(type, id) {
+  const live = ROOT + "live/#stop/" + encodeURIComponent(id), tv = ROOT + "live/#tv/" + encodeURIComponent(id);
+  return { live, tv };
+}
+
+function dayView(cur) {
+  const key = cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
+  const x = cur.type == "stop" ? cur.s : cur.e, id = x.id, U = updates[key] || [];
+  const L = liveLinks(cur.type, id), status = x.status || "upcoming";
+  const scores = x.tid && (x.provider || "eos2") == "eos2"
+    ? `<p class="ok">✅ Scores come straight from Eyes on Score${x.tname ? ` (“${esc(x.tname)}”)` : ""}. Every phone and TV updates on its own, so there's nothing to pull.</p>`
+    : x.tid ? `<p class="meta">This stop uses the old Eyes on Score server, so its scores need the auto-pull on the Ringer Series tab.</p>`
+    : `<p class="bad">No Eyes on Score tournament linked yet, so there are no live scores. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in the details</button>.`}</p>`;
+  return `<section class="cmcard"><h3>Status</h3><p class="meta">Set it to <b>Live</b> when shooting starts (it also goes live on its own when Eyes on Score shows it live). <b>Final</b> when results are checked.</p>
+      <div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${status == k ? "on " + k : ""}" data-a="status" data-k="${k}"${busy.status ? " disabled" : ""}>${v}</button>`).join("")}</div>
+      ${scores}${msg.status ? `<p class="bad">${esc(msg.status)}</p>` : ""}</section>
+    <section class="cmcard"><h3>📣 Post an update</h3><p class="meta">Shows on the event's live page and at the bottom of the TV big board. Use it for delays, line times, shoot-offs, awards.</p>
+      <form class="cmf" onsubmit="return false"><textarea id="uptext" rows="3" maxlength="${UPDATE_LEN}" placeholder="e.g. Line 2 starts 15 minutes late, at 6:15 PM">${esc(upDraft)}</textarea>
+      <div class="row"><button class="btn" data-a="post"${busy.post ? " disabled" : ""}>${busy.post ? "Posting…" : "Post update"}</button><span class="meta" id="upcount">${upDraft.length}/${UPDATE_LEN}</span></div></form>
+      ${msg.post ? `<p class="bad">${esc(msg.post)}</p>` : ""}
+      ${U.length ? `<ul class="ups">${U.map(u => `<li><div><span class="meta">${esc(when(u.at))}</span><p>${linkify(esc(u.text))}</p></div>${arm == "up:" + u.id ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "up:" + u.id ? "danger" : "ghost"} sm" data-a="delup" data-k="${esc(u.id)}">${arm == "up:" + u.id ? "Yes, delete" : "Delete"}</button></li>`).join("")}</ul>` : `<p class="meta">No updates posted yet.</p>`}</section>
+    <section class="cmcard"><h3>📺 TV screens</h3><p class="meta">Open the big board on the laptop connected to the TV at the venue and click Full screen. It updates on its own. The same buttons are on the event's public page, so anyone can open them.</p>
+      <div class="row"><a class="btn" href="${esc(L.tv)}" target="_blank" rel="noopener">Open the big board</a><a class="btn ghost" href="${esc(L.live)}" target="_blank" rel="noopener">Open the live scores page</a><button class="btn ghost" data-a="copy" data-k="${esc(L.tv)}">Copy big board link</button></div></section>`;
+}
+
+function soonView(what) {
+  const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
+    archers: ["🏹 Archers", "The archer list and results from Eyes on Score, with hand-entry tools as a backup."],
+    checkin: ["✅ Check-in", "Check archers in and track who still owes money, for this event only."],
+    fantasy: ["🎯 Fantasy", "Teams, player emails, fantasy prizes, lineup lock and scoring for this event's fantasy game."] }[what];
+  return `<section class="cmcard"><h3>${T[0]}</h3><p>${T[1]}</p><p class="meta">This tab moves here in the next step. Until then, use the <a href="${ROOT}fantasy/#commish">old Commissioner screen</a>.</p></section>`;
+}
+
+function eventsView() {
+  if (form) return eventForm();
+  const cur = current();
+  if (!cur) return pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
+  let body;
+  if (cur.type == "legacy") body = `<section class="cmcard"><h3>${esc(LEGACY.name)}</h3><p>This event used the old Eyes on Score server, so its event-day tools, check-in, fantasy and prizes stay in the old Commissioner screen.</p><div class="row"><a class="btn" href="${ROOT}fantasy/#commish">Open the 2026 Commissioner screen</a><a class="btn ghost" href="${ROOT}live/ringer/#bigboard" target="_blank" rel="noopener">Big board</a></div></section>`;
+  else {
+    const x = cur.type == "stop" ? cur.s : cur.e;
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
+    if (!tabs.some(t => t[0] == tab)) tab = "day";
+    const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
+      <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
+      ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : soonView(tab));
+  }
+  return pickerView(cur) + `<div class="evbody">${body}</div>`;
+}
+
+function rulesNote() {
+  return msg.load == "rules" ? `<p class="bad">The database won't show tournaments yet. Publish the new Commissioner rules (events and updates) in the Firebase console, then refresh.</p>` : "";
+}
+
+let pending = false;
+function render(force) {
+  const el = $("#cm"); if (!el) return;
+  const a = document.activeElement;
+  if (!force && a && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { pending = true; return; }
+  pending = false;
+  if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
+  if (!isAdmin) { el.innerHTML = signInView(); return; }
+  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  el.innerHTML = topNav() + rulesNote() + body;
+}
+document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
+
+/* ---------- actions ---------- */
+function slugFor(kind, start) {
+  const base = kind + "-" + (String(start || "").slice(0, 4) || new Date().getFullYear());
+  let id = base, n = 2; while (events.some(e => e.id == id) && (!form || form.id != id)) id = base + "-" + n++;
+  return id;
+}
+async function eosFind() {
+  readForm(); const q = String(form.tname || "").trim();
+  if (!q) { found = { q, list: [], err: "Type part of the tournament name first." }; render(true); return; }
+  found = { q, list: [], busy: true }; render(true);
+  try { found = { q, list: await searchTournaments(q) }; } catch (e) { found = { q, list: [], err: ((e && e.message) || "Search failed") + "." }; }
+  render(true);
+}
+async function save() {
+  readForm(); const d = form;
+  if (d.tid && d.tlinked) d.tname = d.tlinked;
+  if (!String(d.name || "").trim()) { msg.form = "Give the tournament a name."; render(true); return; }
+  if (!d.start) { msg.form = "Pick the first day."; render(true); return; }
+  if (d.end && d.end < d.start) { msg.form = "The last day is before the first day."; render(true); return; }
+  if (d.state && !/^[A-Za-z]{2}$/.test(d.state.trim())) { msg.form = "Use the 2-letter state code, like TX."; render(true); return; }
+  let reg = String(d.regUrl || "").trim();
+  if (reg) { if (!/^https?:\/\//i.test(reg)) reg = "https://" + reg; try { const u = new URL(reg); if (!u.hostname.includes(".")) throw 0; reg = u.href; } catch { msg.form = "The registration link doesn't look like a web address."; render(true); return; } }
+  const id = d.id || slugFor(d.kind, d.start);
+  const data = { name: d.name.trim().slice(0, 80), kind: EVENT_KINDS[d.kind] ? d.kind : "ringer", start: d.start, end: d.end || d.start, status: STATUS[d.status] ? d.status : "upcoming",
+    venue: String(d.venue || "").trim().slice(0, 80), city: String(d.city || "").trim().slice(0, 60), state: String(d.state || "").trim().toUpperCase(),
+    provider: "eos2", tid: String(d.tid || "").trim(), tname: String(d.tname || "").trim().slice(0, 120), regUrl: reg, fantasy: !!d.fantasy, at: Date.now() };
+  busy.save = true; msg.form = ""; render(true);
+  try { await saveEvent(id, data); toast(d.id ? "Saved" : "Tournament added"); form = null; found = null; pick = "e:" + id; section = "events"; remember(); }
+  catch (e) { msg.form = errText(e); }
+  busy.save = false; render(true);
+}
+
+document.addEventListener("input", e => {
+  if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
+  else if (form && e.target.closest && e.target.closest("#evform")) readForm();
+});
+document.addEventListener("change", e => { if (form && e.target.closest && e.target.closest("#evform")) readForm(); });
+document.addEventListener("keydown", e => {
+  if (e.key == "Enter" && form && e.target.name == "tname" && e.target.closest("#evform")) { e.preventDefault(); e.target.blur(); eosFind(); }
+  if (e.key == "Enter" && (e.target.id == "siem" || e.target.id == "sipw")) { e.preventDefault(); e.target.blur(); act("emailin"); }
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-a]");
+  if (b && b.closest("#cm")) { e.preventDefault(); act(b.dataset.a, b); return; }
+  /* Ringer Series and Commissioners sections reuse the old screen's modules, which use data-act */
+  const o = e.target.closest("[data-act]");
+  if (o && o.closest("#cm")) { const a = o.dataset.act;
+    if (section == "series" && a.startsWith("sr") && SA().act(a, o)) e.preventDefault();
+    else if (section == "admins" && isOwner && a.startsWith("cmadm") && CA().act(a, o)) e.preventDefault(); }
+});
+
+async function act(a, b) {
+  const k = b && b.dataset.k, cur = current();
+  if (a == "google") { authErr = ""; const gp = new fa.GoogleAuthProvider(); gp.setCustomParameters({ prompt: "select_account" }); try { await fa.signInWithPopup(auth, gp); } catch (x) { if (!/popup-closed|cancelled-popup/.test(x && x.code || "")) { authErr = "Sign-in didn't work: " + ((x && x.code) || x); render(true); } } return; }
+  if (a == "emailin") { authErr = ""; try { await fa.signInWithEmailAndPassword(auth, $("#siem").value.trim(), $("#sipw").value); } catch (x) { authErr = "That email and password didn't work."; render(true); } return; }
+  if (a == "signout") { await fa.signOut(auth); return; }
+  if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
+  if (a == "pick") { pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; remember(); render(true); return; }
+  if (a == "tab") { tab = k; arm = null; render(true); return; }
+  if (a == "newevent") { form = { kind: "ringer", status: "upcoming", fantasy: false }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
+  if (a == "editevent" && cur && cur.type == "event") { form = { ...cur.e, tlinked: cur.e.tid ? cur.e.tname : "" }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
+  if (a == "cancelform") { form = null; found = null; arm = null; render(true); return; }
+  if (a == "saveevent") { save(); return; }
+  if (a == "delevent") { if (arm != "del") { arm = "del"; render(true); return; } try { await deleteEvent(form.id); toast("Tournament deleted"); form = null; pick = ""; remember(); } catch (e) { msg.form = errText(e); } arm = null; render(true); return; }
+  if (a == "disarm") { arm = null; render(true); return; }
+  if (a == "eosfind") { eosFind(); return; }
+  if (a == "eosunlink") { readForm(); form.tid = ""; form.tlinked = ""; found = null; render(true); return; }
+  if (a == "eospick") {
+    readForm(); const tid = b.dataset.tid, tname = b.dataset.tname, prevAuto = form.tid && form.regUrl == eos2RegisterUrl(form.tid);
+    form.tid = tid; form.tname = tname; form.tlinked = tname;
+    if (!form.start && b.dataset.date) form.start = b.dataset.date;
+    if (!String(form.name || "").trim()) form.name = tname;
+    if (!String(form.regUrl || "").trim() || prevAuto) form.regUrl = eos2RegisterUrl(tid);
+    found = null; render(true); return;
+  }
+  if (a == "status" && cur) {
+    busy.status = true; msg.status = ""; render(true);
+    try { if (cur.type == "stop") await setStopStatus(cur.s.id, k); else await saveEvent(cur.e.id, { status: k, at: Date.now() }); toast("Status: " + STATUS[k]); }
+    catch (e) { msg.status = errText(e); }
+    busy.status = false; render(true); return;
+  }
+  if (a == "post" && cur) {
+    const t = $("#uptext"), text = String((t && t.value) || upDraft).trim().slice(0, UPDATE_LEN);
+    if (!text) { msg.post = "Type the update first."; render(true); return; }
+    const key = cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
+    busy.post = true; msg.post = ""; render(true);
+    try { const now = Date.now(); await saveUpdates(key, [{ id: String(now), text, at: now }, ...(updates[key] || [])]); upDraft = ""; toast("Update posted"); }
+    catch (e) { msg.post = errText(e); }
+    busy.post = false; render(true); return;
+  }
+  if (a == "delup" && cur) {
+    if (arm != "up:" + k) { arm = "up:" + k; render(true); return; }
+    const key = cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
+    try { await saveUpdates(key, (updates[key] || []).filter(u => u.id != k)); toast("Update deleted"); } catch (e) { msg.post = errText(e); }
+    arm = null; render(true); return;
+  }
+  if (a == "copy") { try { await navigator.clipboard.writeText(k); toast("Link copied"); } catch { prompt("Copy this link:", k); } return; }
+}
+
+addEventListener("storage", e => { if (mode == "local" && e.key && /^rf(Events|Updates|Series)Local$/.test(e.key)) { loadLocal(); render(); } });
+start();

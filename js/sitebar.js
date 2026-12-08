@@ -34,20 +34,19 @@ bar.innerHTML = `<div class="sbw"><a class="home" href="${ROOT}" aria-label="tex
   .map(([k, label, path, short]) => `<a href="${ROOT}${path}" class="${k == here ? "on" : ""}"${k == here ? ' aria-current="page"' : ""}><span class="lg">${label}</span><span class="sm">${short || label}</span></a>`).join("")}</div>`;
 document.body.prepend(bar);
 /* Commissioner link: shown only on a device where the commissioner is signed in (the fantasy app
-   remembers that). It's only a shortcut; the Commissioner screen itself still checks the sign-in. */
+   remembers that). It's only a shortcut; the Commissioner page itself still checks the sign-in. */
 function commish() {
-  let on = false; try { on = localStorage.getItem("rfCommish") == "1"; } catch {}
+  let on = here == "commish"; try { on = on || localStorage.getItem("rfCommish") == "1"; } catch {}
   let a = bar.querySelector("a.cm");
   if (on && !a) {
-    a = document.createElement("a"); a.className = "cm"; a.href = ROOT + "fantasy/#commish";
+    a = document.createElement("a"); a.className = "cm"; a.href = ROOT + "commish/";
     a.innerHTML = '<span class="lg">⚙️ Commissioner</span><span class="sm">⚙️</span>'; a.title = "Commissioner";
-    if (here == "fantasy" && location.hash == "#commish") a.classList.add("on");
+    if (here == "commish") { a.classList.add("on"); a.setAttribute("aria-current", "page"); }
     bar.querySelector(".sbw").appendChild(a);
   } else if (!on && a) a.remove();
 }
 commish();
 addEventListener("rfcommish", commish); addEventListener("storage", commish);
-addEventListener("hashchange", () => { const a = bar.querySelector("a.cm"); if (a) a.classList.toggle("on", here == "fantasy" && location.hash == "#commish"); });
 /* The full-screen big boards hide it (they add the class "bb" to <body>) */
 const hide = () => { bar.hidden = document.body.classList.contains("bb"); };
 new MutationObserver(hide).observe(document.body, { attributes: true, attributeFilter: ["class"] }); hide();

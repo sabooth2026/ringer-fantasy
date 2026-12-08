@@ -29,15 +29,18 @@
   </div>
 </header>
 <main class="band"><div class="wrap" id="view"></div></main>
-<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../fantasy/#commish">Commissioner sign-in</a></div></footer>
+<footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../commish/">Commissioner sign-in</a></div></footer>
+<script src="../config.js"></script>
 <script type="module">
 import { mountHistory, mountRecords } from "../js/history.js";
-document.getElementById("view").innerHTML = `<section><div id="hist"></div><div class="btns"><a class="btn red" href="../live/">Live scoring</a><a class="btn" href="../fantasy/#awards">Fantasy results</a></div></section>
+import { mountNextEvent } from "../js/event-card.js";
+document.getElementById("view").innerHTML = `<section><h2>Next Texas Ringer</h2><div id="nextev"></div></section>
+  <section class="sec"><div id="hist"></div><div class="btns"><a class="btn red" href="../live/">Live scoring</a><a class="btn" href="../fantasy/#awards">Fantasy results</a></div></section>
   <section class="sec"><h2>All-time records</h2><div id="recs"></div><div class="btns"><a class="btn" href="../archers/">Find an archer</a></div></section>
-  <section class="sec"><h2>Next Texas Ringer</h2><p class="empty">Dates for the next Texas Ringer will be posted here. Until then, shoot <a href="../series/">The Ringer Series</a>.</p></section>
   <p class="meta sec">Results from the Eyes on Score archive.</p>`;
 mountHistory(document.getElementById("hist"), "ringer");
 mountRecords(document.getElementById("recs"), "ringer");
+mountNextEvent(document.getElementById("nextev"), "ringer", `<p class="empty">Dates for the next Texas Ringer will be posted here. Until then, shoot <a href="../series/">The Ringer Series</a>.</p>`);
 </script>
 <script type="module" src="../js/sitebar.js"></script>
 </body>
