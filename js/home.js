@@ -21,8 +21,8 @@ function render() {
   const ringerLive = liveAt && Date.now() - liveAt < 20 * 60e3;
   const liveStops = stops.filter(s => s.status == "live");
   const banners = [];
-  if (ringerLive) banners.push(`<a class="livebar" href="live/"><span class="dot"></span><b>Live now: ${esc(liveSeason ? liveSeason + " Texas Ringer" : "Texas Ringer")}</b><span class="meta">Scores, brackets and bales</span><span class="go">Watch live →</span></a>`);
-  liveStops.forEach(s => banners.push(`<a class="livebar" href="series/#stop/${esc(s.id)}"><span class="dot"></span><b>Live now: ${esc(s.name)}</b><span class="meta">${esc(place(s))}</span><span class="go">Follow the scores →</span></a>`));
+  if (ringerLive) banners.push(`<a class="livebar" href="live/ringer/"><span class="dot"></span><b>Live now: ${esc(liveSeason ? liveSeason + " Texas Ringer" : "Texas Ringer")}</b><span class="meta">Scores, brackets and bales</span><span class="go">Watch live →</span></a>`);
+  liveStops.forEach(s => banners.push(`<a class="livebar" href="live/#stop/${esc(s.id)}"><span class="dot"></span><b>Live now: ${esc(s.name)}</b><span class="meta">${esc(place(s))}</span><span class="go">Follow the scores →</span></a>`));
   $("#live").innerHTML = banners.join("");
 
   /* Coming up: the next three Ringer Series stops */

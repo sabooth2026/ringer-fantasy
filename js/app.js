@@ -194,7 +194,7 @@ function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");cl
 function lockText(){if(locked())return"Lineups locked";const ms=LOCK-Date.now();const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);
   return"Lineups lock in "+(d?d+"d "+h+"h":h?h+"h "+m+"m":m+"m")}
 function liveHeader(){$("#sub").textContent=SEASONS[season].label;const r=route();
-  $("#nav").innerHTML=[["results","Live Scores"],["scoreboard","Big Board"],["bales","Bale Board"]].map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}">${l}</a>`).join("")}
+  $("#nav").innerHTML=[["results","Live Scores"],["scoreboard","Big Board"],["bales","Bale Board"]].map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}">${l}</a>`).join("")+`<a href="${ROOT}live/" class="ext">All live events</a>`}
 function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEASONS[season].label+" · "+A.filter(x=>!x.out).length+" archers across 5 adult divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
   const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","Rules"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","Rules"]];
   if(isAdmin||mode=="local")tabs.push(["checkin","Check-in"],["commish","Commissioner"]);

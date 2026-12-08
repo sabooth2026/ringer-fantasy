@@ -8,13 +8,14 @@ Hosted free on GitHub Pages from this repository; data lives in Firebase (projec
 | Address | What it is | Main file |
 |---|---|---|
 | `/` | Home page: what's live, next series stops, latest champions | `index.html` + `js/home.js` |
-| `/live/` | Live scores, brackets, bale board and the big boards | `live/index.html` + `js/app.js` |
+| `/live/` | Live hub: every event being scored (Ringer Series stops read straight from Eyes on Score), each with its own live page and big board (`#stop/<id>`, `#tv/<id>`) | `live/index.html` + `js/live-hub.js` |
+| `/live/ringer/` | The 2026 Texas Ringer live screens: scores, brackets, bale board, big boards | `live/ringer/index.html` + `js/app.js` |
 | `/series/` | The Ringer Series: calendar, leaderboards, archer pages, stop results, range big board (`#tv/<stop>`) | `series/index.html` + `js/series-public.js` |
 | `/fantasy/` | Ringer Fantasy Games, check-in and the Commissioner screen | `fantasy/index.html` + `js/app.js` |
 | `/ringer/` | Texas Ringer results, payouts and national records | `ringer/index.html` |
 | `/nextgen/` | Texas Ringer Next Gen (13U / 17U) | `nextgen/index.html` |
 
-Old links such as `/#standings` or `/#scoreboard` are forwarded to `/fantasy/` or `/live/` by the home page.
+Old links such as `/#standings` or `/#scoreboard` are forwarded to `/fantasy/` or `/live/ringer/` by the home page.
 
 ## Folders
 

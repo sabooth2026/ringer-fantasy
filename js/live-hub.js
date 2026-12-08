@@ -1,0 +1,225 @@
+/* =====================================================================
+   texasringer.live/live/: every live event in one place.
+   Pages:  #                 the hub: live now, coming up, just finished
+           #stop/<id>        one Ringer Series stop, live
+           #tv/<id>          that stop's big board for a TV
+   Scores are read straight from Eyes on Score in each visitor's browser:
+   checked every 15 seconds, plus instant updates over Eyes on Score's
+   live connection (Socket.IO) when it's available. Nobody has to refresh.
+   The 2026 Texas Ringer keeps its own live screens at /live/ringer/.
+   ===================================================================== */
+import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
+import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
+import { resolveName, ALIAS_DOC } from "./series-core.js";
+
+const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+const SID = Object.keys(SERIES)[0];
+const POLL_MS = 15e3, HUB_MS = 30e3;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
+const fmt = (d, o) => { const x = dparts(d); return x ? x.toLocaleDateString("en-US", o) : ""; };
+const place = s => [s.city, s.state].filter(Boolean).join(", ");
+const today0 = () => new Date(new Date().toDateString());
+const daysFrom = d => { const x = dparts(d); return x ? Math.round((x - today0()) / 864e5) : null; };
+try { const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st); } catch {}
+
+/* Old links to the 2026 Ringer screens (/live/#scoreboard ...) */
+{ const h = location.hash.slice(1); if (["results", "scoreboard", "bales"].includes(h)) location.replace("ringer/#" + h); }
+
+let stops = [], aliases = null, ringerAt = 0, ringerSeason = "", eosLive = new Set(), loaded = false;
+const boards = {};           /* stop id -> { ev, at, err } */
+let follow = (() => { try { return JSON.parse(localStorage.getItem("rfLiveFollow") || "[]") } catch { return [] } })();
+let tab = {}, tvPage = 0, tvTimer = null;
+
+/* ---------- which events are live ---------- */
+/* A stop is live when you set it to Live, or when its tournament is live on Eyes on Score (unless you set it to Final) */
+const isLive = s => s.status == "live" || (s.status != "final" && s.provider == "eos2" && s.tid && eosLive.has(String(s.tid)));
+const ringerLive = () => ringerAt && Date.now() - ringerAt < 20 * 60e3;
+const ringerEv = () => Object.values(EVENTS).filter(e => e.kind == "ringer").sort((a, b) => String(b.season).localeCompare(String(a.season)))[0];
+
+async function checkEosLive() {
+  try {
+    const ids = new Set();
+    for (let page = 1; page <= 3; page++) {
+      const d = await eos2Get(`/tournaments/public?status=live&page=${page}&limit=20`);
+      (d.items || []).forEach(x => x.source == "live" && ids.add(String(x.id)));
+      if ((d.items || []).length < 20) break;
+    }
+    eosLive = ids;
+  } catch {}
+}
+
+/* ---------- scores for one stop ---------- */
+async function loadBoard(id) {
+  const s = stops.find(x => x.id == id); if (!s || !s.tid) return;
+  try {
+    const ev = s.provider == "eos2" ? await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [] }) : await fromPulled(s);
+    boards[id] = { ev, at: Date.now(), err: "" };
+  } catch (e) { boards[id] = { ...(boards[id] || {}), err: (e && e.message) || "Couldn't load scores" }; }
+}
+/* Stops on the old Eyes on Score server: use the scores the Commissioner's auto-pull saved */
+let pulled = {};
+async function fromPulled(s) {
+  const r = pulled[s.id]; if (!r) throw new Error("No scores pulled yet for this stop.");
+  let D = {}; try { D = typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {}; } catch {}
+  return { divisions: Object.entries(D).map(([code, rows]) => ({ code, qualification: rows.map(([name, run, x, six, shot, of]) => ({ name, run, x, six, shot, of, bale: "", time: "" })) })) };
+}
+
+/* ---------- Socket.IO: instant updates ---------- */
+let socket = null, joined = null, sockTimer = null;
+function liveSocket(tid) {
+  if (!window.io || !tid) return;
+  if (!socket) {
+    try { socket = window.io(EOS2_API, { path: "/socket.io", transports: ["websocket", "polling"], reconnection: true }); } catch { socket = null; return; }
+    const ping = () => { clearTimeout(sockTimer); sockTimer = setTimeout(() => { const r = route(); if (r.id) refreshStop(r.id); }, 800); };
+    ["score:updated", "ranking:updated", "slot:status"].forEach(ev => socket.on(ev, ping));
+    socket.on("connect", () => { if (joined) socket.emit("join:tournament", { tournamentId: Number(joined) || joined }); });
+  }
+  if (joined != tid) { joined = tid; if (socket.connected) socket.emit("join:tournament", { tournamentId: Number(tid) || tid }); }
+}
+
+/* ---------- views ---------- */
+const route = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { v: p[0] || "hub", id: p[1] }; };
+const name = n => resolveName(n, aliases).name;
+const rowsOf = dv => dv.qualification.filter(r => r.name).map(r => ({ ...r, nm: name(r.name) }))
+  .sort((p, q) => (q.run || 0) - (p.run || 0) || (q.x || 0) - (p.x || 0) || p.nm.localeCompare(q.nm))
+  .map((r, i, L) => r);
+const rank = L => { L.forEach((r, i) => r.rk = i && L[i - 1].run == r.run && (L[i - 1].x || 0) == (r.x || 0) ? L[i - 1].rk : i + 1); return L; };
+const prog = ev => { let shot = 0, of = 0, n = 0; for (const dv of ev.divisions) for (const r of dv.qualification) { shot += r.shot || 0; of += r.of || 0; n++; } return { pct: of ? Math.round(100 * shot / of) : 0, n }; };
+
+function stopCard(s, live) {
+  const b = boards[s.id], ev = b && b.ev;
+  const leaders = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).slice(0, 6).map(d => {
+    const L = rank(rowsOf(d)); const t = L[0]; return t ? `<li>${tagOf(d.code)} <b>${esc(t.nm)}</b> <span>${t.run}</span></li>` : "";
+  }).join("") : "";
+  const p = ev ? prog(ev) : null;
+  return `<a class="card${live ? " live" : ""}" href="#stop/${esc(s.id)}"><div class="ch">${live ? `<span class="lv"><i></i>LIVE</span>` : `<span class="dd">${esc(fmt(s.date, { weekday: "short", month: "short", day: "numeric" }))}</span>`}
+      <h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    ${live && p ? `<div class="pb"><i style="width:${p.pct}%"></i></div><div class="meta">${p.n} archers · ${p.pct}% of arrows shot</div>` : ""}
+    ${live && leaders ? `<ul class="ld">${leaders}</ul>` : live && b && b.err ? `<p class="meta">${esc(b.err)}</p>` : live ? `<p class="meta">Loading scores…</p>` : ""}
+    <span class="go">${live ? "Watch live →" : s.status == "final" ? "Results →" : "Details →"}</span></a>`;
+}
+const tagOf = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
+
+function hubView() {
+  const L = stops.filter(s => s.name && s.date);
+  const live = L.filter(isLive);
+  const soon = L.filter(s => !isLive(s) && s.status != "final" && (daysFrom(s.date) ?? -1) >= 0 && daysFrom(s.date) <= 14).sort((a, b) => a.date.localeCompare(b.date));
+  const done = L.filter(s => !isLive(s) && (s.status == "final" || (daysFrom(s.date) ?? 0) < 0) && (daysFrom(s.date) ?? -99) >= -21).sort((a, b) => b.date.localeCompare(a.date));
+  const R = ringerEv(), rDays = R && R.dates ? daysFrom(R.dates.end) : null;
+  const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
+  const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
+  const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
+  return `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
+    <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="../series/#calendar">Ringer Series calendar</a>.</p>`}</section>
+    ${doneCards.length ? `<section class="sec"><h2>Just finished</h2><div class="cards">${doneCards.join("")}</div></section>` : ""}
+    <p class="meta sec">Scores come straight from Eyes on Score and update on their own: no need to refresh.</p>`;
+}
+
+function stopView(id) {
+  const s = stops.find(x => x.id == id);
+  if (!s) return `<a class="back" href="#">← All live events</a><p class="empty">That event isn't listed.</p>`;
+  const b = boards[id], ev = b && b.ev, live = isLive(s);
+  const divs = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)) : [];
+  let cur = tab[id]; if (!divs.some(d => d.code == cur)) cur = tab[id] = divs[0] && divs[0].code;
+  const fset = new Set(follow);
+  const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
+  const row = (r, code, showDiv) => { const k = code + "|" + r.nm, f = fset.has(k), pct = r.of ? Math.min(100, Math.round(100 * (r.shot || 0) / r.of)) : 0;
+    return `<tr class="${f ? "fol" : ""}"><td class="rk">${r.rk}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
+      <td class="nm">${esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.bale ? ` <span class="meta">${esc(r.bale)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}</td>
+      <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : `${r.shot}/${r.of}`}</span>` : ""}</td>
+      <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}</td></tr>`; };
+  const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
+  const d = divs.find(x => x.code == cur);
+  const at = b && b.at ? new Date(b.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
+  return `<a class="back" href="#">← All live events</a>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+      <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
+    <div class="btns"><a class="btn" href="#tv/${esc(id)}">📺 Big board</a><a class="btn" href="../series/#board">Series standings</a></div>
+    ${b && b.err && !ev ? `<p class="empty">${esc(b.err)}</p>` : !ev ? `<p class="meta">Loading scores…</p>` : !divs.length ? `<p class="empty">No scores yet. They'll appear here as soon as archers start shooting.</p>` : `
+    ${fol.length ? `<h3 class="sh">★ Following</h3>${table(fol, null, true)}` : `<p class="meta">Tap ☆ next to an archer to follow them. They'll stay pinned at the top.</p>`}
+    <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.length}</span></button>`).join("")}</div>
+    ${d ? table(rank(rowsOf(d)), d.code, false) : ""}`}
+    <p class="meta sec">Scores straight from Eyes on Score${s.provider == "eos2" ? "" : " (via the Commissioner's auto-pull)"}. This page updates on its own.</p>`;
+}
+
+function tvView(id) {
+  const s = stops.find(x => x.id == id); const b = boards[id], ev = b && b.ev;
+  if (!s) return `<div class="tvmsg">That event isn't listed. <a href="#">All live events</a></div>`;
+  const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).map(d => {
+    const L = rank(rowsOf(d)), done = L.filter(r => r.of && r.shot >= r.of).length;
+    return `<section class="tvp"><div class="tvph">${tagOf(d.code)}<span>${done == L.length ? "Finished" : `${done}/${L.length} finished`}</span></div>
+      <ol>${L.slice(0, 7).map(r => `<li><b class="r">${r.rk}</b><span class="n">${esc(r.nm)}</span><span class="p">${r.of && r.shot < r.of ? `${r.shot}/${r.of}` : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
+      ${L.length > 7 ? `<div class="more">+ ${L.length - 7} more</div>` : ""}</section>`; }) : [];
+  const pages = Math.max(1, Math.ceil(panels.length / 6)), per = Math.ceil(panels.length / pages) || 6; tvPage %= pages;
+  clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, 15e3);
+  const at = b && b.at ? new Date(b.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  return `<div class="tv"><div class="tvh"><img src="../img/ringer-logo.png" alt=""><div class="tvt"><div class="k">THE RINGER SERIES</div><h1>${esc(s.name)}</h1><div class="m">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    ${isLive(s) ? `<span class="tvlive"><i></i>LIVE</span>` : s.status == "final" ? `<span class="tvfin">FINAL</span>` : ""}
+    <div class="tvr"><div class="url">texasringer.live/live</div><div class="m">${at ? "Updated " + esc(at) : "Waiting for scores"}${pages > 1 ? ` · page ${tvPage + 1} of ${pages}` : ""}</div><button class="tvfs" data-tvfs>Full screen</button></div></div>
+    ${panels.length ? `<div class="tvg">${panels.slice(tvPage * per, tvPage * per + per).join("")}</div>` : `<div class="tvmsg">Scores will appear here as soon as archers start shooting.</div>`}
+    <div class="tvf">Best 3 scores count toward The Ringer Series · texasringer.live/series</div></div>`;
+}
+
+function render() {
+  const r = route();
+  document.body.classList.toggle("bb", r.v == "tv");
+  if (!loaded) { $("#view").innerHTML = `<p class="meta">Loading live events…</p>`; return; }
+  const scroll = scrollY;
+  $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "tv" ? tvView(r.id) : hubView();
+  if (r.v != "hub") scrollTo(0, scroll);
+}
+
+/* ---------- refresh loops ---------- */
+let pollT = null;
+async function refreshStop(id) { await loadBoard(id); if (route().id == id) render(); }
+async function refreshHub() {
+  await checkEosLive();
+  await Promise.all(stops.filter(isLive).map(s => loadBoard(s.id)));
+  if (route().v == "hub") render();
+}
+function schedule() {
+  clearTimeout(pollT);
+  const r = route();
+  if (r.id) {
+    const s = stops.find(x => x.id == r.id);
+    if (s && s.provider == "eos2") liveSocket(s.tid);
+    pollT = setTimeout(async () => { await refreshStop(r.id); schedule(); }, POLL_MS);
+  } else pollT = setTimeout(async () => { await refreshHub(); schedule(); }, HUB_MS);
+}
+async function go() {
+  { const h = location.hash.slice(1); if (["results", "scoreboard", "bales"].includes(h)) { location.replace("ringer/#" + h); return; } }
+  const r = route();
+  render();
+  if (r.id) { await Promise.all([checkEosLive(), loadBoard(r.id)]); render(); } else await refreshHub();
+  schedule();
+}
+
+/* ---------- start: series stops and the Ringer's live status from Firebase ---------- */
+async function start() {
+  const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};
+  const ready = async () => { if (!loaded) { loaded = true; await go(); } else render(); };
+  if (!fc.apiKey || /PASTE/.test(fc.apiKey)) {
+    try { const L = JSON.parse(localStorage.getItem("rfSeriesLocal") || "{}"); stops = L.stops || []; pulled = L.results || {}; aliases = pulled[ALIAS_DOC] || null; } catch {}
+    await ready(); return;
+  }
+  try {
+    const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
+    const db = fs.getFirestore(app.initializeApp(fc));
+    let first = true;
+    fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); if (first) { first = false; ready(); } else render(); }, () => { if (first) { first = false; ready(); } });
+    fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => { pulled = {}; s.docs.forEach(d => pulled[d.id] = d.data()); aliases = pulled[ALIAS_DOC] || null; }, () => {});
+    fs.onSnapshot(fs.doc(db, "league", "live"), d => { const x = d.exists() ? d.data() : {}; ringerAt = +x.at || 0; ringerSeason = String(x.season || ""); if (loaded && route().v == "hub") render(); }, () => {});
+  } catch { await ready(); }
+}
+
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-fol]");
+  if (f) { const k = f.dataset.fol; follow = follow.includes(k) ? follow.filter(x => x != k) : [...follow, k]; try { localStorage.setItem("rfLiveFollow", JSON.stringify(follow)) } catch {} render(); return; }
+  const t = e.target.closest("[data-tab]"); if (t) { const r = route(); tab[r.id] = t.dataset.tab; render(); return; }
+  if (e.target.closest("[data-tvfs]")) { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen())?.catch?.(() => {}); }
+});
+addEventListener("hashchange", () => { tvPage = 0; scrollTo(0, 0); go(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState == "visible" && loaded) go(); });
+start();
