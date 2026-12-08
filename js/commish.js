@@ -295,8 +295,20 @@ function rosterState(cur) {
 const lineSort = (a, b) => String(a.time).localeCompare(String(b.time), undefined, { numeric: true }) || String(a.bale).localeCompare(String(b.bale), undefined, { numeric: true }) || a.name.localeCompare(b.name);
 const dtag = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
 
+/* How many have signed up, from Eyes on Score's public registration info (names stay private until the host builds the shooting roster) */
+function signupsHtml(cur) {
+  const tid = tidOf(cur); if (!tid) return "";
+  if (!(tid in lines)) { lines[tid] = "loading"; lineTimes(tid).then(L => { lines[tid] = L; render(); }); }
+  const L = lines[tid];
+  if (L == "loading") return `<p class="meta">Checking sign-ups on Eyes on Score…</p>`;
+  if (!Array.isArray(L) || !L.length) return "";
+  const n = L.reduce((t, l) => t + (l.occupancy || 0), 0), cap = L.reduce((t, l) => t + (l.capacity || 0), 0);
+  return `<div class="signups"><b>👥 ${n} signed up</b>${cap ? ` <span class="meta">of ${cap} spots</span>` : ""}
+    <ul>${L.map(l => `<li>${esc(l.name || clock(l.time))} <span class="meta">${l.occupancy || 0}${l.capacity ? "/" + l.capacity : ""}</span></li>`).join("")}</ul></div>`;
+}
+
 function archersView(cur) {
-  const R = rosterState(cur); if (R.none) return `<section class="cmcard"><h3>🏹 Archers</h3>${R.none}</section>`;
+  const R = rosterState(cur); if (R.none) return `<section class="cmcard"><h3>🏹 Archers</h3>${signupsHtml(cur)}${R.none}</section>`;
   const divs = divsOf(cur), L = R.list, inEv = L.filter(a => divs.includes(a.code)), extra = L.filter(a => !divs.includes(a.code));
   const codes = divs.filter(c => inEv.some(a => a.code == c));
   if (adiv && !codes.includes(adiv)) adiv = "";
@@ -305,6 +317,7 @@ function archersView(cur) {
   const lines = [...new Set(inEv.map(a => a.time).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const done = inEv.filter(a => a.of && a.shot >= a.of).length, started = inEv.filter(a => a.shot > 0).length;
   return `<section class="cmcard"><h3>🏹 Archers</h3><p class="meta">From the Eyes on Score scoreboard${R.at ? `, updated ${esc(when(R.at).toLowerCase())}` : ""}. To add, move or fix an archer, change it in Eyes on Score; it shows here within a minute.</p>
+      ${signupsHtml(cur)}
       <div class="cstats"><div><b>${new Set(inEv.map(a => a.k)).size}</b>archers${new Set(inEv.map(a => a.k)).size != inEv.length ? ` · ${inEv.length} entries` : ""}</div><div><b>${codes.length}</b>divisions</div><div><b>${lines.length || "–"}</b>shooting lines</div><div><b>${started ? `${done}/${inEv.length}` : "–"}</b>rounds finished</div></div>
       ${extra.length ? `<p class="bad">⚠ ${extra.length} archer${extra.length == 1 ? " is" : "s are"} in ${[...new Set(extra.map(a => DIVISIONS[a.code]?.name || a.code))].map(esc).join(", ")}, which ${cur.type == "stop" ? "isn't ticked for this stop" : "this event doesn't have"}, so they don't show on the live page${cur.type == "stop" ? " or count in the series" : ""}.</p>` : ""}
       <div class="row"><input id="aq" class="srch" value="${esc(aq)}" placeholder="Search name or bale" aria-label="Search archers"><button class="btn ghost sm" data-a="rload">↻ Refresh</button></div>
@@ -334,8 +347,8 @@ function checkinView(cur) {
       <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy helper link</button></div>
     ${msg.staff ? `<p class="${msg.staff.bad ? "bad" : "ok"}">${esc(msg.staff.t)}</p>` : ""}
     ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No helpers yet. Commissioners can always use check-in.</p>`}</section>`;
-  const list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
-    noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}</section>`;
+  const R0 = rosterState(cur), list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
+    noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}${R0.list ? "" : signupsHtml(cur)}</section>`;
   return list + helpers;
 }
 
@@ -522,7 +535,7 @@ async function act(a, b) {
     catch (e) { msg.info = { t: errText(e), bad: 1 }; }
     busy.info = false; render(true); return;
   }
-  if (a == "rload" && cur) { loadRoster(tidOf(cur), true); toast("Refreshing from Eyes on Score"); return; }
+  if (a == "rload" && cur) { delete lines[tidOf(cur)]; loadRoster(tidOf(cur), true); toast("Refreshing from Eyes on Score"); return; }
   if (a == "adiv") { adiv = k; render(true); return; }
   if (a == "staffadd" && cur) {
     const em = String(($("#stemail") || {}).value || "").trim().toLowerCase(), key = keyOf(cur);
