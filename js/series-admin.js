@@ -308,8 +308,10 @@ export function createSeriesAdmin(dep) {
       if (started == "local" || !(dep.get().shared && db)) { const L = local(); L.results = L.results || {}; L.results[id] = doc; saveLocal(L); results = L.results; }
       else await fs.setDoc(fs.doc(db, "series", SID, "results", id), doc);
       const found = Object.keys(divs).length; ok = !!found;
+      const R = (SERIES[SID].round || {}).total, off = R ? [...new Set(Object.values(divs).flat().map(r => r[5]).filter(of => of && of != R))] : [];
       msg[id] = found ? { t: `${force ? "Saved and locked" : "Pulled"} ${n} archer${n == 1 ? "" : "s"} in ${found} division${found == 1 ? "" : "s"} (${done} finished their round).` }
                       : { t: "Connected, but none of the tournament's divisions matched this stop's divisions. Check the divisions ticked for this stop.", bad: 1 };
+      if (found && off.length) msg[id] = { t: msg[id].t + ` Warning: this tournament is set up for ${off.join(" and ")} arrows; series stops are ${R} (12 ends of 5). Those scores won't count until the round is fixed in Eyes on Score.`, bad: 1 };
     } catch (e) { msg[id] = { t: "Couldn't get scores: " + ((e && e.message) || e), bad: 1 }; if (quiet) autoErr = s.name + ": " + ((e && e.message) || e); }
     busy[id] = false; dep.rerender();
     return ok;

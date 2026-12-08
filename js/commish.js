@@ -10,6 +10,7 @@
    the same list, so the page itself is only a convenience.
    ===================================================================== */
 import { EVENTS, SERIES, divisionCSS } from "./events.js";
+const SERIES_ROUND = (SERIES[Object.keys(SERIES)[0]].round || {}).total || 0;
 import { EVENT_KINDS, STATUS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, updateKey, cleanUpdates, localGet, localSet, when, linkify } from "./event-registry.js";
 import { searchTournaments, eos2RegisterUrl, fetchEvent as eos2Event } from "./scoring/eos2.js";
 import { eosPost } from "./scoring/eos.js";
@@ -319,6 +320,11 @@ function archersView(cur) {
   return `<section class="cmcard"><h3>🏹 Archers</h3><p class="meta">From the Eyes on Score scoreboard${R.at ? `, updated ${esc(when(R.at).toLowerCase())}` : ""}. To add, move or fix an archer, change it in Eyes on Score; it shows here within a minute.</p>
       ${signupsHtml(cur)}
       <div class="cstats"><div><b>${new Set(inEv.map(a => a.k)).size}</b>archers${new Set(inEv.map(a => a.k)).size != inEv.length ? ` · ${inEv.length} entries` : ""}</div><div><b>${codes.length}</b>divisions</div><div><b>${lines.length || "–"}</b>shooting lines</div><div><b>${started ? `${done}/${inEv.length}` : "–"}</b>rounds finished</div></div>
+      ${(() => { if (cur.type != "stop" || !SERIES_ROUND) return "";
+        const wrong = [...new Set(inEv.filter(a => a.of && a.of != SERIES_ROUND).map(a => a.of))];
+        const twice = Object.values(inEv.reduce((m, a) => { const id = a.code + "|" + a.k; (m[id] = m[id] || []).push(a); return m; }, {})).filter(x => x.length > 1).length;
+        return (wrong.length ? `<p class="bad">⚠ This tournament is set up for ${wrong.join(" and ")} arrows in Eyes on Score, but every series stop is 12 ends of 5 arrows (${SERIES_ROUND}). Scores from a different round won't count toward the series. Fix the round in Eyes on Score before the shoot.</p>` : "")
+          + (twice ? `<p class="meta">${twice} archer${twice == 1 ? " is" : "s are"} shooting this stop more than once. Only their best score here counts toward the series.</p>` : ""); })()}
       ${extra.length ? `<p class="bad">⚠ ${extra.length} archer${extra.length == 1 ? " is" : "s are"} in ${[...new Set(extra.map(a => DIVISIONS[a.code]?.name || a.code))].map(esc).join(", ")}, which ${cur.type == "stop" ? "isn't ticked for this stop" : "this event doesn't have"}, so they don't show on the live page${cur.type == "stop" ? " or count in the series" : ""}.</p>` : ""}
       <div class="row"><input id="aq" class="srch" value="${esc(aq)}" placeholder="Search name or bale" aria-label="Search archers"><button class="btn ghost sm" data-a="rload">↻ Refresh</button></div>
       <div class="dchips2"><button class="${adiv ? "" : "on"}" data-a="adiv" data-k="">All <span>${inEv.length}</span></button>${codes.map(c => `<button class="${adiv == c ? "on" : ""}" data-a="adiv" data-k="${c}">${dtag(c)}<span>${inEv.filter(a => a.code == c).length}</span></button>`).join("")}</div>

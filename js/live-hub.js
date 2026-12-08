@@ -12,7 +12,7 @@
    ===================================================================== */
 import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
-import { resolveName, ALIAS_DOC } from "./series-core.js";
+import { resolveName, ALIAS_DOC, bestPerArcher } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 
@@ -78,6 +78,9 @@ async function loadBoard(id) {
   const s = stops.find(x => x.id == id); if (!s || !s.tid) return;
   try {
     const ev = s.provider == "eos2" ? await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [] }) : await fromPulled(s);
+    /* Ringer Series stops: one score per archer, so a second round at the same stop shows only the better one */
+    if (s.type != "event") for (const dv of ev.divisions || []) dv.qualification = bestPerArcher(dv.qualification || [],
+      { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0 });
     boards[id] = { ev, at: Date.now(), err: "" };
   } catch (e) { boards[id] = { ...(boards[id] || {}), err: (e && e.message) || "Couldn't load scores" }; }
 }

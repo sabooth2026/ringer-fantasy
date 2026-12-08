@@ -99,8 +99,9 @@ export const SERIES = {
     divisions: [...ADULT_DIVS, ...YOUTH_DIVS],
     countBest: 3,          /* each archer's best 3 scores count */
     ageRule: "on-the-day", /* a score counts in the age class the archer shot it in */
-    round: null,           /* the round every host shoots: to be decided */
-    perVenueLimit: null,   /* how many scores per venue may count: to be decided */
+    round: { ends: 12, arrows: 5, total: 60 },  /* every stop shoots 12 ends of 5 arrows (60 arrows) */
+    perVenueLimit: 1,      /* one score per stop: an archer who shoots a stop more than once keeps only their best score there.
+                              Different stops always count, even on the same weekend. */
     nationalRecords: false, /* national records can't be set or broken at a series stop: never flag or show them */
   },
 };

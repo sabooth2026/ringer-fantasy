@@ -65,3 +65,18 @@ export function looksSame(a, b) {
   if (fa == fb && la && lb && lev(la, lb) <= 2 && Math.min(la.length, lb.length) >= 4) return true; /* typo in the last name */
   return a.length >= 8 && lev(a, b) <= 2;
 }
+
+/* Ringer Series: one score per archer per stop. If an archer shot the same stop more than once,
+   keep only their best finished round (ties: more 7s); until one is finished, keep the round
+   with the most arrows shot. f: { key, done, score, x, shot } read a row. */
+export function bestPerArcher(rows, f) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = f.key(r), b = m.get(k);
+    if (!b) { m.set(k, r); continue; }
+    const rd = !!f.done(r), bd = !!f.done(b);
+    const better = rd != bd ? rd : rd ? (f.score(r) - f.score(b) || f.x(r) - f.x(b)) > 0 : (f.shot(r) - f.shot(b) || f.score(r) - f.score(b)) > 0;
+    if (better) m.set(k, r);
+  }
+  return [...m.values()];
+}
