@@ -11,12 +11,14 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, matchDivision } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
+import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2 } from "./scoring/eos2.js";
+const PROVIDERS = { eos2: "Eyes on Score (new server)", eos: "Eyes on Score (old server)" };
 import { ALIAS_DOC, nameKey, canonKey, looksSame } from "./series-core.js";
 
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
-const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos", tid: "", tname: "",
+const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "",
                        divs: [...CFG.divisions], status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
 const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "divs", "status"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
@@ -116,10 +118,10 @@ export function createSeriesAdmin(dep) {
         <label>Date<input type="date" name="date" value="${esc(d.date || "")}"></label>
         <label>Status<select name="status">${Object.entries(STATUS).map(([v, l]) => opt(v, l, d.status)).join("")}</select></label></div>
       <fieldset><legend>Scoring</legend><div class="g2">
-        <label>Scoring system<select name="provider">${opt("eos", "Eyes on Score", d.provider)}</select></label>
+        <label>Scoring system<select name="provider">${Object.entries(PROVIDERS).map(([v, l]) => opt(v, l, d.provider)).join("")}</select></label>
         ${inp("tid", "Tournament ID", 'placeholder="from the host or Eyes on Score"')}
         ${inp("tname", "…or exact tournament name", 'placeholder="as it appears on Eyes on Score"')}</div>
-        <p class="meta" style="margin:8px 0 0">Give the ID if you have it. With only the name, use <b>Find ID</b> after saving.</p></fieldset>
+        <p class="meta" style="margin:8px 0 0">Give the ID if you have it (on the new server it's the number in the tournament's web address, e.g. eyesonscore.online/…/<b>54</b>). With only the name, use <b>Find ID</b> after saving. The host must make the tournament public.</p></fieldset>
       <fieldset><legend>Divisions at this stop</legend><div class="srchk">${CFG.divisions.map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
       <fieldset class="srpriv"><legend>Host contact · only you can see this</legend><div class="g2">
         ${inp("hname", "Name", 'maxlength="80"')}${inp("hemail", "Email", 'type="email" maxlength="120"')}${inp("hphone", "Phone", 'type="tel" maxlength="30"')}</div>
@@ -136,7 +138,7 @@ export function createSeriesAdmin(dep) {
     return `<li class="srstop"><div class="srh"><div><b>${esc(s.name || "Unnamed stop")}</b><div class="meta">${esc(fmtDate(s.date))}${where(s) ? " · " + esc(where(s)) : ""}</div></div>
       <span class="srst ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}${s.status == "final" ? " 🔒" : ""}</span></div>
       <div class="srdivs">${(s.divs || []).map(c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`).join("")}</div>
-      <div class="meta">Eyes on Score: ${s.tid ? `ID <code>${esc(s.tid)}</code>` : s.tname ? `“${esc(s.tname)}” (no ID yet)` : "not linked yet"}${host ? ` · Host: ${host}` : ""}</div>
+      <div class="meta">${esc(PROVIDERS[s.provider] || PROVIDERS.eos)}: ${s.tid ? `ID <code>${esc(s.tid)}</code>` : s.tname ? `“${esc(s.tname)}” (no ID yet)` : "not linked yet"}${host ? ` · Host: ${host}` : ""}</div>
       ${resultSummary(s.id)}${m ? `<p class="srmsg${m.bad ? " bad" : ""}">${esc(m.t)}</p>` : ""}
       <div class="row" style="margin:0;flex-wrap:wrap">
         ${!s.tid && s.tname ? `<button class="btn ghost sm" data-act="srfind" data-id="${esc(s.id)}"${busy[s.id] ? " disabled" : ""}>Find ID</button>` : ""}
@@ -220,7 +222,7 @@ export function createSeriesAdmin(dep) {
   async function find(id) {
     const s = stops.find(x => x.id == id); if (!s) return;
     busy[id] = true; msg[id] = null; dep.rerender();
-    try { const tid = await findTournamentId(s.tname, dep.post); await setPublic(id, { tid }); msg[id] = { t: "Found it. Tournament linked." }; }
+    try { const tid = s.provider == "eos2" ? await findTournamentId2(s.tname) : await findTournamentId(s.tname, dep.post); await setPublic(id, { tid }); msg[id] = { t: "Found it. Tournament linked." }; }
     catch (e) { msg[id] = { t: ((e && e.message) || "Not found") + ". Check the exact name, or ask the host for the tournament ID.", bad: 1 }; }
     busy[id] = false; dep.rerender();
   }
@@ -232,8 +234,10 @@ export function createSeriesAdmin(dep) {
     if (s.status == "final") { msg[id] = { t: "This stop is Final, so its scores are locked. Edit it and set it back to Live to pull again.", bad: 1 }; dep.rerender(); return; }
     busy[id] = true; msg[id] = null; dep.rerender();
     try {
-      const ev = await fetchEvent({ tournamentId: s.tid, post: dep.post, mapDivision: g => matchDivision(g, s.divs || []),
-                                    cleanName: dep.cleanName, normName: dep.normName });
+      const ev = s.provider == "eos2"
+        ? await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName })
+        : await fetchEvent({ tournamentId: s.tid, post: dep.post, mapDivision: g => matchDivision(g, s.divs || []),
+                             cleanName: dep.cleanName, normName: dep.normName });
       const divs = {}; let n = 0, done = 0;
       for (const dv of ev.divisions) {
         const rows = dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of]);

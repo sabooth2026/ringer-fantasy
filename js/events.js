@@ -49,8 +49,9 @@ export function matchDivision(groupName, allowed = Object.keys(DIVISIONS)) {
 
 /* ---- Events -------------------------------------------------------
    kind: "ringer" | "nextgen" | "series-stop"
-   scoring: where results come from. provider "eos" = Eyes on Score today;
-   the new scoring server gets its own provider when its API is ready. */
+   scoring: where results come from. provider "eos" = the old Eyes on Score server
+   (js/scoring/eos.js); provider "eos2" = the new Eyes on Score server at
+   eyesonscore.online (js/scoring/eos2.js), where tournamentId is its number. */
 export const EVENTS = {
   "ringer-2026": {
     name: "2026 Texas Ringer", kind: "ringer", season: "2026",
