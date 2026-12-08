@@ -166,7 +166,7 @@ function calendarView() {
       <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div><div class="dv">${(s.divs || []).map(tag).join("")}</div></div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
       <div class="act">${s.status == "live" ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
-        ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
+        ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
   return `<h2>Calendar</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p><ul class="stops">${L.map(item).join("")}</ul>`;
 }

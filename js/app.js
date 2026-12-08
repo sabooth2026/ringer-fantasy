@@ -61,7 +61,7 @@ const MOVED={"julie jones":["TR","BB"]}; /* 2026 archers no longer registered; k
 /* Archers added by the commissioner after the code was published. Stored in league/extra; ids are "E"+position and never reused. */
 let EXTRA=[],extrasLoaded=false;
 function buildPool(sn){season=SEASONS[sn]?sn:HOME;const S=SEASONS[season];A=[];BY={};
-  if(!S.raw){for(const r of ROSTER){if(!ORDER.includes(r.d))continue;const a={id:r.id,n:nc(r.n),d:r.d,b:r.b||"",tc:r.t||"",t:r.t||"",out:!!r.out};A.push(a);BY[a.id]=a}try{applyBales()}catch{}return}
+  if(!S.raw){for(const r of ROSTER){if(!ORDER.includes(r.d))continue;const a={id:r.id,n:nc(r.n),d:r.d,b:r.b||"TBA",tc:r.t||"",t:r.t||"",out:!!r.out};A.push(a);BY[a.id]=a}try{applyBales()}catch{}return}
   for(const d of ORDER){S.raw[d].split("|").forEach((l,i)=>{const [n,b,t]=l.split(",");const mv=sn=="2026"&&MOVED[n.toLowerCase()]&&MOVED[n.toLowerCase()][0]==d?MOVED[n.toLowerCase()][1]:"";const a={id:S.pre+d+i,n:nc(n),d,b,tc:t,t:S.times[t]||"",out:sn=="2026"&&(WITHDRAWN.has(n.toLowerCase())||!!mv),moved:mv};A.push(a);BY[a.id]=a});
     if(season==HOME)EXTRA.forEach((e,k)=>{if(e.d!=d)return;const a={id:"E"+k,n:nc(e.n),d,b:e.b||"",tc:e.t||"",t:S.times[e.t]||"",out:!!e.out||WITHDRAWN.has(String(e.n).toLowerCase()),added:1};A.push(a);BY[a.id]=a})}try{applyBales()}catch{}}
 const cleanExtra=d=>{const L=Array.isArray(d?.list)?d.list:[];return L.slice(0,200).map(e=>({n:String(e?.n||"").trim().slice(0,60),d:ORDER.includes(e?.d)?e.d:"BB",b:String(e?.b||"").slice(0,4).toUpperCase(),t:TIMES[e?.t]?e.t:"",out:!!e?.out})).filter(e=>e.n.length>1)};
@@ -1335,7 +1335,7 @@ async function selfPull(){if(!SELF_FEED||devTest||season!=HOME){clearTimeout(sel
   if(selfBusy)return;selfBusy=true;
   try{const ev=await fetchEOS();
     /* the archer list: saved list + whoever is on the scoreboard now (ids stay the same, so teams keep their picks) */
-    if(EOS_ROSTER&&!EV.scoring.archiveId){const fresh=[];for(const dv of ev.divisions||[])for(const r of dv.qualification||[])if(r.name)fresh.push({eid:String(r.sid||r.name),n:r.name,d:dv.code,b:String(r.bale||"").toUpperCase(),t:r.time||""});
+    if(EOS_ROSTER&&!EV.scoring.archiveId){const hideB=!(EV.showBales===true||EV.status=="live"||EV.status=="final"||Date.now()>=+new Date(LG.lockAt||0));const fresh=[];for(const dv of ev.divisions||[])for(const r of dv.qualification||[])if(r.name)fresh.push({eid:String(r.sid||r.name),n:r.name,d:dv.code,b:hideB?"TBA":String(r.bale||"").toUpperCase(),t:r.time||""});
       if(fresh.length){lastFresh=fresh;const m=mergeRoster(ROSTER,fresh);if(JSON.stringify(m.list)!=JSON.stringify(ROSTER)){ROSTER=m.list;buildPool(season||HOME);poolChanged()}}}
     const [L]=applyFeed(ev);
     if(L){feedOver={scores:L.scores,xs:L.xs,qr:L.qr,seeds:L.seeds,elim:L.elim};league={...league,...feedOver}}

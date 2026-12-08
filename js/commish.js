@@ -11,7 +11,7 @@
    ===================================================================== */
 import { EVENTS, SERIES, divisionCSS } from "./events.js";
 const SERIES_ROUND = (SERIES[Object.keys(SERIES)[0]].round || {}).total || 0;
-import { EVENT_KINDS, STATUS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, updateKey, cleanUpdates, localGet, localSet, when, linkify } from "./event-registry.js";
+import { EVENT_KINDS, STATUS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, updateKey, cleanUpdates, localGet, localSet, when, linkify, balesShown } from "./event-registry.js";
 import { searchTournaments, eos2RegisterUrl, fetchEvent as eos2Event } from "./scoring/eos2.js";
 import { eosPost } from "./scoring/eos.js";
 import { createSeriesAdmin } from "./series-admin.js";
@@ -121,9 +121,10 @@ async function deleteEvent(id) {
   await fs.deleteDoc(fs.doc(db, "events", id));
   await fs.deleteDoc(fs.doc(db, "updates", updateKey("event", id))).catch(() => {});
 }
-async function setStopStatus(id, status) {
-  if (mode == "local") { const L = localGet("rfSeriesLocal"); L.stops = (L.stops || []).map(s => s.id == id ? { ...s, status } : s); localSet("rfSeriesLocal", L); loadLocal(); return; }
-  await fs.setDoc(fs.doc(db, "series", SID, "stops", id), { status }, { merge: true });
+async function setStopStatus(id, status) { return setStopFields(id, { status }); }
+async function setStopFields(id, f) {
+  if (mode == "local") { const L = localGet("rfSeriesLocal"); L.stops = (L.stops || []).map(s => s.id == id ? { ...s, ...f } : s); localSet("rfSeriesLocal", L); loadLocal(); return; }
+  await fs.setDoc(fs.doc(db, "series", SID, "stops", id), f, { merge: true });
 }
 async function saveUpdates(key, items) {
   items = items.slice().sort((a, b) => b.at - a.at).slice(0, MAX_UPDATES);
@@ -214,6 +215,11 @@ function dayView(cur) {
   return `<section class="cmcard"><h3>Status</h3><p class="meta">Set it to <b>Live</b> when shooting starts (it also goes live on its own when Eyes on Score shows it live). <b>Final</b> when results are checked.</p>
       <div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${status == k ? "on " + k : ""}" data-a="status" data-k="${k}"${busy.status ? " disabled" : ""}>${v}</button>`).join("")}</div>
       ${scores}${msg.status ? `<p class="bad">${esc(msg.status)}</p>` : ""}</section>
+    <section class="cmcard"><h3>🎯 Bale assignments</h3>
+      <p class="meta">Everyone can see who signed up as soon as archers are on the Eyes on Score shooting roster. Bale numbers stay off texasringer.live until you show them, so you can set them up in Eyes on Score first. They show on their own once the event is Live.</p>
+      <div class="seg"><button class="${x.showBales === true ? "" : "on upcoming"}" data-a="bales" data-k="0"${busy.bales ? " disabled" : ""}>Hidden</button><button class="${x.showBales === true ? "on live" : ""}" data-a="bales" data-k="1"${busy.bales ? " disabled" : ""}>Shown to everyone</button></div>
+      <p class="meta">${balesShown(x) ? "✅ Bales are showing on the event page" + (x.showBales === true ? "." : ", because the event is " + esc(STATUS[x.status] || "") + ".") : "🔒 Bales are hidden on texasringer.live. Eyes on Score's own scoreboard may still show them once they're assigned there."}</p>
+      ${msg.bales ? `<p class="bad">${esc(msg.bales)}</p>` : ""}</section>
     <section class="cmcard"><h3>📣 Post an update</h3><p class="meta">Shows on the event's live page and at the bottom of the TV big board. Use it for delays, line times, shoot-offs, awards.</p>
       <form class="cmf" onsubmit="return false"><textarea id="uptext" rows="3" maxlength="${UPDATE_LEN}" placeholder="e.g. Line 2 starts 15 minutes late, at 6:15 PM">${esc(upDraft)}</textarea>
       <div class="row"><button class="btn" data-a="post"${busy.post ? " disabled" : ""}>${busy.post ? "Posting…" : "Post update"}</button><span class="meta" id="upcount">${upDraft.length}/${UPDATE_LEN}</span></div></form>
@@ -360,7 +366,7 @@ function checkinView(cur) {
 
 /* ---------- Fantasy tab ---------- */
 const FZ = createFantasyAdmin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText: e => errText(e), rerender: f => render(f), root: ROOT });
-const fzEv = cur => ({ lid: cur.e.id, name: cur.e.name || "", kind: cur.e.kind || "ringer", date: cur.e.start || "", end: cur.e.end || cur.e.start || "", divs: divsOf(cur), tid: cur.e.tid || "" });
+const fzEv = cur => ({ lid: cur.e.id, name: cur.e.name || "", kind: cur.e.kind || "ringer", date: cur.e.start || "", end: cur.e.end || cur.e.start || "", divs: divsOf(cur), tid: cur.e.tid || "", showBales: cur.e.showBales === true, status: cur.e.status || "upcoming" });
 function fantasyView(cur) {
   const tid = cur.e.tid; if (tid && !(tid in lines)) { lines[tid] = "loading"; lineTimes(tid).then(L => { lines[tid] = L; render(); }); }
   const L = tid && Array.isArray(lines[tid]) ? lines[tid] : null;
@@ -510,10 +516,19 @@ async function act(a, b) {
         const was = cur.s.status; await setStopStatus(cur.s.id, k); toast("Status: " + STATUS[k]);
         /* Final saves the stop's scores to the series standings and locks them */
         if (k == "final" && was != "final" && cur.s.tid) { const ok = await SA().finalize({ ...cur.s, status: "final" }); toast(ok ? "Scores saved to the series and locked" : "Status is Final, but the scores couldn't be saved. Use Save scores again on the Ringer Series tab."); }
-      } else { await saveEvent(cur.e.id, { status: k, at: Date.now() }); toast("Status: " + STATUS[k]); }
+      } else { await saveEvent(cur.e.id, { status: k, at: Date.now() }); if (cur.e.fantasy) FZ.syncEvent(cur.e.id, { ...fzEv(cur), status: k }).catch(() => {}); toast("Status: " + STATUS[k]); }
     }
     catch (e) { msg.status = errText(e); }
     busy.status = false; render(true); return;
+  }
+  if (a == "bales" && cur && cur.type != "legacy") {
+    const v = k == "1"; busy.bales = true; msg.bales = ""; render(true);
+    try {
+      if (cur.type == "stop") await setStopFields(cur.s.id, { showBales: v });
+      else { await saveEvent(cur.e.id, { showBales: v, at: Date.now() }); if (cur.e.fantasy) FZ.syncEvent(cur.e.id, { ...fzEv(cur), showBales: v, status: cur.e.status }).catch(() => {}); }
+      toast(v ? "Bale assignments are now showing" : "Bale assignments are hidden");
+    } catch (e) { msg.bales = errText(e); }
+    busy.bales = false; render(true); return;
   }
   if (a == "post" && cur) {
     const t = $("#uptext"), text = String((t && t.value) || upDraft).trim().slice(0, UPDATE_LEN);

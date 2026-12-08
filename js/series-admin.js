@@ -20,7 +20,7 @@ const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
                        divs: [...CFG.divisions], status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
-const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status"];
+const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status", "showBales"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
 const LOCAL_KEY = "rfSeriesLocal";
 
@@ -226,7 +226,7 @@ export function createSeriesAdmin(dep) {
     if (draft.tid && draft.tlinked) draft.tname = draft.tlinked;
     const v = validate(draft); if (v) { msg.form = v; dep.rerender(); return; }
     msg.form = ""; busy.save = true; dep.rerender();
-    const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? draft.divs : String(draft[k] || "").trim());
+    const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? draft.divs : k == "showBales" ? draft.showBales === true : String(draft[k] || "").trim());
     pub.state = pub.state.toUpperCase(); pub.at = Date.now();
     const pv = {}; PRIVATE_KEYS.forEach(k => pv[k] = String(draft[k] || "").trim()); pv.series = SID; pv.at = Date.now();
     const wasFinal = editId && (stops.find(x => x.id == editId) || {}).status == "final";

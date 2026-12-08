@@ -13,7 +13,7 @@
 import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC, bestPerArcher } from "./series-core.js";
-import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
+import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 
 /* A stop's registration link, only if it is a real web address */
@@ -81,6 +81,8 @@ async function loadBoard(id) {
     /* Ringer Series stops: one score per archer, so a second round at the same stop shows only the better one */
     if (s.type != "event") for (const dv of ev.divisions || []) dv.qualification = bestPerArcher(dv.qualification || [],
       { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0 });
+    /* Bale assignments stay off the site until the commissioner shows them (or the event is live) */
+    if (!balesShown({ ...s, status: isLive(s) ? "live" : s.status })) for (const dv of ev.divisions || []) for (const r of dv.qualification || []) r.bale = "";
     boards[id] = { ev, at: Date.now(), err: "" };
   } catch (e) { boards[id] = { ...(boards[id] || {}), err: (e && e.message) || "Couldn't load scores" }; }
 }
@@ -158,6 +160,26 @@ function stopView(id) {
       <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
   const d = divs.find(x => x.code == cur);
+  /* Before the event: who's signed up (and their bales once the commissioner shows them), no scoreboard */
+  const pre = !live && (s.status || "upcoming") == "upcoming";
+  if (pre) {
+    const showB = balesShown(s);
+    const whoRows = dv => dv.qualification.filter(r => r.name).map(r => ({ nm: name(r.name), time: r.time || "", bale: r.bale || "" }))
+      .sort((p, q) => showB ? (String(p.time).localeCompare(String(q.time), undefined, { numeric: true }) || String(p.bale).localeCompare(String(q.bale), undefined, { numeric: true }) || p.nm.localeCompare(q.nm)) : p.nm.localeCompare(q.nm));
+    const total = divs.reduce((t, x) => t + x.qualification.filter(r => r.name).length, 0);
+    const who = !ev ? (b && b.err ? "" : `<p class="meta">Loading…</p>`) : !divs.length ? "" : `
+      <h3 class="sh" style="color:#fff">👥 Who's signed up <span class="meta" style="font-size:16px">${total}</span></h3>
+      <p class="meta">${showB ? "Bale assignments are set." : "Bale assignments will be posted here before the event."}</p>
+      <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.filter(r => r.name).length}</span></button>`).join("")}</div>
+      ${d ? `<table class="lt"><thead><tr><th>Archer</th><th>Shooting time</th>${showB ? `<th>Bale</th>` : ""}</tr></thead><tbody>${whoRows(d).map(r => `<tr><td class="nm">${esc(r.nm)}</td><td>${esc(r.time)}</td>${showB ? `<td><b>${esc(r.bale || "–")}</b></td>` : ""}</tr>`).join("")}</tbody></table>` : ""}`;
+    return `<a class="back" href="#">← All live events</a>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+      <div class="er"><span class="fin" style="background:#2a2a33">UPCOMING</span></div></div>
+    <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
+    ${s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
+    ${updatesView(s)}${who}${infoView(s)}
+    <p class="meta sec">Live scores and the TV big board appear here when the event starts.</p>`;
+  }
   const at = b && b.at ? new Date(b.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
   return `<a class="back" href="#">← All live events</a>
     <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>

@@ -72,6 +72,7 @@ export function leagueFromDoc(id, d) {
       divisions: Array.isArray(ev.divisions) && ev.divisions.length ? ev.divisions : KIND_DIVISIONS[kind],
       pay: ev.pay || {}, elimAt: ev.elimAt || {},
       scoring: { provider: ev.provider || "eos2", name: String(ev.name || ""), tournamentId: String(ev.tournamentId || ""), archiveId: String(ev.archiveId || "") },
+      showBales: ev.showBales === true, status: String(ev.status || "upcoming"),
     },
   };
 }

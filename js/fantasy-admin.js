@@ -45,7 +45,8 @@ export function createFantasyAdmin(dep) {
 
   /* The tournament block saved on the league, from the event */
   const eventBlock = (ev, archiveId) => ({ name: ev.name, season: String(ev.date || "").slice(0, 4), start: ev.date || "", end: ev.end || ev.date || "",
-    divisions: ev.divs, provider: "eos2", tournamentId: String(ev.tid || ""), archiveId: String(archiveId ?? "") });
+    divisions: ev.divs, provider: "eos2", tournamentId: String(ev.tid || ""), archiveId: String(archiveId ?? ""),
+    showBales: ev.showBales === true, status: ev.status || "upcoming" });
 
   async function saveLeague(lid, doc, lockDate, lockTime) {
     const { fs, db, local } = dep.get(), lock = new Date(`${lockDate}T${lockTime}`);
@@ -75,7 +76,9 @@ export function createFantasyAdmin(dep) {
     if (!force && (rosterTry[lid] && Date.now() - rosterTry[lid] < 5 * 60e3)) return;
     rosterTry[lid] = Date.now(); busy.roster = true;
     try {
-      const fresh = await fetchRoster({ tournamentId: ev.tid, allowed: ev.divs });
+      let fresh = await fetchRoster({ tournamentId: ev.tid, allowed: ev.divs });
+      /* bale numbers stay out of the saved (public) archer list until the commissioner shows them */
+      if (!(ev.showBales === true || ev.status == "live" || ev.status == "final")) fresh = fresh.map(a => ({ ...a, b: "" }));
       const m = mergeRoster(R.list, fresh);
       if (JSON.stringify(m.list) != JSON.stringify(R.list)) { await saveRoster(lid, m.list); msg.roster = { t: `Archer list saved: ${fresh.length} on the scoreboard${m.added ? `, ${m.added} new` : ""}${m.moved ? `, ${m.moved} changed division` : ""}${m.out ? `, ${m.out} withdrew` : ""}.` }; }
       else if (force) msg.roster = { t: "Archer list is up to date." };

@@ -19,6 +19,9 @@ export const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 export const LOCAL_EVENTS = "rfEventsLocal", LOCAL_UPDATES = "rfUpdatesLocal";
 export const MAX_UPDATES = 60, UPDATE_LEN = 280;
 
+/* Bale assignments stay hidden until the commissioner shows them, or the event goes Live */
+export const balesShown = s => !!s && (s.showBales === true || s.status == "live" || s.status == "final");
+
 export const updateKey = (type, id) => (type == "stop" ? "s-" : "e-") + id;
 
 /* An event in the same shape the live pages use for series stops */
@@ -26,7 +29,7 @@ export function asLiveItem(e) {
   const K = EVENT_KINDS[e.kind] || EVENT_KINDS.ringer;
   return { id: e.id, type: "event", kind: e.kind || "ringer", kindLabel: K.label, name: e.name || K.label, date: e.start || "", end: e.end || e.start || "",
     club: e.venue || "", city: e.city || "", state: e.state || "", provider: e.provider || "eos2", tid: e.tid || "", tname: e.tname || "",
-    divs: K.divs, status: e.status || "upcoming", regUrl: e.regUrl || "", fantasy: !!e.fantasy };
+    divs: K.divs, status: e.status || "upcoming", regUrl: e.regUrl || "", fantasy: !!e.fantasy, showBales: e.showBales === true };
 }
 
 export const cleanUpdates = d => ((d && Array.isArray(d.items)) ? d.items : [])
