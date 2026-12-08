@@ -5,6 +5,7 @@ import {currentLeague,CURRENT_LEAGUE} from "./leagues.js";
 import {fetchRoster,mergeRoster} from "./roster.js";
 import {fetchEvent as eos2FetchEvent,fetchArchiveEvent} from "./scoring/eos2.js";
 import {createLeagueAdmin} from "./league-admin.js";
+import {createCommishAdmin} from "./commish-admin.js";
 import {archiveList,loadEvent} from "./archive-data.js";
 import {mapGroup as eos2MapGroup} from "./scoring/eos2.js";
 /* ===== Texas Ringer site app (shared by texasringer.live/ and /live/) =====
@@ -22,6 +23,8 @@ const CHECKIN=()=>LEGACY?CHECKIN():fs.doc(db,"leagues",LID,"private","checkin");
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
 const COMMISSIONER_EMAILS=Array.isArray(CFG.commissionerEmails)?CFG.commissionerEmails:[];
+/* The owner: the only one who can add or remove commissioners. config.js ownerEmail, or the first commissioner email. */
+const OWNER_EMAIL=String(CFG.ownerEmail||COMMISSIONER_EMAILS[0]||"").trim().toLowerCase();
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
 /* Divisions, payouts and scoring settings live in js/events.js */
 const EV=LG.eventDef||EVENTS[LG.event]||EVENTS["ringer-2026"]; /* leagues made on the Commissioner screen carry their own event */
@@ -167,7 +170,7 @@ const view=$("#view");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>(Math.round(n*10)/10).toString();
 
-let mode="loading",db=null,fs=null,fa=null,auth=null,authUser=null,myId=null,isAdmin=false,canWrite=true,loadedMine=false,slow=false,authMode="in";
+let mode="loading",db=null,fs=null,fa=null,auth=null,authUser=null,myId=null,isAdmin=false,isOwner=false,canWrite=true,loadedMine=false,slow=false,authMode="in";
 let me={name:"",picks:Array(7).fill(null),cap:null};
 let teams=[],teamsRaw=[],league={scores:{},xs:{},qr:{},seeds:{},elim:{},lock:"auto",season:HOME,link:"",bbTalk:true},DET={},lastRep="",linkDraft=null,testArm=false,autoT=null,pulling=false;
 let afilter="ALL",q="",sort="name",pendingSlot=null,cdiv="BB",rdiv="BB",resetArm=false,clearArm=false,pend=false,saveT=null;
@@ -784,6 +787,7 @@ function extraView(){const tOpt=v=>Object.entries(TIMES).map(([k,l])=>`<option v
   ${list?`<p class="meta" style="margin-top:10px"><b>Added here (${EXTRA.length}):</b></p><ul class="exlist">${list}</ul>`:""}`}
 /* The Ringer Series tab on the Commissioner screen (js/series-admin.js) */
 let LA_=null;const LA=()=>LA_||(LA_=createLeagueAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,current:LID,rerender:f=>{if(route()=="commish"&&cmTab=="leagues")render(f)}}));
+let CA_=null;const CA=()=>CA_||(CA_=createCommishAdmin({get:()=>({fs,db,shared:mode=="shared"&&!devTest}),esc,toast,owner:OWNER_EMAIL,configEmails:COMMISSIONER_EMAILS,rerender:()=>{if(route()=="commish"&&cmTab=="admins")render()}}));
 let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
 function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
@@ -798,7 +802,8 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
     <details class="emd" id="rmd"${rmOpen?" open":""}><summary>${rmOpen?"Hide":"Show"} the list: ${rmRows.length} team${rmRows.length==1?"":"s"}</summary>
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
-  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];
+  if(cmTab=="admins"&&!isOwner)cmTab="day";
+  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];if(isOwner)tabsDef.push(["admins","👤 Commissioners"]);
   const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
   const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
   const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
@@ -809,6 +814,7 @@ function commishView(){if(mode=="shared"&&!isAdmin)return authUser?`<div class="
   else if(C=="players")body=intro("Check teams before the lock, get emails for reminders and prizes, and remove a team if needed.")+check+`${emails}${remove}`;
   else if(C=="series")body=SA().view();
   else if(C=="leagues")body=LA().view();
+  else if(C=="admins"&&isOwner)body=CA().view();
   else if(C=="results")body=intro("Add late registrations, update bales and shooting times, and enter results by hand if Eyes on Score is down. Normally Auto-pull on the Event day tab handles results.")+`${EOS_ROSTER?rosterView():season==HOME?extraView()+baleUpdateView():""}`+`  <h3 class="sec">Backup: results page or copy and paste</h3><p class="meta">Only needed if the Eyes on Score connection on the Event day tab stops working.</p>
   <div class="imp"><label for="eoslink">Results page</label><div class="row" style="margin:6px 0 10px"><input id="eoslink" type="url" placeholder="https://texasringer.eyesonscore.com/events/2026/" value="${esc(linkDraft??(league.link||FEEDS[season]))}"><button class="btn ghost" data-act="savelink">Save link</button>${league.link?`<a class="btn ghost ext" href="${esc(league.link)}" target="_blank" rel="noopener">Open ↗</a>`:""}</div>
   ${isFeed(league.link)?`<p class="meta">This page can be read automatically. Pull whenever you like; it only changes what's new.</p>
@@ -1055,6 +1061,7 @@ function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast(
 document.addEventListener("click",async e=>{if(e.target.id=="modal"){e.target.hidden=true;return}const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act,i=+b.dataset.i;
   if(act.startsWith("sr")&&SA().act(act,b)){e.preventDefault();return}
   if(act.startsWith("lg")&&LA().act(act,b)){e.preventDefault();return}
+  if(act.startsWith("cmadm")&&isOwner&&CA().act(act,b)){e.preventDefault();return}
   if(act=="navmore"){e.preventDefault();navMore=!navMore;header();return}
   if(act=="sharecard"){if(!me.picks.some(Boolean))return toast("Pick some archers first");toast("Making your team card…");showCard(await drawTeamCard(),(me.name||"my-team").replace(/[^a-z0-9]+/gi,"-").toLowerCase()+"-ringer-fantasy.png","My Ringer Fantasy team");return}
   if(act=="shareawards"){showCard(await drawAwardsCard(),"ringer-fantasy-awards.png","Ringer Fantasy Awards");return}
@@ -2062,7 +2069,7 @@ function emailsBlock(rows,btnLabel,collapse){const list=rows.filter(r=>r.email);
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast("Copied. Paste into the BCC line of your email.");return}catch{}
   const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Copied. Paste into the BCC line of your email.")}catch{toast("Couldn't copy. Select the emails and copy them yourself.")}ta.remove()}
 
-function startLocal(){if(mode=="shared")return;mode="local";isAdmin=true;
+function startLocal(){if(mode=="shared")return;mode="local";isAdmin=true;isOwner=true;
   if(EOS_ROSTER)try{const x=JSON.parse(localStorage.getItem("rfRoster:"+LID)||"{}");ROSTER=JSON.parse(x.list||"[]");rosterAt=+x.at||0}catch{}
   try{EXTRA=cleanExtra({list:JSON.parse(localStorage.getItem("rfExtra")||"[]")});extrasLoaded=true;buildPool(season||HOME)}catch{extrasLoaded=true}NEWS=devNews();SCHED=loadLocalSched();INFO=loadLocalInfo();BALES=loadLocalBales();if(Object.keys(BALES).length)buildPool(season||HOME);
   try{const d=JSON.parse(localStorage.getItem(LS)||"null");if(d){league=cleanLeague(d.league);me=cleanTeam(d.me,"me")}}catch{}
@@ -2110,7 +2117,12 @@ buildProj();render(true);
   fs.onSnapshot(fs.query(LC("posts"),fs.orderBy("at","desc"),fs.limit(100)),s=>{posts=s.docs.map(d=>cleanPost(d.data(),d.id));render()},e=>console.warn("posts",e&&e.code));
   fs.onSnapshot(LC("reacts"),s=>{reacts=s.docs.map(d=>{const x=d.data();return{id:d.id,uid:String(x.uid||""),post:String(x.post||""),kind:x.kind=="o"?"o":"b"}});render()},e=>console.warn("reacts",e&&e.code));
   fa.onAuthStateChanged(auth,u=>{authUser=u;myId=u?u.uid:null;loadedMine=false;
-    isAdmin=!!(u&&u.emailVerified&&u.email&&COMMISSIONER_EMAILS.map(x=>x.toLowerCase()).includes(u.email.toLowerCase()));try{localStorage.setItem("rfCommish",isAdmin?"1":"0");window.dispatchEvent(new Event("rfcommish"))}catch{}
+    {const em=u&&u.emailVerified&&u.email?u.email.toLowerCase():"";
+    isOwner=!!em&&em==OWNER_EMAIL;
+    isAdmin=!!em&&(isOwner||COMMISSIONER_EMAILS.map(x=>String(x).toLowerCase()).includes(em));
+    const flag=()=>{try{localStorage.setItem("rfCommish",isAdmin?"1":"0");window.dispatchEvent(new Event("rfcommish"))}catch{}};flag();
+    /* Commissioners the owner added on the Commissioners tab live in the database */
+    if(em&&!isAdmin)fs.getDoc(fs.doc(db,"commissioners",em)).then(d=>{if(d.exists()&&authUser===u){isAdmin=true;flag();watchContacts();render(true)}}).catch(()=>{});}
     if(u&&teamsLoaded){loadedMine=true;adoptMine();overlayMine()}
     if(mode=="loading")mode="shared";
     if(u&&me.name)setTimeout(saveContact,500);watchContacts();
