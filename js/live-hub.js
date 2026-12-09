@@ -173,7 +173,11 @@ function hubView() {
   const R = ringerEv(), rDays = R && R.dates ? daysFrom(R.dates.end) : null;
   const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
   const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
-  const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...(ngNewer(L) ? [] : [ngCard()]), ...done.map(s => stopCard(s, false))];
+  /* Just finished: newest first, by the day each event finished */
+  const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [{ at: R.dates.end || R.dates.start, html: ringerCard("done") }] : []),
+    ...(ngNewer(L) ? [] : [{ at: NG_PAST.end || NG_PAST.date, html: ngCard() }]),
+    ...done.map(s => ({ at: lastDay(s), html: stopCard(s, false) }))]
+    .sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).map(x => x.html);
   if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
   return searchBox() + `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
     <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="#calendar">calendar</a> below for what's later.</p>`}</section>
