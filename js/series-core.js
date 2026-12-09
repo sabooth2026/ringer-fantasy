@@ -69,7 +69,7 @@ export function looksSame(a, b) {
 /* Ringer Series: one score per archer per stop. If an archer shot the same stop more than once,
    keep only their best finished round (ties: more 7s); until one is finished, keep the round
    with the most arrows shot. f: { key, done, score, x, shot } read a row. */
-export function bestPerArcher(rows, f) {
+export function bestPerArcher(rows, f, opt = {}) {
   const m = new Map();
   for (const r of rows) {
     const k = f.key(r), b = m.get(k);
@@ -78,7 +78,17 @@ export function bestPerArcher(rows, f) {
     const better = rd != bd ? rd : rd ? (f.score(r) - f.score(b) || f.x(r) - f.x(b)) > 0 : (f.shot(r) - f.shot(b) || f.score(r) - f.score(b)) > 0;
     if (better) m.set(k, r);
   }
-  return [...m.values()];
+  if (!opt.open) return [...m.values()];
+  /* open: also list a round that's still to shoot or in progress for an archer whose shown round is
+     finished, marked again: true. Once it's finished, only the better of the two shows. */
+  const open = new Map();
+  for (const r of rows) {
+    const k = f.key(r), best = m.get(k);
+    if (f.done(r) || best === r || !f.done(best)) continue;
+    const o = open.get(k);
+    if (!o || (f.shot(r) - f.shot(o) || f.score(r) - f.score(o)) > 0) open.set(k, r);
+  }
+  return [...m.values(), ...[...open.values()].map(r => Object.assign(r, { again: true }))];
 }
 
 /* Live ranking: one list per division. A finished archer is placed by their final score. An archer

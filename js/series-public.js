@@ -49,7 +49,7 @@ async function refreshLive() {
   await Promise.all(L.map(async s => {
     try {
       const ev = await eos2Event({ tournamentId: s.tid, allowed: s.divs || [] }), divs = {};
-      for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of]));
+      for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of, r.time || ""]));
       liveRes[s.id] = { at: Date.now(), divs, live: true };
     } catch {}
   }));
@@ -182,13 +182,13 @@ function stopView(id) {
   if (!s) return `<a class="back" href="#calendar">← Calendar</a><p class="empty">That stop isn't listed.</p>`;
   const D = divsOf(resOf(s) || {});
   const sec = c => {
-    const rows = bestPerArcher((D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of })),
-        { key: r => key(r.name), done: r => r.done, score: r => r.score, x: r => r.x, shot: r => r.shot });   /* one score per stop */
+    const rows = bestPerArcher((D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of, time]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of, time: time || "" })),
+        { key: r => key(r.name), done: r => r.done, score: r => r.score, x: r => r.x, shot: r => r.shot }, { open: true });   /* one score per stop */
     if (!rows.length) return "";
     paceRank(rows, { score: r => r.score, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name })   /* finished by score, shooters by pace */
       .forEach((r, i) => rows[i] = r);
     return `<h3 style="font-size:28px;margin:22px 0 6px">${tag(c)} ${esc(DIVISIONS[c].name)}</h3><table><thead><tr><th>#</th><th>Archer</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">2nd round</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
       ${rows.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting, placed where their pace (average so far over 60 arrows) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""}`;
   };
   const body = (s.divs || []).map(sec).join("");
@@ -232,11 +232,11 @@ function tvView(id) {
   const D = divsOf(resOf(s) || {});
   const panels = (s.divs || []).filter(c => (D[c] || []).some(r => r[0])).map(c => {
     const rows = bestPerArcher(D[c].filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0 })),
-        { key: r => key(r.name), done: r => r.of && r.shot >= r.of, score: r => r.sc, x: r => r.x, shot: r => r.shot });   /* one score per stop */
+        { key: r => key(r.name), done: r => r.of && r.shot >= r.of, score: r => r.sc, x: r => r.x, shot: r => r.shot }, { open: true });   /* one score per stop */
     paceRank(rows, { score: r => r.sc, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name }).forEach((r, i) => rows[i] = r);   /* finished by score, shooters by pace */
     const done = rows.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph"><span class="tag t-${c}">${esc(DIVISIONS[c].name)}</span><span>${done == rows.length ? "Finished" : `${done}/${rows.length} finished`}</span></div>
-      <ol>${rows.slice(0, TV_ROWS).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(shown(r.name))}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x}<small>×7</small></span><b class="s">${r.sc}</b></li>`).join("")}</ol>
+      <ol>${rows.slice(0, TV_ROWS).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(shown(r.name))}${r.again ? `<small class="ag">2nd round</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x}<small>×7</small></span><b class="s">${r.sc}</b></li>`).join("")}</ol>
       ${rows.length > TV_ROWS ? `<div class="more">+ ${rows.length - TV_ROWS} more</div>` : ""}</section>`;
   });
   const pages = Math.max(1, Math.ceil(panels.length / TV_PER)), per = Math.ceil(panels.length / pages) || TV_PER; tvPage %= pages;
