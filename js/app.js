@@ -241,7 +241,6 @@ function liveHeader(){$("#sub").textContent=SEASONS[season].label;const r=route(
   $("#nav").innerHTML=[["results","Live Scores"],["scoreboard","Big Board"],["bales","Bale Board"]].map(([h,l])=>`<a href="#${h}" class="${r==h?"on":""}">${l}</a>`).join("")+`<a href="${ROOT}live/" class="ext">All live events</a>`}
 function header(){if(SITE=="live")return liveHeader();$("#sub").textContent=SEASONS[season].label+" · "+A.filter(x=>!x.out).length+" archers across "+ORDER.length+(ORDER.every(d=>DIVISIONS[d]&&DIVISIONS[d].age=="adult")?" adult":"")+" divisions";$("#sub").classList.toggle("testm",season=="2025");const p=$("#lockpill");p.textContent=lockText();p.classList.toggle("lk",locked());
   const r=route();const G=isGuest();const tabs=G?[["results","Live Scores"],["live","Fantasy Live"],["schedule","Event Info"],["archers","Archers"],["awards","Prizes"],["rules","Rules"]]:[["team","My Team"],["live","Fantasy Live"],["results","Live Scores"],["schedule","Event Info"],["archers","Archers"],["standings","Standings"],["awards","Prizes"],["rules","Rules"]];
-  if(isAdmin||mode=="local")tabs.push(["commish","Commissioner"]);
   const ac=$("#acct");ac.innerHTML=authUser?`Signed in as ${esc(ownerName())}${authUser.email?` <small class="acem">(${esc(authUser.email)})</small>`:""} · ${(authUser.providerData||[]).some(p=>p.providerId=="google.com")?`<button class="lnk" data-act="switchacct">Switch Google account</button> · `:""}<button class="lnk" data-act="signout">Sign out</button>`:(mode=="shared"?`<a class="lnk${G?" gjoin":""}" href="#team" data-act="wantsignin">${G&&!locked()?"Join the league":"Sign in"}</a>`:"");
   /* Phones show the main tabs plus a More button for the rest */
   const MAIN=G?["results","live","archers","awards"]:["team","live","standings","archers"];
@@ -255,7 +254,8 @@ const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 /* texasringer.live/live/ shows only the live scoring screens */
 const LIVE_ROUTES=["results","scoreboard","bales"];
-function route(){const h=location.hash.slice(1);if(h=="checkin"&&SITE!="live"){try{cmTab="checkin";localStorage.setItem("rfCmTab","checkin")}catch{}history.replaceState(null,"","#commish");return"commish"}if(SITE=="live")return LIVE_ROUTES.includes(h)?h:"results";if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
+/* Everything a commissioner does is on the Commissioner page: old #commish / #checkin links go there */
+function route(){const h=location.hash.slice(1);if((h=="commish"||h=="checkin")&&SITE!="live"){location.replace(ROOT+"commish/"+(LEGACY?"#legacy":"#e:"+encodeURIComponent(LID)+"/"+(h=="checkin"?"checkin":"fantasy")));return"results"}if(SITE=="live")return LIVE_ROUTES.includes(h)?h:"results";if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
 
 function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
   if(!force&&ae&&ae.matches("input:not([type=checkbox]),select,textarea")&&view.contains(ae)){pend=true;return}
@@ -1021,7 +1021,7 @@ function scheduleView(){const S=sched(),{cur,nx}=schedNow();const isC=mode=="loc
   ${S.note?`<p class="schnote">${esc(S.note)}</p>`:""}
   ${S.days.map((d,di)=>`<section class="schd"><h3>${esc(d.h)}${d.sub?` <span>${esc(d.sub)}</span>`:""}</h3>${d.note?`<p class="schdn">${esc(d.note)}</p>`:""}
     <ol class="schl">${d.items.map((it,ii)=>`<li class="${on(cur,di,ii)?"on":""}"><b>${esc(it.t)}</b><span>${esc(it.w)}</span>${on(cur,di,ii)?'<span class="schnow">● Now</span>':on(nx,di,ii)?'<span class="schnx">Up next</span>':""}</li>`).join("")}</ol></section>`).join("")}
-  ${isC?`<p class="meta sm">Commissioner: edit the schedule and payouts on the <a href="#commish">Commissioner</a> tab.</p>`:""}</div>`}
+  ${isC&&!LEGACY?`<p class="meta sm">Commissioner: edit the schedule and payouts on the <a href="${ROOT}commish/#e:${encodeURIComponent(LID)}/info">Commissioner page</a>.</p>`:""}</div>`}
 function schedEditView(){const D=schedDraft||(schedDraft=JSON.parse(JSON.stringify(sched())));
   const inp=(id,v,ph,cls="")=>`<input class="sce ${cls}" data-k="${id}" value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
   return`<h3 class="sec">Schedule</h3><p class="meta">Shows on the Schedule tab for everyone. Edit any time, add or remove rows, then click Save. Times written like "9:45 AM" or "Fri 2:00 PM" get a "Now" / "Up next" tag automatically.${devTest?" Test mode: changes stay on this device.":""}</p>

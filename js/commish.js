@@ -58,7 +58,7 @@ function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.
 const byStart = (a, b) => String(b.start || "").localeCompare(String(a.start || ""));
 function pickList() {
   const ev = events.slice().sort(byStart).map(e => ({ key: "e:" + e.id, type: "event", label: e.name || EVENT_KINDS[e.kind]?.label, sub: fmtRange(e.start, e.end), status: e.status || "upcoming", e }));
-  const legacy = { key: "legacy", type: "legacy", label: LEGACY.name, sub: "Dec 4–6, 2026 · old screen", status: "final" };
+  const legacy = { key: "legacy", type: "legacy", label: LEGACY.name, sub: "Dec 4–6, 2026 · archive", status: "final" };
   const st = stops.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(s => ({ key: "s:" + s.id, type: "stop", label: s.name || "Unnamed stop", sub: fmtDate(s.date), status: s.status || "upcoming", s }));
   return { tournaments: [...ev, legacy], stops: st };
 }
@@ -155,7 +155,7 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Events"], ["series", "🏁 Ringer Series"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
   return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
@@ -383,12 +383,40 @@ function cardsView(cur) {
 }
 initScorecards(force => render(force));
 
+/* The 2026 Texas Ringer: finished, on the old Eyes on Score server. Read-only: results, standings,
+   prizes (winners' emails show on the Prizes page to a signed-in commissioner) and every player's email. */
+const L26 = { teams: null, err: "", busy: false };
+async function loadLegacy() {
+  if (L26.busy || L26.teams) return; L26.busy = true;
+  try {
+    const [T, C] = await Promise.all([fs.getDocs(fs.collection(db, "teams")), fs.getDocs(fs.collection(db, "contacts")).catch(() => null)]);
+    const em = {}; if (C) C.docs.forEach(d => { const x = d.data() || {}; em[d.id] = x.email || ""; });
+    L26.teams = T.docs.map(d => { const x = d.data() || {}; return { team: x.name || "Unnamed team", owner: x.owner || "", email: em[d.id] || "" }; })
+      .filter(t => t.team != "Unnamed team" || t.owner).sort((a, b) => a.team.localeCompare(b.team));
+  } catch (e) { L26.err = "Couldn't load the 2026 teams."; }
+  L26.busy = false; render();
+}
+function legacyView() {
+  if (mode == "fb") loadLegacy();
+  const F = `${ROOT}fantasy/?league=ringer-2026`, T = L26.teams, emails = T ? [...new Set(T.map(t => t.email).filter(Boolean))] : [];
+  return `<section class="cmcard"><h3>${esc(LEGACY.name)}</h3>
+    <p>Finished Dec 4–6, 2026. This event is an archive: results, fantasy standings and prizes are final and stay as they are.</p>
+    <div class="row"><a class="btn" href="${ROOT}ringer/">Results and brackets</a><a class="btn ghost" href="${F}#standings">Fantasy standings</a><a class="btn ghost" href="${F}#awards">Prizes and winners' emails</a></div>
+    <p class="meta">The winners' emails show on the Prizes page while you're signed in as a commissioner.</p>
+    <h4 style="margin:18px 0 4px">Fantasy players${T ? ` <span class="meta">${T.length}</span>` : ""}</h4>
+    ${mode != "fb" ? `<p class="meta">Player emails show here when you're signed in.</p>` : L26.err ? `<p class="bad">${esc(L26.err)}</p>` : !T ? `<p class="meta">Loading…</p>` : `
+      ${emails.length ? `<div class="row"><button class="btn ghost" data-a="copy" data-k="${esc(emails.join(", "))}">Copy all ${emails.length} emails</button></div>` : ""}
+      <table class="sctab" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left">Team</th><th style="text-align:left">Player</th><th style="text-align:left">Email</th></tr></thead>
+      <tbody>${T.map(t => `<tr><td>${esc(t.team)}</td><td>${esc(t.owner)}</td><td>${t.email ? esc(t.email) : `<span class="meta">—</span>`}</td></tr>`).join("")}</tbody></table>`}
+  </section>`;
+}
+
 function soonView(what) {
   const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
     archers: ["🏹 Archers", "The archer list and results from Eyes on Score, with hand-entry tools as a backup."],
     checkin: ["✅ Check-in", "Check archers in and track who still owes money, for this event only."],
     fantasy: ["🎯 Fantasy", "Teams, player emails, fantasy prizes, lineup lock and scoring for this event's fantasy game."] }[what];
-  return `<section class="cmcard"><h3>${T[0]}</h3><p>${T[1]}</p><p class="meta">This tab moves here in the next step. Until then, use the <a href="${ROOT}fantasy/#commish">old Commissioner screen</a>.</p></section>`;
+  return `<section class="cmcard"><h3>${T[0]}</h3><p>${T[1]}</p><p class="meta">Coming soon.</p></section>`;
 }
 
 function eventsView() {
@@ -397,7 +425,7 @@ function eventsView() {
   const cur = current();
   if (!cur) return pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
   let body;
-  if (cur.type == "legacy") body = `<section class="cmcard"><h3>${esc(LEGACY.name)}</h3><p>This event used the old Eyes on Score server, so its event-day tools, check-in, fantasy and prizes stay in the old Commissioner screen.</p><div class="row"><a class="btn" href="${ROOT}fantasy/#commish">Open the 2026 Commissioner screen</a><a class="btn ghost" href="${ROOT}live/ringer/#bigboard" target="_blank" rel="noopener">Big board</a></div></section>`;
+  if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
     const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
@@ -585,6 +613,7 @@ async function act(a, b) {
 }
 
 /* Links like /commish/#e:ringer-2027/fantasy open that event's tab */
+if (location.hash == "#legacy") { pick = "legacy"; section = "events"; history.replaceState(null, "", location.pathname); }
 { const m = /^#(e|s):([^/]+)(?:\/(\w+))?$/.exec(decodeURIComponent(location.hash)); if (m) { pick = m[1] + ":" + m[2]; section = "events"; if (m[3]) tab = m[3]; remember(); history.replaceState(null, "", location.pathname); } }
 addEventListener("storage", e => { if (mode == "local" && e.key && /^rf(Events|Updates|Series)Local$/.test(e.key)) { loadLocal(); render(); } });
 start();
