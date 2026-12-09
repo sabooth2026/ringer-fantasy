@@ -104,7 +104,7 @@ function liveSocket(tid) {
 }
 
 /* ---------- views ---------- */
-const route = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { v: p[0] || "hub", id: p[1] }; };
+const route = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { v: p[0] || "hub", id: p[1], sub: p[2] }; };
 const name = n => resolveName(n, aliases).name;
 const rowsOf = dv => dv.qualification.filter(r => r.name).map(r => ({ ...r, nm: name(r.name) }))
   .sort((p, q) => (q.run || 0) - (p.run || 0) || (q.x || 0) - (p.x || 0) || p.nm.localeCompare(q.nm))
@@ -192,7 +192,7 @@ function stopView(id) {
   const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
   const row = (r, code, showDiv) => { const k = code + "|" + r.nm, f = fset.has(k), pct = r.of ? Math.min(100, Math.round(100 * (r.shot || 0) / r.of)) : 0;
     return `<tr class="${[f ? "fol" : "", r.shooting ? "shoot" : ""].join(" ").trim()}"><td class="rk">${r.rk ?? "–"}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
-      <td class="nm">${esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
+      <td class="nm">${r.sid ? `<a class="anm" href="#a/${esc(s.id)}/${esc(r.sid)}">${esc(r.nm)}</a>` : esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
       <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : !r.shot ? "Not started" : `${r.shot}/${r.of}`}</span>` : ""}</td>
       <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
@@ -259,13 +259,99 @@ function tvView(id) {
     ${(() => { const u = updatesOf(s)[0]; return u && Date.now() - u.at < 12 * 36e5 ? `<div class="tvf tvup">📣 ${esc(u.text)} <span>${esc(when(u.at))}</span></div>` : `<div class="tvf">${s.type == "event" ? "Live scores on your phone · texasringer.live/live" : "Best 3 scores count toward The Ringer Series · texasringer.live/series"}</div>`; })()}</div>`;
 }
 
+/* ---------- one archer: every arrow, plus a phone-sized scorecard image to share or save ---------- */
+const arrowVal = v => /^\d+$/.test(v) ? +v : 0;            /* "M" (miss) = 0 */
+function findArcher(id, sid) {
+  const s = stops.find(x => x.id == id), b = s && boards[id], ev = b && b.ev;
+  if (!ev) return { s };
+  for (const d of ev.divisions || []) { const r = rowsOf(d).find(x => String(x.sid) == String(sid)); if (r) return { s, d, r }; }
+  return { s, missing: true };
+}
+function endsOf(r) {
+  let run = 0;
+  return (r.ends || []).map((e, i) => { const a = [...e].sort((p, q) => arrowVal(q) - arrowVal(p)), t = a.reduce((x, v) => x + arrowVal(v), 0); run += t;
+    return { n: i + 1, a, t, run, s7: a.filter(v => v == "7").length, s6: a.filter(v => v == "6").length }; }).filter(e => e.a.length);
+}
+const statusOf = r => !r.of ? "" : r.shot >= r.of ? `${r.of}/${r.of} arrows · round complete` : !r.shot ? "Not started" : `${r.shot}/${r.of} arrows · still shooting`;
+function archerView(id, sid) {
+  const { s, d, r, missing } = findArcher(id, sid);
+  if (!s) return `<a class="back" href="#">← All live events</a><p class="empty">That event isn't listed.</p>`;
+  const back = `<a class="back" href="#stop/${esc(id)}">← ${esc(s.name)}</a>`;
+  if (!r) return back + (missing ? `<p class="empty">That archer isn't on this event's scoreboard.</p>` : `<p class="meta">Loading…</p>`);
+  tab[id] = d.code;
+  const E = endsOf(r), s7 = r.x ?? E.reduce((t, e) => t + e.s7, 0), s6 = r.six ?? E.reduce((t, e) => t + e.s6, 0), per = r.shot ? (r.run / r.shot).toFixed(2) : "–";
+  const chip = v => `<span class="ach${v == "7" ? " a7" : v == "6" ? " a6" : ""}">${esc(v)}</span>`;
+  const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
+  return `${back}
+    <div class="ap">
+      <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>
+        <h2>${esc(r.nm)}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}</h2>
+        <div class="apc">${tagOf(d.code)}${r.bale ? `<span class="apt">Bale ${esc(r.bale)}</span>` : ""}${r.time ? `<span class="apt">${esc(r.time)}</span>` : ""}</div></div>
+      <section class="apt1"><div class="apr"><div><div class="meta">TOTAL</div><div class="apn">${r.run ?? 0}</div></div><div class="aps">${esc(statusOf(r))}${r.paced ? `<br><span style="color:#9fc9ab">pace ${r.pace}</span>` : ""}</div></div>
+        <div class="apg"><div><b>${s7 ?? 0}</b><span>7s</span></div><div><b>${s6 ?? 0}</b><span>6s</span></div><div><b>${per}</b><span>PER ARROW</span></div><div><b>${r.shot || 0}/${r.of || "–"}</b><span>ARROWS</span></div></div></section>
+      ${E.length ? `<button class="btn reg apb" data-share="${esc(id)}/${esc(sid)}">⤴ ${sh}</button>` : ""}
+      <section class="ape"><div class="apeh"><h3>Every arrow</h3><span class="meta">${E.length ? `${E.length} end${E.length == 1 ? "" : "s"}` : ""}</span></div>
+        ${E.length ? `<div class="aerow aehd"><span>END</span><span>ARROWS</span><span>END</span><span>TOTAL</span></div>` + E.map(e => `<div class="aerow${e.n == 6 ? " half" : ""}"><span class="meta">${e.n}</span><span class="aea">${e.a.map(chip).join("")}</span><b>${e.t}</b><span class="meta">${e.run}</span></div>`).join("")
+          : `<p class="meta" style="padding:0 12px 12px">No arrows scored yet.</p>`}</section>
+      <p class="meta">Scores come straight from Eyes on Score as each end is entered.</p>
+    </div>`;
+}
+
+/* The share image: 1080 × 1920, the shape of a phone screen */
+async function shareCard(id, sid) {
+  const { s, d, r } = findArcher(id, sid); if (!r) return;
+  if (!document.getElementById("apfont")) { const l = document.createElement("link"); l.id = "apfont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap"; document.head.appendChild(l); }
+  try { await Promise.race([Promise.all(["108px Anton", "800 24px Inter", "600 24px Inter"].map(f => document.fonts.load(f))), new Promise(z => setTimeout(z, 2500))]); } catch {}
+  const logo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = "../img/ringer-logo.png"; });
+  const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const AN = px => `${px}px Anton, Impact, sans-serif`, IN = (w, px) => `${w} ${px}px Inter, Arial, sans-serif`;
+  const box = (x, y, w, h, rad, fill, stroke) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, rad) : g.rect(x, y, w, h); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); } };
+  const fit = (text, font, max, px) => { let p = px; do { g.font = font(p); if (g.measureText(text).width <= max) break; p -= 2; } while (p > 20); return p; };
+  const txt = (t, x, y, font, color, align = "left") => { g.font = font; g.fillStyle = color; g.textAlign = align; g.textBaseline = "alphabetic"; g.fillText(t, x, y); };
+  g.fillStyle = "#070708"; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(W * .85, H * .12, 0, W * .85, H * .12, W * .7); glow.addColorStop(0, "rgba(231,0,0,.32)"); glow.addColorStop(1, "rgba(231,0,0,0)"); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  ["#1f3f8f", "#ffffff", "#e70000"].forEach((col, i) => { g.fillStyle = col; g.fillRect(i * W / 3, 0, W / 3 + 1, 16); });
+  const P = 60; let y = 76;
+  if (logo) { const lw = 128, lh = lw * logo.height / logo.width; g.drawImage(logo, P, y, lw, lh); }
+  const m = /^\s*(\d{4})\s+(?:the\s+)?Ringer Series\s*[-–—:·]\s*(.+)$/i.exec(s.name || "");
+  txt(m ? `THE RINGER SERIES · ${m[1]}` : (s.kindLabel || "TEXAS RINGER").toUpperCase(), P + 156, y + 26, IN(800, 22), "#ffc72c");
+  const stop = (m ? m[2] : s.name).toUpperCase(); txt(stop, P + 156, y + 82, AN(fit(stop, AN, W - P * 2 - 156, 52)), "#ffffff");
+  txt([fmt(s.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }), r.time].filter(Boolean).join(" · "), P + 156, y + 118, IN(600, 24), "#b4b4bc");
+  y = 300; const nm = r.nm.toUpperCase(); const np = fit(nm, AN, W - P * 2, 108); txt(nm, P, y + np * .9, AN(np), "#ffffff");
+  y += np + 22; g.font = IN(700, 26); const dv = DIVISIONS[d.code]?.short || d.code, dw = g.measureText(dv).width + 36;
+  box(P, y, dw, 50, 12, DIVISIONS[d.code]?.color || "#2a4a9e"); txt(dv, P + 18, y + 34, IN(700, 26), "#ffffff");
+  let cx = P + dw + 12; for (const t of [r.bale ? "Bale " + r.bale : "", r.again ? tryLabel(r.try || 2) : ""].filter(Boolean)) { g.font = IN(600, 26); const w = g.measureText(t).width + 36; box(cx, y, w, 50, 12, null, "#4a4a50"); txt(t, cx + 18, y + 34, IN(600, 26), "#ffffff"); cx += w + 12; }
+  y += 82; const E = endsOf(r), s7 = r.x ?? 0, s6 = r.six ?? 0;
+  box(P, y, 560, 232, 32, "#111214", "#34343c"); txt("TOTAL", P + 32, y + 52, IN(700, 22), "#9a9aa2"); txt(String(r.run ?? 0), P + 28, y + 172, AN(128), "#ffffff"); txt(statusOf(r), P + 32, y + 210, IN(600, 24), "#9fc9ab");
+  box(P + 580, y, W - P * 2 - 580, 111, 28, "#2a2205", "#6b5410"); txt("7s", P + 610, y + 68, IN(800, 26), "#ffc72c"); txt(String(s7), W - P - 30, y + 82, AN(64), "#ffffff", "right");
+  box(P + 580, y + 121, W - P * 2 - 580, 111, 28, "#111214", "#34343c"); txt("6s", P + 610, y + 189, IN(800, 26), "#d6d6da"); txt(String(s6), W - P - 30, y + 203, AN(64), "#ffffff", "right");
+  y += 260; const gh = 72 + Math.max(E.length, 1) * 60 + 20; box(P, y, W - P * 2, gh, 32, "#111214", "#34343c");
+  const cols = { end: P + 30, a0: P + 96, aw: 116, et: W - P - 130, run: W - P - 30 };
+  txt("END", cols.end, y + 46, IN(600, 20), "#77777e"); txt("ARROWS", cols.a0 + cols.aw * 2.5, y + 46, IN(600, 20), "#77777e", "center"); txt("END", cols.et, y + 46, IN(600, 20), "#77777e", "right"); txt("TOTAL", cols.run, y + 46, IN(600, 20), "#77777e", "right");
+  let ry = y + 72;
+  for (const e of E) {
+    txt(String(e.n), cols.end, ry + 40, IN(600, 24), "#8a8a92");
+    e.a.forEach((v, i) => { const bx = cols.a0 + i * cols.aw; box(bx, ry + 6, cols.aw - 12, 48, 12, v == "7" ? "#ffc72c" : v == "6" ? "#e9e9ee" : "#222228"); txt(v, bx + (cols.aw - 12) / 2, ry + 40, IN(700, 28), v == "7" || v == "6" ? "#111111" : "#ffffff", "center"); });
+    txt(String(e.t), cols.et, ry + 40, IN(700, 30), "#ffffff", "right"); txt(String(e.run), cols.run, ry + 40, IN(600, 26), "#b4b4b4", "right");
+    if (e.n == 6) { g.fillStyle = "#3b3b3e"; g.fillRect(P + 24, ry + 58, W - P * 2 - 48, 3); }
+    ry += 60;
+  }
+  txt("texasringer", P, H - 70, AN(48), "#ffffff"); g.font = AN(48); const tw = g.measureText("texasringer").width; txt(".", P + tw, H - 70, AN(48), "#e70000"); txt("live", P + tw + g.measureText(".").width, H - 70, AN(48), "#ffffff");
+  const spon = (infoOf(s).sponsors || [])[0];
+  if (spon) { txt("SPONSORED BY", W - P, H - 106, IN(700, 18), "#8a8a92", "right"); txt(spon.n, W - P, H - 70, IN(800, fit(spon.n, px => IN(800, px), 420, 30)), "#ffffff", "right"); }
+  const blob = await new Promise(res => c.toBlob(res, "image/png")); if (!blob) return;
+  const file = new File([blob], `${r.nm.replace(/[^A-Za-z0-9]+/g, "-")}-${(m ? m[2] : s.name).replace(/[^A-Za-z0-9]+/g, "-")}-scorecard.png`.replace(/-+/g, "-"), { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `${r.nm} · ${s.name}` }); return; } catch (e) { if (e && e.name == "AbortError") return; } }
+  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+
 function render() {
   const r = route();
   document.body.classList.toggle("bb", r.v == "tv");
   if (!loaded) { $("#view").innerHTML = `<p class="meta">Loading live events…</p>`; return; }
   const scroll = scrollY;
   const a = document.activeElement, keep = a && a.id == "hq" ? { s: a.selectionStart, e: a.selectionEnd } : null;
-  $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "tv" ? tvView(r.id) : hubView();
+  $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "a" ? archerView(r.id, r.sub) : r.v == "tv" ? tvView(r.id) : hubView();
   if (r.v == "calendar" && !calJumped) { calJumped = true; const c = $("#calendar"); if (c) { c.scrollIntoView(); return; } }
   if (keep) { const n = $("#hq"); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   if (r.v != "hub") scrollTo(0, scroll);
@@ -323,6 +409,8 @@ async function start() {
 
 document.addEventListener("input", e => { if (e.target.id == "hq") { hq = e.target.value; clearTimeout(render.qt); render.qt = setTimeout(render, 200); } });
 document.addEventListener("click", e => {
+  const shb = e.target.closest("[data-share]");
+  if (shb) { const [sid0, aid] = shb.dataset.share.split("/"); shb.disabled = true; shareCard(sid0, aid).finally(() => { shb.disabled = false; }); return; }
   if (e.target.closest("[data-hqclear]")) { hq = ""; render(); const n = $("#hq"); if (n) n.focus(); return; }
   const cn = e.target.closest("[data-calnav]");
   if (cn) { const v = cn.dataset.calnav; calMonth = v == "today" ? thisMonth() : shiftMonth(calMonth || thisMonth(), +v); render(); const c = $("#calendar"); if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView(); return; }
