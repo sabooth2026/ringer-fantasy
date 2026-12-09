@@ -17,6 +17,7 @@ import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, na
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
+import { archerPhotos, photoFor } from "./photos.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -347,7 +348,9 @@ function archerView(id, sid) {
   const chip = v => `<span class="ach${v == "7" ? " a7" : v == "6" ? " a6" : ""}">${esc(v)}</span>`;
   const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
   /* Photo from Eyes on Score, for adults only: never youth divisions or Next Gen events */
-  const pic = r.photo && !YOUTH_DIVS.includes(baseDiv(d.code)) && s.kind != "nextgen" ? r.photo : "";
+  /* their photo from this entry, or from any other stop they uploaded one for */
+  const PH = archerPhotos(stops.filter(x => x.provider == "eos2" && x.tid).map(x => x.tid), () => { if (route().v == "a") render(); });
+  const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? "" : r.photo || photoFor(PH, r.nm);
   return `${back}
     <div class="ap">
       <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>

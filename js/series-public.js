@@ -11,6 +11,7 @@ import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, try
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
+import { archerPhotos, photoFor } from "./photos.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -62,7 +63,10 @@ async function refreshLive() {
 }
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS; document.head.appendChild(st); } catch {}
-let FB = null;   /* { fs, db } once Firebase loads: used to send host requests */
+let FB = null, PH = {};
+/* An adult archer's photo from Eyes on Score (from any stop they uploaded one for); never youth divisions */
+const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
+const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
 
 /* ---------- data ---------- */
 async function start() {
@@ -159,7 +163,7 @@ function boardView(div) {
   const row = a => {
     a.cnt.forEach(r => r.c = 1); a.drop.forEach(r => r.c = 0);
     const empties = Array.from({ length: Math.max(0, N - a.cnt.length) }, () => `<span class="chip e">–</span>`).join("");
-    return `<tr><td class="rk">${a.rk}</td><td class="nm"><a href="#archer/${div}/${a.k}">${esc(a.name)}</a></td>
+    return `<tr><td class="rk">${a.rk}</td><td class="nm"><a href="#archer/${div}/${a.k}">${avatar(picOf(div, a.name), "sav")}${esc(a.name)}</a></td>
       <td><div class="chips">${a.cnt.map(chip).join("")}${empties}${a.drop.map(chip).join("")}</div></td>
       <td class="n hidem">${a.xs}</td><td class="n tot">${a.total}</td></tr>`;
   };
@@ -226,7 +230,7 @@ function archerView(div, k) {
   const goal = a.full ? `Beat <b>${low}</b> at a stop to raise the total` : `Every finished round adds to the total until there are ${N}`;
   const rows = a.all.slice().sort((p, q) => String(p.stop.date).localeCompare(String(q.stop.date)));
   return `<a class="back" href="#board/${div}">← ${esc(DIVISIONS[div].name)} leaderboard</a>
-    <h2>${esc(a.name)}</h2><div>${tag(div)}${other.map(d => ` <a href="#archer/${d}/${k}" style="text-decoration:none">${tag(d)}</a>`).join("")}</div>
+    <div class="sapn">${avatar(picOf(div, a.name), "sapic")}<h2>${esc(a.name)}</h2></div><div>${tag(div)}${other.map(d => ` <a href="#archer/${d}/${k}" style="text-decoration:none">${tag(d)}</a>`).join("")}</div>
     <div class="ap"><div><span class="meta">Rank</span><b>${a.full ? "#" + a.rk : "–"}</b><span class="meta">${a.full ? "of " + B.full.length + " with " + N + " scores" : a.cnt.length + " of " + N + " scores"}</span></div>
       <div><span class="meta">Series total</span><b>${a.total}</b><span class="meta">best ${Math.min(N, a.cnt.length)}</span></div>
       <div><span class="meta">7s in counted scores</span><b>${a.xs}</b></div>
@@ -267,6 +271,7 @@ function tvView(id) {
 }
 function render() {
   const { v, a, b } = route(); nav(v);
+  PH = archerPhotos(stops.filter(s => s.provider == "eos2" && s.tid).map(s => s.tid), m => { PH = m; render(); });
   document.body.classList.toggle("bb", v == "tv");
   if (!loaded) return;
   let html;
