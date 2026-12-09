@@ -11,7 +11,7 @@ import { DEFAULT_TEXT, FILL_KEYS, fillText, blanksIn, mdToHtml, sigBlock, newTok
 export function createHostAdmin(dep) {
   /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender, root, fmtDate, seriesId } */
   const esc = dep.esc;
-  let versions = [], invites = [], sigs = {}, priv = {}, loaded = false, denied = false;
+  let versions = [], invites = [], sigs = {}, priv = {}, loaded = false, denied = false, reqs = [], reqDenied = false, showDone = false;
   let edit = null, preview = false, busy = {}, msg = {}, arm = null, cs = null, contactEdit = false;
   try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + `
 .hastat{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
@@ -24,6 +24,8 @@ export function createHostAdmin(dep) {
 .halink{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.halink code{background:#0b0b0d;border:1px solid #333;border-radius:8px;padding:6px 10px;font-size:13px;word-break:break-all;flex:1 1 280px}
 .haed textarea{width:100%;min-height:420px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:8px;border:1px solid #444;background:#0b0b0d;color:#fff}
 .hadoc.box{max-height:560px;overflow:auto;border:1px solid #2c2c33;border-radius:10px;padding:10px 16px;margin-top:10px}
+.hreq{border:1px solid #2c2c33;border-radius:12px;padding:10px 14px;margin-top:8px}.hreq.new{border-color:var(--gold,#ffc72c)}
+.hreq dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0;font-size:14px}.hreq dt{color:#9a9aa2}.hreq dd{margin:0;white-space:pre-wrap}
 .hablank{border:1px solid #6b5300;background:#1d1806;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:14px}`; document.head.appendChild(st); } catch {}
 
   const latest = () => versions.length ? versions[versions.length - 1] : null;
@@ -47,6 +49,7 @@ export function createHostAdmin(dep) {
     subs.push(fs.onSnapshot(fs.collection(db, "hostAgreement"), s => { versions = s.docs.map(d => d.data()).filter(v => typeof v.version == "number").sort((a, b) => a.version - b.version); loaded = true; dep.rerender(); }, fail));
     subs.push(fs.onSnapshot(fs.collection(db, "hostInvites"), s => { invites = s.docs.map(d => ({ id: d.id, ...d.data() })); dep.rerender(); }, fail));
     subs.push(fs.onSnapshot(fs.collection(db, "hostSignatures"), s => { sigs = {}; s.docs.forEach(d => sigs[d.id] = d.data()); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostRequests"), s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.at) - ms(a.at)); reqDenied = false; dep.rerender(); }, e => { if (e && e.code == "permission-denied") { reqDenied = true; dep.rerender(); } }));
     subs.push(fs.onSnapshot(fs.collection(db, "seriesPrivate"), s => { priv = {}; s.docs.forEach(d => priv[d.id] = d.data()); dep.rerender(); }, () => {}));
   }
 
@@ -80,6 +83,30 @@ export function createHostAdmin(dep) {
       ${blanksHtml(B, "This text")}
       ${msg.ed ? `<p class="bad">${esc(msg.ed)}</p>` : ""}
       <div class="row"><button class="btn" data-a="hapublish"${busy.pub ? " disabled" : ""}>${busy.pub ? "Publishing…" : `Publish as version ${(v ? v.version : 0) + 1}`}</button><button class="btn ghost" data-a="hacancel">Cancel</button></div></div>`;
+  }
+
+  /* ---------- "Want to host a stop?" requests from the series page ---------- */
+  const YN = { yes: "Yes", no: "No", unsure: "Not sure" };
+  function requestsView() {
+    const { mode } = dep.get(); if (mode != "fb") return "";
+    if (reqDenied) return `<section class="cmcard"><h3>📬 Host requests</h3><p class="bad">The database won't open host requests yet. Publish the hostRequests rules in the Firebase console, then refresh.</p></section>`;
+    const fresh = reqs.filter(r => r.status != "done"), done = reqs.filter(r => r.status == "done");
+    const L = showDone ? reqs : fresh;
+    const one = r => {
+      const rows = [["Club", r.club], ["City", r.city], ["Email", r.email], ["Phone", r.phone], ["Website", r.web],
+        ["Bales", r.bales || ""], ["Archers per bale", r.perBale], ["Dates", r.dates], ["Shooting lines", r.lines],
+        ["Indoor 18m", YN[r.indoor]], ["Hosted before", YN[r.hosted]], ["Insurance", YN[r.insured]], [r.kind == "info" ? "Question" : "Notes", r.notes]].filter(x => x[1]);
+      const reply = `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent(r.kind == "info" ? "The Ringer Series" : "Hosting a Ringer Series stop")}&body=${encodeURIComponent(`Hi ${String(r.name || "").split(/\s+/)[0]},\n\nThanks for reaching out about The Ringer Series`+(r.club ? ` and ${r.club}` : "")+`.\n\n`)}`;
+      return `<div class="hreq ${r.status != "done" ? "new" : ""}"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
+          <b>${esc(r.name)}</b><span class="hs ${r.kind == "info" ? "ready" : "sent"}">${r.kind == "info" ? "Question" : "Wants to host"}</span>${r.status == "done" ? `<span class="hs done">Handled</span>` : ""}<span class="meta">${esc(fmtWhen(r.at))}</span></div>
+        <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k == "Email" ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : k == "Phone" ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : esc(v)}</dd>`).join("")}</dl>
+        <div class="row"><a class="btn sm" href="${esc(reply)}">✉️ Reply</a><button class="btn ghost sm" data-a="hareq" data-k="${esc(r.id)}">${r.status == "done" ? "Mark as new" : "✓ Mark handled"}</button>
+          ${arm == "rq:" + r.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="hareqdel" data-k="${esc(r.id)}">Yes, delete it</button>` : `<button class="btn ghost sm" data-a="hareqdel" data-k="${esc(r.id)}">Delete</button>`}</div></div>`;
+    };
+    return `<section class="cmcard"><h3>📬 Host requests${fresh.length ? ` <span class="hs host">${fresh.length} new</span>` : ""}</h3>
+      <p class="meta">From the <a href="${esc(dep.root)}series/#host" target="_blank" rel="noopener">Want to host a stop?</a> form on the Ringer Series page. Only commissioners see these.</p>
+      ${L.length ? L.map(one).join("") : `<p class="meta">${reqs.length ? "No new requests." : "No requests yet."}</p>`}
+      ${done.length ? `<div class="row"><button class="btn ghost sm" data-a="hareqshow">${showDone ? "Hide handled" : `Show handled (${done.length})`}</button></div>` : ""}</section>`;
   }
 
   /* ---------- a stop's 🤝 Host agreement tab ---------- */
@@ -166,6 +193,13 @@ export function createHostAdmin(dep) {
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
     }
+    if (a == "hareqshow") { showDone = !showDone; dep.rerender(true); return true; }
+    if (a == "hareq") { const r = reqs.find(x => x.id == k); if (!r) return true; try { await fs.updateDoc(fs.doc(db, "hostRequests", k), { status: r.status == "done" ? "new" : "done" }); } catch (e) { dep.toast(errText(e)); } return true; }
+    if (a == "hareqdel") {
+      if (arm != "rq:" + k) { arm = "rq:" + k; dep.rerender(true); return true; }
+      try { await fs.deleteDoc(fs.doc(db, "hostRequests", k)); dep.toast("Request deleted"); } catch (e) { dep.toast(errText(e)); }
+      arm = null; dep.rerender(true); return true;
+    }
     if (a == "hacontact") { contactEdit = !contactEdit; msg.ct = ""; dep.rerender(true); return true; }
     if (a == "hactsave" && stop) {
       const f = document.getElementById("hact"), t = n => String(f.elements[n].value || "").trim();
@@ -216,5 +250,5 @@ export function createHostAdmin(dep) {
   function onInput(e) { if (e.target.closest && e.target.closest("#hacs")) readCs(); if (e.target.id == "haedtext") edit = e.target.value; }
   function reset() { preview = false; arm = null; cs = null; msg = {}; contactEdit = false; }
 
-  return { watch, seriesView, stopView, act, onInput, reset };
+  return { watch, seriesView, stopView, requestsView, newRequests: () => reqs.filter(r => r.status != "done").length, act, onInput, reset };
 }

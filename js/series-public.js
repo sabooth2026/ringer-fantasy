@@ -2,14 +2,15 @@
    The Ringer Series: public page (texasringer.live/series/)
    Calendar of stops, a leaderboard per division (best 3 scores count),
    archer pages and each stop's results. Reads what the Commissioner's
-   Ringer Series tab saves; never writes anything.
-   Pages: #board/BB · #calendar · #stop/<id> · #archer/<division>/<name key>
+   Ringer Series tab saves. Its only write is a host request (#host).
+   Pages: #board/BB · #calendar · #host · #stop/<id> · #archer/<division>/<name key>
    ===================================================================== */
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS, baseDiv, sortDivs } from "./events.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
+import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -58,7 +59,8 @@ async function refreshLive() {
   clearTimeout(refreshLive.t); refreshLive.t = setTimeout(refreshLive, 60e3);
 }
 
-try { const st = document.createElement("style"); st.textContent = divisionCSS(); document.head.appendChild(st); } catch {}
+try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS; document.head.appendChild(st); } catch {}
+let FB = null;   /* { fs, db } once Firebase loads: used to send host requests */
 
 /* ---------- data ---------- */
 async function start() {
@@ -70,6 +72,7 @@ async function start() {
   try {
     const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
     const db = fs.getFirestore(app.initializeApp(fc));
+    FB = { fs, db };
     let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
@@ -135,7 +138,7 @@ const cardUrl = (stop, name, score) => `../live/#a/${encodeURIComponent(stop.id)
 const chip = r => `<a class="chip ${r.c ? "c" : "x"}" href="${cardUrl(r.stop, r.name, r.score)}" title="${esc(r.stop.name)}: see the scorecard">${r.score}${r.live ? "*" : ""}</a>`;
 
 function nav(v) {
-  const L = [["board", "Leaderboards"], ["calendar", "Calendar"]];
+  const L = [["board", "Leaderboards"], ["calendar", "Calendar"], ["host", "Host a stop"]];
   $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
 ;
 }
@@ -265,12 +268,13 @@ function render() {
   document.body.classList.toggle("bb", v == "tv");
   if (!loaded) return;
   let html;
-  if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
-  else if (v == "calendar") html = calendarView();
+  if (v == "host") html = hostRequestView();
+  else if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
+  else if (v == "calendar") html = calendarView() + hostCta();
   else if (v == "stop") html = stopView(a);
   else if (v == "tv") html = tvView(a);
   else if (v == "archer") html = archerView(a, b);
-  else html = boardView(a);
+  else html = boardView(a) + hostCta();
   $("#view").innerHTML = html;
 }
 
@@ -281,5 +285,6 @@ document.addEventListener("click", e => {
   const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
 });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+initHostRequest({ getDb: () => FB, rerender: () => render() });
 nav(route().v);
 start();

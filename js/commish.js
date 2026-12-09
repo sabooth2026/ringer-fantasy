@@ -158,7 +158,7 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "")], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
   return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
@@ -455,7 +455,7 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>${HA.seriesView(stops)}` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>${HA.requestsView()}${HA.seriesView(stops)}` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
