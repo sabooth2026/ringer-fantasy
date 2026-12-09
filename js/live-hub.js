@@ -171,7 +171,12 @@ function hubView() {
   const soon = L.filter(s => !isLive(s) && s.status != "final" && (daysFrom(lastDay(s)) ?? -1) >= 0 && (daysFrom(s.date) ?? 99) <= (s.type == "event" ? 60 : 14)).sort((a, b) => a.date.localeCompare(b.date));
   const done = L.filter(s => !isLive(s) && (s.status == "final" || (daysFrom(lastDay(s)) ?? 0) < 0) && (daysFrom(lastDay(s)) ?? -99) >= -21).sort((a, b) => b.date.localeCompare(a.date));
   const R = ringerEv(), rDays = R && R.dates ? daysFrom(R.dates.end) : null;
-  const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
+  /* "Dec 4–6, 2026" (or "Nov 30 – Dec 2, 2026"), like the date on the other cards */
+  const rDate = () => { const a = R.dates && R.dates.start, b = R.dates && R.dates.end; if (!a) return "";
+    if (!b || b == a) return fmt(a, { month: "short", day: "numeric", year: "numeric" });
+    const A = dparts(a), B = dparts(b), y = B.getFullYear();
+    return A.getMonth() == B.getMonth() ? `${fmt(a, { month: "short" })} ${A.getDate()}–${B.getDate()}, ${y}` : `${fmt(a, { month: "short", day: "numeric" })} – ${fmt(b, { month: "short", day: "numeric" })}, ${y}`; };
+  const ringerCard = (state) => `<a class="card${state == "live" ? " live" : ""}" href="ringer/"><div class="ch">${state == "live" ? `<span class="lv"><i></i>LIVE</span>` : rDate() ? `<span class="dd">${esc(rDate())}</span>` : ""}<h3>${esc(R.name)}</h3><div class="meta">Live scores, brackets, bales and big boards</div></div><span class="go">${state == "live" ? "Watch live →" : "Scores and brackets →"}</span></a>`;
   const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
   /* Just finished: newest first, by the day each event finished */
   const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [{ at: R.dates.end || R.dates.start, html: ringerCard("done") }] : []),
