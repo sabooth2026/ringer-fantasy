@@ -86,6 +86,9 @@ export async function liveTournaments(tids, get = eos2Get) {
   return ids;
 }
 
+/* An archer's registration photo on Eyes on Score (only its own photo paths) */
+export const photoUrl = p => typeof p == "string" && /^\/tournaments\/\d+\/registration-photo\/\d+$/.test(p) ? EOS2_API + p : "";
+
 /* Eyes on Score's own registration page for a tournament (new server) */
 export const eos2RegisterUrl = id => `https://www.eyesonscore.online/register/${encodeURIComponent(id)}`;
 
@@ -159,7 +162,7 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
         x: top != null ? arrows.filter(v => String(v) == top).length : null,       /* 7s */
         six: second != null ? arrows.filter(v => String(v) == second).length : null, /* 6s */
         shot, of, bale: a.bale || "", tc: sessionCode(timeName[a.timeId] || ""), time: timeName[a.timeId] || "", slot: timeSlot[a.timeId] ?? 0,
-        sid: String(a.id || ""), tid: String(t.id || tournamentId),
+        sid: String(a.id || ""), tid: String(t.id || tournamentId), photo: photoUrl(a.photoUrl),
         ends: (a.ends || []).map(e => (e.arrows || []).filter(v => v !== null && v !== "").map(String))   /* every arrow, end by end */
       });
     }

@@ -11,7 +11,7 @@
    live connection (Socket.IO) when it's available. Nobody has to refresh.
    The 2026 Texas Ringer keeps its own live screens at /live/ringer/.
    ===================================================================== */
-import { EVENTS, SERIES, DIVISIONS, divisionCSS, divRank } from "./events.js";
+import { EVENTS, SERIES, DIVISIONS, YOUTH_DIVS, baseDiv, divisionCSS, divRank } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, nameKey } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
@@ -346,10 +346,12 @@ function archerView(id, sid) {
   const E = endsOf(r), s7 = r.x ?? E.reduce((t, e) => t + e.s7, 0), s6 = r.six ?? E.reduce((t, e) => t + e.s6, 0), per = r.shot ? (r.run / r.shot).toFixed(2) : "–";
   const chip = v => `<span class="ach${v == "7" ? " a7" : v == "6" ? " a6" : ""}">${esc(v)}</span>`;
   const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
+  /* Photo from Eyes on Score, for adults only: never youth divisions or Next Gen events */
+  const pic = r.photo && !YOUTH_DIVS.includes(baseDiv(d.code)) && s.kind != "nextgen" ? r.photo : "";
   return `${back}
     <div class="ap">
       <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>
-        <h2>${esc(r.nm)}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}</h2>
+        <div class="apnm">${pic ? `<img class="apic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}<h2>${esc(r.nm)}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}</h2></div>
         <div class="apc">${tagOf(d.code)}${r.bale ? `<span class="apt">Bale ${esc(r.bale)}</span>` : ""}${r.time ? `<span class="apt">${esc(r.time)}</span>` : ""}</div></div>
       <section class="apt1"><div class="apr"><div><div class="meta">TOTAL</div><div class="apn">${r.run ?? 0}</div></div><div class="aps">${esc(statusOf(r))}${r.paced ? `<br><span style="color:#9fc9ab">pace ${r.pace}</span>` : ""}</div></div>
         <div class="apg"><div><b>${s7 ?? 0}</b><span>7s</span></div><div><b>${s6 ?? 0}</b><span>6s</span></div><div><b>${per}</b><span>PER ARROW</span></div><div><b>${r.shot || 0}/${r.of || "–"}</b><span>ARROWS</span></div></div></section>
