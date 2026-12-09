@@ -1,0 +1,203 @@
+/* =====================================================================
+   Commissioner page: Ringer Series host agreements.
+   - Ringer Series section: the agreement text (publish a new version) and
+     where every stop's agreement stands.
+   - Each stop's 🤝 Host agreement tab: make the stop's private signing link,
+     copy or email it to the host, see when the host signed, and countersign.
+   Text and helpers: js/host-agreement.js. Rules: firestore-host.rules.
+   ===================================================================== */
+import { DEFAULT_TEXT, FILL_KEYS, fillText, blanksIn, mdToHtml, sigBlock, newToken, AGREEMENT_CSS } from "./host-agreement.js";
+
+export function createHostAdmin(dep) {
+  /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender, root, fmtDate, seriesId } */
+  const esc = dep.esc;
+  let versions = [], invites = [], sigs = {}, priv = {}, loaded = false, denied = false;
+  let edit = null, preview = false, busy = {}, msg = {}, arm = null, cs = null;
+  try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + `
+.hastat{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.hastat li{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;border:1px solid #2c2c33;border-radius:10px;padding:8px 12px}
+.hastat li span.meta{grid-column:1}
+.hs{font-size:12px;font-weight:700;letter-spacing:.5px;border-radius:99px;padding:3px 10px;white-space:nowrap;background:#2a2a33;color:#ccc}
+.hs.sent{background:#0b2a6b;color:#fff}.hs.host{background:#5a4300;color:#ffd75e}.hs.done{background:#1f5f3a;color:#fff}.hs.ready{background:#3a3a44;color:#fff}
+.hasteps{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.hasteps>li{border:1px solid #2c2c33;border-radius:12px;padding:10px 14px}.hasteps>li.done{border-color:#2f9e5b}.hasteps>li .t{font-weight:600}
+.halink{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.halink code{background:#0b0b0d;border:1px solid #333;border-radius:8px;padding:6px 10px;font-size:13px;word-break:break-all;flex:1 1 280px}
+.haed textarea{width:100%;min-height:420px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border-radius:8px;border:1px solid #444;background:#0b0b0d;color:#fff}
+.hadoc.box{max-height:560px;overflow:auto;border:1px solid #2c2c33;border-radius:10px;padding:10px 16px;margin-top:10px}
+.hablank{border:1px solid #6b5300;background:#1d1806;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:14px}`; document.head.appendChild(st); } catch {}
+
+  const latest = () => versions.length ? versions[versions.length - 1] : null;
+  const linkOf = token => dep.root + "host/#" + token;
+  const fmtWhen = t => { const d = t && t.toDate ? t.toDate() : t ? new Date(t) : null; return d ? d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+  const ms = t => t && t.toMillis ? t.toMillis() : +t || 0;
+  /* The stop's current link: its newest invite, or the one that was signed */
+  const inviteFor = id => { const L = invites.filter(x => x.stop == id).sort((a, b) => ms(b.createdAt) - ms(a.createdAt)); return L.find(x => sigs[x.id]) || L[0] || null; };
+  function statusOf(id) {
+    const iv = inviteFor(id), s = iv && sigs[iv.id];
+    if (s && s.series) return { k: "done", t: "Fully signed", iv, s };
+    if (s) return { k: "host", t: "Host signed · countersign", iv, s };
+    if (iv && iv.sentAt) return { k: "sent", t: "Sent " + fmtWhen(iv.sentAt).replace(/,? \d+:\d+.*$/, ""), iv };
+    if (iv) return { k: "ready", t: "Link made, not sent", iv };
+    return { k: "", t: "Not sent", iv: null };
+  }
+
+  function watch(subs) {
+    const { fs, db, mode } = dep.get(); if (mode != "fb") return;
+    const fail = e => { if (e && e.code == "permission-denied") { denied = true; dep.rerender(); } };
+    subs.push(fs.onSnapshot(fs.collection(db, "hostAgreement"), s => { versions = s.docs.map(d => d.data()).filter(v => typeof v.version == "number").sort((a, b) => a.version - b.version); loaded = true; dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostInvites"), s => { invites = s.docs.map(d => ({ id: d.id, ...d.data() })); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostSignatures"), s => { sigs = {}; s.docs.forEach(d => sigs[d.id] = d.data()); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "seriesPrivate"), s => { priv = {}; s.docs.forEach(d => priv[d.id] = d.data()); dep.rerender(); }, () => {}));
+  }
+
+  const rulesMsg = `<p class="bad">The database won't open host agreements yet. Publish the host agreement rules (hostAgreement, hostInvites, hostSignatures) in the Firebase console, then refresh.</p>`;
+  const blanksHtml = (B, what) => B.length ? `<div class="hablank">⚠️ ${what} still has blanks: ${B.map(b => `<b>${esc(b)}</b>`).join(", ")}. Fill them in by publishing a new version before you send it.</div>` : "";
+
+  /* ---------- Ringer Series section: the text and every stop's status ---------- */
+  function seriesView(stops) {
+    const { mode } = dep.get();
+    if (mode != "fb") return `<section class="cmcard"><h3>🤝 Host agreements</h3><p class="meta">Host agreements need the live database, so they don't work in practice mode.</p></section>`;
+    if (denied) return `<section class="cmcard"><h3>🤝 Host agreements</h3>${rulesMsg}</section>`;
+    const v = latest();
+    const S = stops.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+    return `<section class="cmcard"><h3>🤝 Host agreements</h3>
+      <p class="meta">One agreement for every host. Each stop gets its own private signing link: open the stop and use its <b>🤝 Host agreement</b> tab to send it. The host reads and signs it online, then you countersign.</p>
+      ${!loaded ? `<p class="meta">Loading…</p>` : v ? `<p>Current agreement: <b>version ${v.version}</b>, published ${esc(fmtWhen(v.at))}${v.by ? ` by ${esc(v.by)}` : ""}.</p>${blanksHtml(blanksIn(v.text), "This version")}`
+        : `<p>No agreement published yet. Start from the draft, fill in the blanks, and publish it.</p>`}
+      ${edit != null ? editorView() : `<div class="row"><button class="btn${v ? " ghost" : ""}" data-a="haedit">${v ? "✏️ Edit and publish a new version" : "Review and publish version 1"}</button>${v ? `<button class="btn ghost" data-a="hapreview">${preview ? "Hide the text" : "Read the current text"}</button>` : ""}</div>
+        ${v && preview ? `<div class="hadoc box">${mdToHtml(v.text)}</div>` : ""}`}
+      <h4 class="cmh4">Stops</h4>
+      ${S.length ? `<ul class="hastat">${S.map(s => { const st = statusOf(s.id); return `<li><b>${esc(s.name || "Unnamed stop")}</b><span class="hs ${st.k}">${esc(st.t)}</span>
+        <button class="btn ghost sm" data-a="hostopen" data-k="${esc(s.id)}">Open</button><span class="meta">${esc([dep.fmtDate(s.date), s.club].filter(Boolean).join(" · "))}</span></li>`; }).join("")}</ul>` : `<p class="meta">No stops yet.</p>`}
+    </section>`;
+  }
+  function editorView() {
+    const B = blanksIn(edit), v = latest();
+    return `<div class="haed" style="margin-top:10px">
+      <p class="meta">Edit the text below. <b>## Heading</b> for a section, <b>- </b> for a bullet, <b>1. </b> for a numbered item, <b>**bold**</b> for bold. These are filled in for each stop: ${Object.keys(FILL_KEYS).map(k => `<code>[${k}]</code>`).join(" ")}. Hosts who already signed keep the version they signed; unsigned links can move to the new version.</p>
+      <div class="row" style="margin:0 0 8px"><button class="btn ghost sm" data-a="haedpv">${preview ? "✏️ Edit" : "👁 Preview"}</button></div>
+      ${preview ? `<div class="hadoc box" style="margin:0">${mdToHtml(edit)}</div>` : `<textarea id="haedtext" spellcheck="true">${esc(edit)}</textarea>`}
+      ${blanksHtml(B, "This text")}
+      ${msg.ed ? `<p class="bad">${esc(msg.ed)}</p>` : ""}
+      <div class="row"><button class="btn" data-a="hapublish"${busy.pub ? " disabled" : ""}>${busy.pub ? "Publishing…" : `Publish as version ${(v ? v.version : 0) + 1}`}</button><button class="btn ghost" data-a="hacancel">Cancel</button></div></div>`;
+  }
+
+  /* ---------- a stop's 🤝 Host agreement tab ---------- */
+  function stopView(stop) {
+    const { mode } = dep.get();
+    if (mode != "fb") return `<section class="cmcard"><h3>🤝 Host agreement</h3><p class="meta">Host agreements need the live database, so they don't work in practice mode.</p></section>`;
+    if (denied) return `<section class="cmcard"><h3>🤝 Host agreement</h3>${rulesMsg}</section>`;
+    if (!loaded) return `<section class="cmcard"><h3>🤝 Host agreement</h3><p class="meta">Loading…</p></section>`;
+    const v = latest(), P = priv[stop.id] || {}, st = statusOf(stop.id), iv = st.iv, s = st.s;
+    const head = `<h3>🤝 Host agreement</h3><p class="meta">The host gets a private link to read and sign the agreement online. Then you countersign, and both of you can print the signed copy.</p>`;
+    if (!v) return `<section class="cmcard">${head}<p class="bad">Publish the agreement first, on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.</p></section>`;
+    if (s) return `<section class="cmcard">${head}${signedView(stop, iv, s)}</section>`;
+    const missing = !P.hname || !P.hemail;
+    const fill = fillFor(stop, P), B = blanksIn(v.text, fill);
+    const step1 = iv ? `<li class="done"><div class="t">1. Link made</div><div class="meta">Version ${esc(iv.version)}, made ${esc(fmtWhen(iv.createdAt))}.</div>
+        <div class="halink"><code>${esc(linkOf(iv.id))}</code><button class="btn sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button><a class="btn ghost sm" href="${esc(linkOf(iv.id))}" target="_blank" rel="noopener">Open</a></div>
+        ${iv.version != v.version ? `<p class="meta" style="margin-top:8px">A newer agreement (version ${v.version}) is published. <button class="btn ghost sm" data-a="haupgrade" data-k="${esc(iv.id)}">Use version ${v.version} for this link</button></p>` : ""}
+        <div class="row">${arm == "rv:" + iv.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="harevoke" data-k="${esc(iv.id)}">Yes, turn this link off</button>` : `<button class="btn ghost sm" data-a="harevoke" data-k="${esc(iv.id)}">Turn off this link</button>`}</div></li>`
+      : `<li><div class="t">1. Make the stop's link</div>
+        ${missing ? `<p class="bad">Add the host's name and email to this stop first (<button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab → Edit → Host contact). They go into the agreement.</p>`
+          : `<p class="meta">For ${esc(P.hname)} (${esc(P.hemail)}) at ${esc(stop.club || "the host club")}.</p>`}
+        ${blanksHtml(B, "The agreement")}
+        <div class="row"><button class="btn" data-a="hamake"${missing || busy.make ? " disabled" : ""}>${busy.make ? "Making…" : "Make the signing link"}</button></div></li>`;
+    const step2 = `<li class="${iv && iv.sentAt ? "done" : ""}"><div class="t">2. Send it to the host</div>
+        ${iv ? `<p class="meta">${iv.sentAt ? `Marked as sent ${esc(fmtWhen(iv.sentAt))}.` : "Email opens a ready-to-send message in your email app. Copy the link to text it instead."}</p>
+          <div class="row"><a class="btn${iv.sentAt ? " ghost" : ""} sm" data-a="hamail" data-k="${esc(iv.id)}" href="${esc(mailto(stop, P, iv))}">✉️ Email ${esc(P.hname || "the host")}</a>${iv.sentAt ? "" : `<button class="btn ghost sm" data-a="hasent" data-k="${esc(iv.id)}">I sent it another way</button>`}</div>` : `<p class="meta">After the link is made.</p>`}</li>`;
+    const step3 = `<li><div class="t">3. Host signs</div><p class="meta">Waiting for the host. This updates on its own when they sign.</p></li>`;
+    return `<section class="cmcard">${head}${msg.stop ? `<p class="bad">${esc(msg.stop)}</p>` : ""}<ol class="hasteps">${step1}${step2}${step3}</ol></section>`;
+  }
+
+  function signedView(stop, iv, s) {
+    const H = s.host || {}, link = linkOf(iv.id);
+    const top = `<ol class="hasteps"><li class="done"><div class="t">Host signed</div><div class="meta">${esc(H.name)}${H.title ? `, ${esc(H.title)}` : ""} · ${esc(H.email)} · ${esc(fmtWhen(s.signedAt))} · version ${esc(s.version)}</div></li>
+      <li class="${s.series ? "done" : ""}"><div class="t">${s.series ? "Countersigned" : "Countersign for the Ringer Series"}</div>${s.series ? `<div class="meta">${esc(s.series.name)}${s.series.title ? `, ${esc(s.series.title)}` : ""} · ${esc(fmtWhen(s.series.signedAt))}</div>` : csForm()}</li></ol>`;
+    return top + `<div class="row"><a class="btn${s.series ? "" : " ghost"}" href="${esc(link)}" target="_blank" rel="noopener">📄 Open the signed copy</a><button class="btn ghost" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button><button class="btn ghost" data-a="hapreview">${preview ? "Hide the text" : "Read what they signed"}</button></div>
+      <p class="meta">The signed copy can't be changed or deleted. The host can open the same link any time to print or save it as a PDF.</p>
+      ${preview ? `<div class="hadoc box">${mdToHtml(fillText(s.text, s.fill))}${sigBlock(s, fmtWhen)}</div>` : ""}`;
+  }
+  function csForm() {
+    const u = dep.get().user || {}, c = cs || (cs = { name: u.displayName || "", title: "", sig: "", agree: false });
+    return `<form class="cmf" id="hacs" onsubmit="return false" style="margin-top:8px">
+      <div class="g2"><label>Your full name<input name="name" value="${esc(c.name)}" maxlength="80"></label><label>Your title<input name="title" value="${esc(c.title)}" maxlength="80" placeholder="e.g. Commissioner"></label></div>
+      <label class="ck"><input type="checkbox" name="agree"${c.agree ? " checked" : ""}> I agree to this agreement for the Ringer Series, and I'm authorized to sign for it.</label>
+      <label style="margin-top:8px">Type your full name to sign<input name="sig" value="${esc(c.sig)}" maxlength="80" autocomplete="off" style="font-family:'Brush Script MT','Segoe Script',cursive;font-size:24px"></label>
+      <p class="meta">Signed as ${esc(u.email || "")}.</p>
+      ${msg.cs ? `<p class="bad">${esc(msg.cs)}</p>` : ""}
+      <div class="row"><button class="btn" data-a="hacsign"${busy.cs ? " disabled" : ""}>${busy.cs ? "Signing…" : "Countersign"}</button></div></form>`;
+  }
+
+  function fillFor(stop, P) {
+    return { "STOP NAME": stop.name || "", "STOP DATE": dep.fmtDate(stop.date), "CLUB NAME": stop.club || "",
+      "CLUB LOCATION": [stop.city, stop.state].filter(Boolean).join(", "), "HOST NAME": P.hname || "", "HOST EMAIL": P.hemail || "", "HOST PHONE": P.hphone || "" };
+  }
+  function mailto(stop, P, iv) {
+    const u = dep.get().user || {}, first = String(P.hname || "").split(/\s+/)[0] || "there";
+    const body = `Hi ${first},\n\nThanks for hosting ${stop.name || "a Ringer Series stop"}${stop.date ? " on " + dep.fmtDate(stop.date) : ""}. Please read and sign the Ringer Series host agreement here:\n\n${linkOf(iv.id)}\n\nIt takes about a minute. This link is just for ${stop.club || "your club"}, so please don't share it. Once you sign, we'll countersign, and you can print or save the signed copy from the same link.\n\nThanks,\n${u.displayName || "The Ringer Series"}`;
+    return `mailto:${encodeURIComponent(P.hemail || "")}?subject=${encodeURIComponent("Ringer Series host agreement: " + (stop.name || "your stop"))}&body=${encodeURIComponent(body)}`;
+  }
+
+  const errText = e => e && e.code == "permission-denied" ? "The database refused. Check that the host agreement rules are published in the Firebase console." : "Couldn't save: " + ((e && e.message) || e);
+  function readCs() { const f = document.getElementById("hacs"); if (!f || !cs) return; cs.name = f.elements.name.value; cs.title = f.elements.title.value; cs.sig = f.elements.sig.value; cs.agree = f.elements.agree.checked; }
+  const keepEdit = () => { const t = document.getElementById("haedtext"); if (t && edit != null) edit = t.value; };
+
+  /* Returns true if it handled the action */
+  async function act(a, b, stop) {
+    const k = b && b.dataset.k, { fs, db, user } = dep.get();
+    if (a == "haedit") { edit = latest() ? latest().text : DEFAULT_TEXT; preview = false; msg.ed = ""; dep.rerender(true); return true; }
+    if (a == "hacancel") { edit = null; preview = false; dep.rerender(true); return true; }
+    if (a == "haedpv") { keepEdit(); preview = !preview; dep.rerender(true); return true; }
+    if (a == "hapreview") { preview = !preview; dep.rerender(true); return true; }
+    if (a == "haarm") { arm = null; dep.rerender(true); return true; }
+    if (a == "hapublish") {
+      keepEdit(); const text = String(edit || "").replace(/\r/g, "").trim() + "\n";
+      if (text.trim().length < 200) { msg.ed = "The agreement text looks too short."; dep.rerender(true); return true; }
+      if (latest() && latest().text == text) { msg.ed = "Nothing has changed from the current version."; dep.rerender(true); return true; }
+      const n = (latest() ? latest().version : 0) + 1; busy.pub = true; msg.ed = ""; dep.rerender(true);
+      try { await fs.setDoc(fs.doc(db, "hostAgreement", "v" + n), { version: n, text, at: fs.serverTimestamp(), by: (user && user.email || "").toLowerCase() }); edit = null; preview = false; dep.toast(`Version ${n} published`); }
+      catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
+      busy.pub = false; dep.rerender(true); return true;
+    }
+    if (a == "hamake" && stop) {
+      const v = latest(), P = priv[stop.id] || {}; if (!v || !P.hname || !P.hemail) return true;
+      busy.make = true; msg.stop = ""; dep.rerender(true);
+      try { await fs.setDoc(fs.doc(db, "hostInvites", newToken()), { stop: stop.id, series: dep.seriesId, version: v.version, fill: fillFor(stop, P), createdAt: fs.serverTimestamp(), by: (user && user.email || "").toLowerCase() }); dep.toast("Signing link made"); }
+      catch (e) { msg.stop = errText(e); }
+      busy.make = false; dep.rerender(true); return true;
+    }
+    if (a == "haupgrade" && stop) {
+      const v = latest(), P = priv[stop.id] || {};
+      try { await fs.updateDoc(fs.doc(db, "hostInvites", k), { version: v.version, fill: fillFor(stop, P) }); dep.toast(`The link now uses version ${v.version}`); } catch (e) { msg.stop = errText(e); }
+      dep.rerender(true); return true;
+    }
+    if (a == "harevoke") {
+      if (arm != "rv:" + k) { arm = "rv:" + k; dep.rerender(true); return true; }
+      try { await fs.deleteDoc(fs.doc(db, "hostInvites", k)); dep.toast("Link turned off"); } catch (e) { msg.stop = errText(e); }
+      arm = null; dep.rerender(true); return true;
+    }
+    if (a == "hacopy") { const L = linkOf(k); try { await navigator.clipboard.writeText(L); dep.toast("Link copied"); } catch { prompt("Copy this link:", L); } return true; }
+    if (a == "hamail") { location.href = b.getAttribute("href"); markSent(k); return true; }
+    if (a == "hasent") { markSent(k); return true; }
+    if (a == "hacsign") {
+      readCs(); const t = x => String(x || "").trim(), c = cs, em = (user && user.email || "").toLowerCase();
+      msg.cs = t(c.name).length < 2 ? "Type your full name." : !c.agree ? "Check the box to agree." : t(c.sig).length < 2 ? "Type your full name to sign." : "";
+      if (msg.cs) { dep.rerender(true); return true; }
+      const iv = inviteFor(stop.id); busy.cs = true; dep.rerender(true);
+      try { await fs.updateDoc(fs.doc(db, "hostSignatures", iv.id), { series: { name: t(c.name), title: t(c.title), email: em, sig: t(c.sig), agree: true, signedAt: fs.serverTimestamp() } }); cs = null; dep.toast("Countersigned. The agreement is fully signed."); }
+      catch (e) { msg.cs = errText(e); }
+      busy.cs = false; dep.rerender(true); return true;
+    }
+    return false;
+  }
+  async function markSent(k) {
+    const iv = invites.find(x => x.id == k); if (!iv || iv.sentAt) return;
+    const { fs, db } = dep.get();
+    try { await fs.updateDoc(fs.doc(db, "hostInvites", k), { sentAt: fs.serverTimestamp() }); } catch (e) { msg.stop = errText(e); dep.rerender(true); }
+  }
+  function onInput(e) { if (e.target.closest && e.target.closest("#hacs")) readCs(); if (e.target.id == "haedtext") edit = e.target.value; }
+  function reset() { preview = false; arm = null; cs = null; msg = {}; }
+
+  return { watch, seriesView, stopView, act, onInput, reset };
+}

@@ -1,0 +1,29 @@
+/* texasringer.live/host/: a host reads and signs the Ringer Series host agreement */
+#ha{display:grid;gap:14px}
+#ha .bad{color:#ff8a8a}#ha .ok{color:var(--green)}
+#ha .hahead{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#ha .hahead img{height:72px;width:auto}
+#ha .hahead .k{font-size:12px;letter-spacing:2px;color:var(--gold)}
+#ha .hahead h1{font-size:clamp(32px,5vw,48px)}
+#ha .stopc{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+#ha .stopc>div{background:#0b0b0d;border:1px solid #2c2c33;border-radius:10px;padding:8px 12px;font-size:13px;color:var(--mut)}
+#ha .stopc b{display:block;color:#fff;font-size:16px;font-weight:600}
+#ha .banner{border-radius:14px;padding:12px 16px;border:1px solid #2f9e5b;background:#0f1a13}
+#ha .banner.wait{border-color:var(--gold);background:#1d1806}
+#ha .btn{font:inherit;font-size:15px;font-weight:600;cursor:pointer;background:var(--red);border:1px solid var(--red);color:#fff;border-radius:10px;padding:10px 18px;min-height:44px;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+#ha .btn.ghost{background:none;border-color:#666}#ha .btn[disabled]{opacity:.5;cursor:default}
+#ha .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0;background:none;border:0;padding:0;border-radius:0;grid-template-columns:none}
+#ha .signf label{display:grid;gap:4px;font-size:13px;color:#bbb}
+#ha .signf label.ck{display:flex;gap:10px;align-items:flex-start;font-size:16px;color:#fff;line-height:1.4}
+#ha .signf label.ck input{width:22px;height:22px;flex:none;margin-top:1px}
+#ha .signf input:not([type=checkbox]){font:inherit;font-size:16px;padding:10px 12px;border-radius:8px;border:1px solid #444;background:#0b0b0d;color:#fff;width:100%}
+#ha .signf input.sgin{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",cursive;font-size:28px}
+#ha .signf .g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+@media print{
+  .sitebar,#ha .noprint,#toast{display:none!important}
+  body{background:#fff!important;color:#000!important;font-size:11pt}
+  .band{padding:0}#ha .cmcard{border:0;padding:0;background:none}
+  #ha .stopc>div{background:none;border-color:#999;color:#333}#ha .stopc b,#ha a{color:#000}
+  #ha .hahead .k{color:#000}.meta{color:#333!important}
+  #ha h3.hah2{break-after:avoid}#ha .hasig{break-inside:avoid}
+}

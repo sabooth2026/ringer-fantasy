@@ -23,6 +23,7 @@ import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
 import { createFantasyAdmin } from "./fantasy-admin.js";
 import { scorecardsView, initScorecards } from "./scorecards.js";
+import { createHostAdmin } from "./host-admin.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -97,6 +98,7 @@ function watch() {
   subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); render(); }, () => {}));
   subs.push(fs.onSnapshot(fs.collection(db, "eventStaff"), s => { staff = {}; s.docs.forEach(d => staff[d.id] = (d.data().emails || []).map(String)); render(); }, () => {}));
+  HA.watch(subs);
   subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
@@ -138,6 +140,7 @@ const errText = e => e && e.code == "permission-denied" ? "The database refused.
 let SA_ = null, CA_ = null;
 const shared = () => mode == "fb";
 const SA = () => SA_ || (SA_ = createSeriesAdmin({ get: () => ({ fs, db, isAdmin, shared: shared() }), esc, toast, post: p => eosPost(p), cleanName: fixCase, normName: nameKey, rerender: () => { if (section == "series") render(); } }));
+const HA = createHostAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, root: ROOT, fmtDate: d => fmtDate(d), seriesId: SID, rerender: f => render(f) });
 const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared: shared() }), esc, toast, owner: OWNER, configEmails: CONFIG_EMAILS, rerender: () => { if (section == "admins") render(); } }));
 
 /* ---------- views ---------- */
@@ -430,12 +433,12 @@ function eventsView() {
   if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -452,7 +455,7 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>${HA.seriesView(stops)}` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
@@ -497,12 +500,14 @@ async function save() {
 }
 
 document.addEventListener("input", e => {
+  HA.onInput(e);
   if (e.target.id == "aq") { aq = e.target.value; clearTimeout(act.aqT); act.aqT = setTimeout(() => render(true), 250); return; }
   if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
   else if (form && e.target.closest && e.target.closest("#evform")) readForm();
   else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
 });
 document.addEventListener("change", e => {
+  HA.onInput(e);
   if (form && e.target.closest && e.target.closest("#evform")) readForm();
   if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) {
     setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value);
@@ -530,9 +535,11 @@ async function act(a, b) {
   if (a == "google") { authErr = ""; const gp = new fa.GoogleAuthProvider(); gp.setCustomParameters({ prompt: "select_account" }); try { await fa.signInWithPopup(auth, gp); } catch (x) { if (!/popup-closed|cancelled-popup/.test(x && x.code || "")) { authErr = "Sign-in didn't work: " + ((x && x.code) || x); render(true); } } return; }
   if (a == "emailin") { authErr = ""; try { await fa.signInWithEmailAndPassword(auth, $("#siem").value.trim(), $("#sipw").value); } catch (x) { authErr = "That email and password didn't work."; render(true); } return; }
   if (a == "signout") { await fa.signOut(auth); return; }
+  if (a.startsWith("ha") && await HA.act(a, b, cur && cur.type == "stop" ? cur.s : null)) return;
+  if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
-  if (a == "pick") { pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
-  if (a == "tab") { tab = k; arm = null; render(true); return; }
+  if (a == "pick") { HA.reset(); pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
+  if (a == "tab") { tab = k; arm = null; HA.reset(); render(true); return; }
   if (a == "newevent") { form = { kind: "ringer", status: "upcoming", fantasy: false }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
   if (a == "editevent" && cur && cur.type == "event") { form = { ...cur.e, tlinked: cur.e.tid ? cur.e.tname : "" }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
   if (a == "cancelform") { form = null; found = null; arm = null; render(true); return; }
