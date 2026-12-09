@@ -12,7 +12,7 @@ export function createHostAdmin(dep) {
   /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender, root, fmtDate, seriesId } */
   const esc = dep.esc;
   let versions = [], invites = [], sigs = {}, priv = {}, loaded = false, denied = false;
-  let edit = null, preview = false, busy = {}, msg = {}, arm = null, cs = null;
+  let edit = null, preview = false, busy = {}, msg = {}, arm = null, cs = null, contactEdit = false;
   try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + `
 .hastat{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .hastat li{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;border:1px solid #2c2c33;border-radius:10px;padding:8px 12px}
@@ -93,14 +93,13 @@ export function createHostAdmin(dep) {
     if (!v) return `<section class="cmcard">${head}<p class="bad">Publish the agreement first, on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.</p></section>`;
     if (s) return `<section class="cmcard">${head}${signedView(stop, iv, s)}</section>`;
     const missing = !P.hname || !P.hemail;
-    const fill = fillFor(stop, P), B = blanksIn(v.text, fill);
+    const B = blanksIn(v.text);
     const step1 = iv ? `<li class="done"><div class="t">1. Link made</div><div class="meta">Version ${esc(iv.version)}, made ${esc(fmtWhen(iv.createdAt))}.</div>
         <div class="halink"><code>${esc(linkOf(iv.id))}</code><button class="btn sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button><a class="btn ghost sm" href="${esc(linkOf(iv.id))}" target="_blank" rel="noopener">Open</a></div>
         ${iv.version != v.version ? `<p class="meta" style="margin-top:8px">A newer agreement (version ${v.version}) is published. <button class="btn ghost sm" data-a="haupgrade" data-k="${esc(iv.id)}">Use version ${v.version} for this link</button></p>` : ""}
         <div class="row">${arm == "rv:" + iv.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="harevoke" data-k="${esc(iv.id)}">Yes, turn this link off</button>` : `<button class="btn ghost sm" data-a="harevoke" data-k="${esc(iv.id)}">Turn off this link</button>`}</div></li>`
       : `<li><div class="t">1. Make the stop's link</div>
-        ${missing ? `<p class="bad">Add the host's name and email to this stop first (<button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab → Edit → Host contact). They go into the agreement.</p>`
-          : `<p class="meta">For ${esc(P.hname)} (${esc(P.hemail)}) at ${esc(stop.club || "the host club")}.</p>`}
+        ${missing || contactEdit ? contactForm(P, missing) : `<p class="meta">For ${esc(P.hname)} (${esc(P.hemail)}${P.hphone ? ", " + esc(P.hphone) : ""}) at ${esc(stop.club || "the host club")}. <button class="lnk" data-a="hacontact">Change</button></p>`}
         ${blanksHtml(B, "The agreement")}
         <div class="row"><button class="btn" data-a="hamake"${missing || busy.make ? " disabled" : ""}>${busy.make ? "Making…" : "Make the signing link"}</button></div></li>`;
     const step2 = `<li class="${iv && iv.sentAt ? "done" : ""}"><div class="t">2. Send it to the host</div>
@@ -129,6 +128,13 @@ export function createHostAdmin(dep) {
       <div class="row"><button class="btn" data-a="hacsign"${busy.cs ? " disabled" : ""}>${busy.cs ? "Signing…" : "Countersign"}</button></div></form>`;
   }
 
+  function contactForm(P, missing) {
+    return `<form class="cmf" id="hact" onsubmit="return false" style="margin-top:6px">
+      <p class="${missing ? "bad" : "meta"}" style="margin:0 0 8px">${missing ? "Who's the host contact for this stop? Their name, email and phone go into the agreement, and the link is emailed to them." : "Host contact for this stop. It's private: only commissioners see it."}</p>
+      <div class="g2"><label>Name<input name="hname" value="${esc(P.hname || "")}" maxlength="80"></label><label>Email<input name="hemail" type="email" value="${esc(P.hemail || "")}" maxlength="120"></label><label>Phone (optional)<input name="hphone" type="tel" value="${esc(P.hphone || "")}" maxlength="30"></label></div>
+      ${msg.ct ? `<p class="bad">${esc(msg.ct)}</p>` : ""}
+      <div class="row" style="margin:0"><button class="btn sm" data-a="hactsave"${busy.ct ? " disabled" : ""}>${busy.ct ? "Saving…" : "Save host contact"}</button>${missing ? "" : `<button class="btn ghost sm" data-a="hacontact">Cancel</button>`}</div></form>`;
+  }
   function fillFor(stop, P) {
     return { "STOP NAME": stop.name || "", "STOP DATE": dep.fmtDate(stop.date), "CLUB NAME": stop.club || "",
       "CLUB LOCATION": [stop.city, stop.state].filter(Boolean).join(", "), "HOST NAME": P.hname || "", "HOST EMAIL": P.hemail || "", "HOST PHONE": P.hphone || "" };
@@ -159,6 +165,17 @@ export function createHostAdmin(dep) {
       try { await fs.setDoc(fs.doc(db, "hostAgreement", "v" + n), { version: n, text, at: fs.serverTimestamp(), by: (user && user.email || "").toLowerCase() }); edit = null; preview = false; dep.toast(`Version ${n} published`); }
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
+    }
+    if (a == "hacontact") { contactEdit = !contactEdit; msg.ct = ""; dep.rerender(true); return true; }
+    if (a == "hactsave" && stop) {
+      const f = document.getElementById("hact"), t = n => String(f.elements[n].value || "").trim();
+      const c = { hname: t("hname"), hemail: t("hemail").toLowerCase(), hphone: t("hphone") };
+      msg.ct = c.hname.length < 2 ? "Type the host's name." : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.hemail) ? "Check the host's email." : "";
+      if (msg.ct) { dep.rerender(true); return true; }
+      busy.ct = true; dep.rerender(true);
+      try { await fs.setDoc(fs.doc(db, "seriesPrivate", stop.id), { ...c, series: dep.seriesId, at: Date.now() }, { merge: true }); priv[stop.id] = { ...(priv[stop.id] || {}), ...c }; contactEdit = false; dep.toast("Host contact saved"); }
+      catch (e) { msg.ct = errText(e); }
+      busy.ct = false; dep.rerender(true); return true;
     }
     if (a == "hamake" && stop) {
       const v = latest(), P = priv[stop.id] || {}; if (!v || !P.hname || !P.hemail) return true;
@@ -197,7 +214,7 @@ export function createHostAdmin(dep) {
     try { await fs.updateDoc(fs.doc(db, "hostInvites", k), { sentAt: fs.serverTimestamp() }); } catch (e) { msg.stop = errText(e); dep.rerender(true); }
   }
   function onInput(e) { if (e.target.closest && e.target.closest("#hacs")) readCs(); if (e.target.id == "haedtext") edit = e.target.value; }
-  function reset() { preview = false; arm = null; cs = null; msg = {}; }
+  function reset() { preview = false; arm = null; cs = null; msg = {}; contactEdit = false; }
 
   return { watch, seriesView, stopView, act, onInput, reset };
 }

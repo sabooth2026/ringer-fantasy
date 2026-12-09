@@ -140,7 +140,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 
 /* Put the stop's details in place of [STOP NAME] etc. Blanks with no value stay as [BRACKETS]. */
 export function fillText(md, fill) {
-  return String(md || "").replace(/\[([A-Z][A-Z ]+)\]/g, (m, k) => (fill && fill[k] && FILL_KEYS[k]) ? fill[k] : m);
+  if (!fill) return String(md || "");
+  /* A stop detail left empty (e.g. no phone) is simply left out, with its comma */
+  return String(md || "").replace(/(,\s*)?\[([A-Z][A-Z ]+)\]/g, (m, c, k) => !FILL_KEYS[k] || fill[k] == null ? m : fill[k] ? (c || "") + fill[k] : "");
 }
 /* [BRACKETS] still left after filling: the commissioner should settle these before sending */
 export function blanksIn(md, fill) {
