@@ -130,7 +130,9 @@ function board(div) {
 /* ---------- views ---------- */
 const route = () => { const h = decodeURIComponent(location.hash.slice(1)); const p = h.split("/"); return { v: p[0] || "board", a: p[1], b: p[2] }; };
 const tag = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
-const chip = r => `<span class="chip ${r.c ? "c" : "x"}" title="${esc(r.stop.name)}">${r.score}${r.live ? "*" : ""}</span>`;
+/* A score links to that round's scorecard (every arrow) on the live page */
+const cardUrl = (stop, name, score) => `../live/#a/${encodeURIComponent(stop.id)}/n=${encodeURIComponent(name)}=${+score || 0}`;
+const chip = r => `<a class="chip ${r.c ? "c" : "x"}" href="${cardUrl(r.stop, r.name, r.score)}" title="${esc(r.stop.name)}: see the scorecard">${r.score}${r.live ? "*" : ""}</a>`;
 
 function nav(v) {
   const L = [["board", "Leaderboards"], ["calendar", "Calendar"]];
@@ -197,7 +199,7 @@ function stopView(id) {
     paceRank(rows, { score: r => r.score, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name })   /* finished by score, shooters by pace */
       .forEach((r, i) => rows[i] = r);
     return `<h3 style="font-size:28px;margin:22px 0 6px">${tag(c)} ${esc(DIVISIONS[c].name)}</h3><table><thead><tr><th>#</th><th>Archer</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot"><a class="sclink" href="${cardUrl(s, r.name, r.score)}" title="See the scorecard">${r.score}</a>${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
       ${rows.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting, placed where their pace (average so far over 60 arrows) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""}`;
   };
   const here = Object.keys(D).filter(c => (s.divs || []).includes(baseDiv(c)));
@@ -226,7 +228,7 @@ function archerView(div, k) {
       <div><span class="meta">Next</span><span style="display:block;margin-top:6px">${goal}</span></div></div>
     <table><thead><tr><th>Date</th><th>Stop</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th><th></th></tr></thead><tbody>
     ${rows.map(r => `<tr class="${r.c ? "cnt" : ""}"><td>${esc(fmt(r.stop.date, { month: "short", day: "numeric" }))}</td><td><a href="#stop/${esc(r.stop.id)}" style="text-decoration:none">${esc(r.stop.name)}</a><div class="meta">${esc(place(r.stop))}</div></td>
-      <td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.live ? "*" : ""}</td><td>${r.c ? `<span class="chip c">counts</span>` : `<span class="chip x">dropped</span>`}</td></tr>`).join("")}</tbody></table>
+      <td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot"><a class="sclink" href="${cardUrl(r.stop, r.name, r.score)}" title="See the scorecard">${r.score}${r.live ? "*" : ""}</a></td><td>${r.c ? `<span class="chip c">counts</span>` : `<span class="chip x">dropped</span>`}</td></tr>`).join("")}</tbody></table>
     ${other.length ? `<p class="meta" style="margin-top:14px">Also has scores in ${other.map(d => esc(DIVISIONS[d].name)).join(", ")}. Each division has its own total.</p>` : ""}`;
 }
 

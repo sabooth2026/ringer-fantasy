@@ -12,7 +12,7 @@
    ===================================================================== */
 import { EVENTS, SERIES, DIVISIONS, divisionCSS, divRank } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
-import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
+import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, nameKey } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
@@ -264,6 +264,13 @@ const arrowVal = v => /^\d+$/.test(v) ? +v : 0;            /* "M" (miss) = 0 */
 function findArcher(id, sid) {
   const s = stops.find(x => x.id == id), b = s && boards[id], ev = b && b.ev;
   if (!ev) return { s };
+  /* from the Ringer Series page: "n=<name>=<score>", the archer's round with that score (else their best) */
+  const byName = /^n=(.*)=(\d*)$/.exec(String(sid || ""));
+  if (byName) {
+    const want = nameKey(byName[1]), sc = +byName[2]; let hit = null;
+    for (const d of ev.divisions || []) for (const r of rowsOf(d)) if (nameKey(r.nm) == want && (!hit || (r.run == sc) > (hit.r.run == sc) || ((r.run == sc) == (hit.r.run == sc) && (r.run || 0) > (hit.r.run || 0)))) hit = { d, r };
+    return hit ? { s, ...hit } : { s, missing: true };
+  }
   for (const d of ev.divisions || []) { const r = rowsOf(d).find(x => String(x.sid) == String(sid)); if (r) return { s, d, r }; }
   return { s, missing: true };
 }
