@@ -22,7 +22,7 @@ const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /
 export function mountNextEvent(el, kind, emptyHtml) {
   let items = [], updates = {}, sgn = {}, eosLive = new Set(), checked = "";
   /* also live when Eyes on Score is scoring it (even if the commissioner hasn't set it Live yet) */
-  const checkLive = () => { const t = items.filter(e => e.kind == kind && e.status == "upcoming" && e.tid && ((dparts(e.date) || 0) - Date.now()) / 864e5 <= 10).map(e => e.tid);
+  const checkLive = () => { const t = items.filter(e => e.kind == kind && e.status == "upcoming" && e.tid).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 4).map(e => e.tid);
     if (!t.length || t.join() == checked) return; checked = t.join(); liveTournaments(t).then(s => { eosLive = s; render(); }).catch(() => {}); };
   setInterval(() => { checked = ""; checkLive(); }, 120e3);
   const today = () => new Date(new Date().toDateString());

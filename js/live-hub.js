@@ -63,10 +63,12 @@ const isLive = s => s.status == "live" || (s.status != "final" && s.provider == 
 const ringerLive = () => ringerAt && Date.now() - ringerAt < 20 * 60e3;
 const ringerEv = () => Object.values(EVENTS).filter(e => e.kind == "ringer").sort((a, b) => String(b.season).localeCompare(String(a.season)))[0];
 
-/* Live on Eyes on Score: its live list, plus the scoreboard status of events near their date (a tournament
+/* Live on Eyes on Score: its live list, plus the scoreboard status of the next linked stops (a tournament
    scored before its listed date isn't in the live list) */
 async function checkEosLive() {
-  const near = stops.filter(s => s.provider == "eos2" && s.tid && s.status != "final" && (daysFrom(s.date) ?? 99) <= 10 && (daysFrom(lastDay(s)) ?? -99) >= -3).map(s => s.tid);
+  /* the next 8 linked stops, however far off: a stop can go live on Eyes on Score before its listed date */
+  const near = stops.filter(s => s.provider == "eos2" && s.tid && s.status != "final" && (daysFrom(lastDay(s)) ?? -99) >= -3)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 8).map(s => s.tid);
   try { eosLive = await liveTournaments(near); } catch {}
 }
 

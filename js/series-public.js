@@ -44,7 +44,9 @@ function signups(s, detailed) {
 }
 const resOf = s => (liveNow(s) && s.provider == "eos2" && liveRes[s.id]) || results[s.id];
 async function refreshLive() {
-  const near = stops.filter(s => s.provider == "eos2" && s.tid && s.status != "final" && (dparts(s.date) ? (dparts(s.date) - new Date(new Date().toDateString())) / 864e5 : 99) <= 10).map(s => s.tid);
+  const dd = s => dparts(s.date) ? (dparts(s.date) - new Date(new Date().toDateString())) / 864e5 : 99;
+  /* the next 8 linked stops, however far off: a stop can go live on Eyes on Score before its listed date */
+  const near = stops.filter(s => s.provider == "eos2" && s.tid && s.status != "final" && dd(s) >= -3).sort((a, b) => dd(a) - dd(b)).slice(0, 8).map(s => s.tid);
   const was = [...eosLive].join(); try { eosLive = await liveTournaments(near); } catch {}
   const L = stops.filter(s => liveNow(s) && s.provider == "eos2" && s.tid);
   if ([...eosLive].join() != was && loaded) render();
