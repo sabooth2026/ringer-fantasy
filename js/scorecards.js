@@ -215,7 +215,7 @@ function cardHtml(c, ev, sponsor) {
     <table class="grid"><thead><tr><th style="width:34pt">End</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th style="width:52pt">End</th><th class="run" style="width:58pt">Running</th><th class="sv" style="width:36pt">7s</th><th style="width:36pt">6s</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="tot"><div class="t"><b>TOTAL SCORE</b><small>out of 420</small></div><div class="s sv"><b>7s</b></div><div class="s"><b>6s</b></div></div>
     <div class="sig"><div>Archer signature</div><div>Scorer signature</div></div>
-    <div class="ft"><div class="msg"><b>Live scores: texasringer.live</b><br>${m ? "Your best 3 stops count toward the series standings." : "Follow every arrow live on the big board."}</div><div class="sp">${sponsor ? `<img src="${sponsor}" alt="Sponsor">` : ""}</div></div>
+    <div class="ft"><div class="msg"><b>Live scores: texasringer.live</b><br>${m ? "Your best 3 stops count toward the series standings." : "Follow every arrow live at texasringer.live."}</div><div class="sp">${sponsor ? `<img src="${sponsor}" alt="Sponsor">` : ""}</div></div>
   </section>`;
 }
 

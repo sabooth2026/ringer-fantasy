@@ -206,7 +206,7 @@ function stopView(id) {
   const body = (here.length ? sortDivs(here, s.divs) : (s.divs || [])).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
     <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
-    ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Big board for the range</a></p>
+    ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Live scoring TV</a></p>
     ${liveNow(s) ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
     ${body || `<p class="empty">No scores for this stop yet.</p>`}`;
 }

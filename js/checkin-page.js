@@ -128,7 +128,7 @@ async function saveUpdates(key, items) {
 const pageLink = cur => `../live/#stop/${encodeURIComponent(cur.key.slice(2))}`;
 function updatesView(cur) {
   const U = updates[cur.key] || [];
-  return `<section class="cmcard"><h3>📣 Post an update</h3><p class="meta">Shows on the <a href="${pageLink(cur)}" target="_blank" rel="noopener">event's live page</a> and at the bottom of the TV big board. Use it for delays, line times, shoot-offs and awards.</p>
+  return `<section class="cmcard"><h3>📣 Post an update</h3><p class="meta">Shows on the <a href="${pageLink(cur)}" target="_blank" rel="noopener">event's live page</a> and at the bottom of the Live scoring and Bale assignments TV screens. Use it for delays, line times, shoot-offs and awards.</p>
     <textarea id="uptext" class="cktext" rows="3" maxlength="${UPDATE_LEN}" placeholder="e.g. Line 2 starts 15 minutes late, at 6:15 PM">${esc(upDraft)}</textarea>
     <div class="row"><button class="btn" data-a="post"${busy.post ? " disabled" : ""}>${busy.post ? "Posting…" : "Post update"}</button><span class="meta" id="upcount">${upDraft.length}/${UPDATE_LEN}</span></div>
     ${msg.post ? `<p class="${msg.post.bad ? "bad" : "ok"}">${esc(msg.post.t)}</p>` : ""}
