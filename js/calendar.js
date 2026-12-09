@@ -66,12 +66,62 @@ function css() {
   .cala .ce{display:block;font-size:15px;margin:4px 14px 8px;padding:8px 10px;white-space:normal}
   .cala .ce small{display:block;color:#c8c8ce;font-size:12.5px}
   .calw{text-align:center;padding:6px 0}
+}
+#calprint{display:none}
+@media print{
+  html.calprinting body>*:not(#calprint){display:none!important}
+  html.calprinting,html.calprinting body{background:#fff!important;color:#000!important}
+  html.calprinting #calprint{display:block;font-family:Georgia,"Times New Roman",serif;color:#000;font-size:11.5pt}
+  #calprint .ph{display:flex;align-items:center;gap:14px;border-bottom:2pt solid #000;padding-bottom:8pt;margin-bottom:6pt}
+  #calprint .ph img{width:56px;height:auto;background:#000;border-radius:8px;padding:5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #calprint h1{margin:0;font-size:22pt;font-weight:700}
+  #calprint .ph p{margin:2pt 0 0;font-size:10pt}
+  #calprint h2{font-size:14pt;margin:14pt 0 4pt;padding-bottom:2pt;border-bottom:1pt solid #000;break-after:avoid}
+  #calprint table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #calprint th:nth-child(1){width:17%}#calprint th:nth-child(2){width:43%}#calprint th:nth-child(3){width:26%}#calprint th:nth-child(4){width:14%}
+  #calprint th{text-align:left;font-size:9pt;letter-spacing:.5pt;text-transform:uppercase;border-bottom:1pt solid #000;padding:3pt 6pt}
+  #calprint td{padding:5pt 6pt;border-bottom:.5pt solid #999;vertical-align:top}
+  #calprint tr{break-inside:avoid}
+  #calprint td.d{font-weight:700}
+  #calprint td.k{}
+  #calprint .ft{margin-top:14pt;font-size:9pt}
+  @page{margin:.6in}
 }`;
   document.head.appendChild(st);
 }
 
+let printItems = [];
+/* Print: every shoot from today on, by month, black on white */
+function printList() {
+  const today = ymd(new Date());
+  const L = printItems.filter(i => (i.end || i.date) >= today).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  const when = i => { const a = parse(i.date), b = i.end && i.end != i.date ? parse(i.end) : null;
+    const f = d => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return b ? `${f(a)} – ${b.getMonth() == a.getMonth() ? b.getDate() : f(b)}` : f(a); };
+  const months = []; for (const i of L) { const m = i.date.slice(0, 7), g = months.find(x => x[0] == m); g ? g[1].push(i) : months.push([m, [i]]); }
+  const logo = location.origin + "/img/ringer-logo.png";
+  const asOf = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return `<div class="ph">${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div><h1>Upcoming shoots</h1><p>texasringer.live · as of ${esc(asOf)}</p></div></div>
+    ${months.length ? months.map(([m, I]) => `<h2>${esc(parse(m + "-01").toLocaleDateString("en-US", { month: "long", year: "numeric" }))}</h2>
+      <table><thead><tr><th>Date</th><th>Shoot</th><th>Where</th><th>Type</th></tr></thead><tbody>${I.map(i => `<tr><td class="d">${esc(when(i))}</td><td>${esc(i.name)}</td><td>${esc(i.sub || "")}</td><td class="k">${esc(KIND[i.kind] || "Event")}</td></tr>`).join("")}</tbody></table>`).join("")
+      : `<p>No upcoming shoots are listed yet.</p>`}
+    <p class="ft">Dates can change. Check texasringer.live for the latest, sign-ups and live scores.</p>`;
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest("[data-calprint]")) return;
+  let box = document.getElementById("calprint");
+  if (!box) { box = document.createElement("div"); box.id = "calprint"; document.body.appendChild(box); }
+  box.innerHTML = printList();
+  document.documentElement.classList.add("calprinting");
+  const done = () => { document.documentElement.classList.remove("calprinting"); removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  const img = box.querySelector("img");
+  const go = () => setTimeout(() => print(), 50);
+  img && !img.complete ? (img.onload = img.onerror = go) : go();
+});
+
 export function monthHtml(items, ym) {
-  css();
+  css(); printItems = items;
   const first = parse(ym + "-01"), today = ymd(new Date());
   const startCell = new Date(first); startCell.setDate(1 - first.getDay());
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
@@ -98,7 +148,7 @@ export function monthHtml(items, ym) {
   const title = first.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   const isNow = ym == today.slice(0, 7);
   return `<div class="cal" role="region" aria-label="Event calendar, ${esc(title)}">
-    <div class="calh"><h3>${esc(title)}</h3>${isNow ? "" : `<button data-calnav="today">Today</button>`}<button class="nav" data-calnav="-1" aria-label="Previous month">‹</button><button class="nav" data-calnav="1" aria-label="Next month">›</button></div>
+    <div class="calh"><h3>${esc(title)}</h3>${isNow ? "" : `<button data-calnav="today">Today</button>`}<button data-calprint title="Print every upcoming shoot">Print all shoots</button><button class="nav" data-calnav="-1" aria-label="Previous month">‹</button><button class="nav" data-calnav="1" aria-label="Next month">›</button></div>
     ${kinds.length > 1 ? `<div class="calk">${kinds.map(k => `<span><i class="k-${k}"></i>${KIND[k]}</span>`).join("")}</div>` : ""}
     <div class="calg">${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].map(w => `<div class="calw">${w}</div>`).join("")}${grid}</div>
     ${days.length ? `<div class="cala">${agenda}</div>` : `<div class="cale">No events in ${esc(title)}.</div>`}
