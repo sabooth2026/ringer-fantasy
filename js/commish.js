@@ -201,8 +201,8 @@ function readForm() {
 }
 
 function liveLinks(type, id) {
-  const live = ROOT + "live/#stop/" + encodeURIComponent(id), tv = ROOT + "live/#tv/" + encodeURIComponent(id);
-  return { live, tv };
+  const live = ROOT + "live/#stop/" + encodeURIComponent(id), tv = ROOT + "live/#tv/" + encodeURIComponent(id), bales = ROOT + "live/#bales/" + encodeURIComponent(id);
+  return { live, tv, bales };
 }
 
 function dayView(cur) {
@@ -227,7 +227,9 @@ function dayView(cur) {
       ${msg.post ? `<p class="bad">${esc(msg.post)}</p>` : ""}
       ${U.length ? `<ul class="ups">${U.map(u => `<li><div><span class="meta">${esc(when(u.at))}</span><p>${linkify(esc(u.text))}</p></div>${arm == "up:" + u.id ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "up:" + u.id ? "danger" : "ghost"} sm" data-a="delup" data-k="${esc(u.id)}">${arm == "up:" + u.id ? "Yes, delete" : "Delete"}</button></li>`).join("")}</ul>` : `<p class="meta">No updates posted yet.</p>`}</section>
     <section class="cmcard"><h3>📺 TV screens</h3><p class="meta">Open the big board on the laptop connected to the TV at the venue and click Full screen. It updates on its own. The same buttons are on the event's public page, so anyone can open them.</p>
-      <div class="row"><a class="btn" href="${esc(L.tv)}" target="_blank" rel="noopener">Open the big board</a><a class="btn ghost" href="${esc(L.live)}" target="_blank" rel="noopener">Open the live scores page</a><button class="btn ghost" data-a="copy" data-k="${esc(L.tv)}">Copy big board link</button></div></section>`;
+      <div class="row"><a class="btn" href="${esc(L.tv)}" target="_blank" rel="noopener">Open the big board</a><a class="btn ghost" href="${esc(L.live)}" target="_blank" rel="noopener">Open the live scores page</a><button class="btn ghost" data-a="copy" data-k="${esc(L.tv)}">Copy big board link</button></div>
+      <div class="row"><a class="btn" href="${esc(L.bales)}" target="_blank" rel="noopener">Open the bale board</a><button class="btn ghost" data-a="copy" data-k="${esc(L.bales)}">Copy bale board link</button></div>
+      <p class="meta">The bale board shows every bale with its A/B/C/D archers, two shooting lines at a time, for a TV at check-in. It stays hidden until bale assignments are turned on above.</p></section>`;
 }
 
 /* ---------- Event info tab ---------- */

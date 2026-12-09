@@ -4,6 +4,7 @@
            #stop/<id>        one event, live: a Ringer Series stop, or a Texas Ringer /
                              Next Gen tournament added on the Commissioner page
            #tv/<id>          that event's big board for a TV
+           #bales/<id>       that event's bale board for a TV (two shooting lines at a time)
    Updates the commissioner posts show on the event page and the big board.
    Scores are read straight from Eyes on Score in each visitor's browser:
    checked every 15 seconds, plus instant updates over Eyes on Score's
@@ -230,7 +231,7 @@ function stopView(id) {
   return `<a class="back" href="#">← All live events</a>
     <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
-    <div class="btns">${canRegister(s) && !live ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a>${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
+    <div class="btns">${canRegister(s) && !live ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a>${balesShown({ ...s, status: live ? "live" : s.status }) ? `<a class="btn" href="#bales/${esc(id)}">🎯 Bale board</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${(s.status || "upcoming") == "upcoming" && !live && s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
     ${updatesView(s)}${live || (ev && divs.length) ? "" : infoView(s)}
     ${b && b.err && !ev ? `<p class="empty">${esc(b.err)}</p>` : !ev ? `<p class="meta">Loading scores…</p>` : !divs.length ? `<p class="empty">No scores yet. They'll appear here as soon as archers start shooting.</p>` : `
@@ -250,13 +251,56 @@ function updatesView(s) {
     ${U.length > 3 ? `<button class="lnkb" data-upall>${upAll ? "Show fewer" : `Show all ${U.length} updates`}</button>` : ""}</div>`;
 }
 
+/* Big board: shooting time and bale after the name, short ("Sat 10am · Bale 2A"); just the bale while they're
+   shooting (room for pace); bales only once the commissioner shows them */
+const tvWhere = r => r.shooting && r.bale ? "Bale " + r.bale : [String(r.time || "").replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*day\b/i, "$1"), r.bale ? "Bale " + r.bale : ""].filter(Boolean).join(" · ");
+/* ---------- Bale board: #bales/<id> ----------
+   A TV for check-in: every bale with its A/B/C/D archers, two shooting lines side by side. When Eyes on Score
+   closes a line (status "complete"), it drops off and the next line moves over. Pages flip if a line has
+   more bales than fit. Hidden until the commissioner turns bale assignments on. */
+let balePage = 0, baleTimer = null;
+const baleOf = b => { const m = /^\s*(\d+)\s*([A-Za-z]?)\s*$/.exec(String(b || "")); return m ? { n: +m[1], spot: (m[2] || "").toUpperCase() } : null; };
+function baleView(id) {
+  const s = stops.find(x => x.id == id), b = boards[id], ev = b && b.ev;
+  if (!s) return `<div class="tvmsg">That event isn't listed. <a href="#">All live events</a></div>`;
+  const head = `<div class="tvh"><img src="../img/ringer-logo.png" alt=""><div class="tvt"><div class="k">BALE ASSIGNMENTS</div><h1>${esc(s.name)}</h1><div class="m">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    ${isLive(s) ? `<span class="tvlive"><i></i>LIVE</span>` : ""}<div class="tvr"><div class="url">texasringer.live/live</div><div class="m">Find your bale on your phone</div><button class="tvfs" data-tvfs>Full screen</button></div></div>`;
+  const foot = (() => { const u = updatesOf(s)[0]; return u && Date.now() - u.at < 12 * 36e5 ? `<div class="tvf tvup">📣 ${esc(u.text)} <span>${esc(when(u.at))}</span></div>` : `<div class="tvf">Check in first, then find your bale and spot · texasringer.live/live</div>`; })();
+  const wrap = body => `<div class="tv">${head}${body}${foot}</div>`;
+  if (!ev) return wrap(`<div class="tvmsg">${b && b.err ? "Couldn't load the bale list. It will try again shortly." : "Loading…"}</div>`);
+  if (!balesShown({ ...s, status: isLive(s) ? "live" : s.status })) return wrap(`<div class="tvmsg">Bale assignments will be posted here soon.</div>`);
+  /* everyone with a bale, grouped by shooting line */
+  const byLine = {};
+  for (const d of ev.divisions || []) for (const r of rowsOf(d)) { const bb = baleOf(r.bale); if (!bb) continue; (byLine[r.slot ?? 0] = byLine[r.slot ?? 0] || []).push({ ...r, code: d.code, ...bb }); }
+  const lines = (ev.lines && ev.lines.length ? ev.lines : Object.keys(byLine).map(k => ({ slot: +k, name: (byLine[k][0] || {}).time || "", status: "" })))
+    .filter(l => (byLine[l.slot] || []).length).sort((a, c) => a.slot - c.slot);
+  const open = lines.filter(l => l.status != "complete"), show = open.slice(0, 2);
+  if (!show.length) return wrap(`<div class="tvmsg">${lines.length ? "Every shooting line has finished." : "No bales have been assigned yet."}</div>`);
+  const per = (show.length == 1 ? 6 : 3) * 4;   /* bales per page: fewer bales get wider tiles and bigger names */
+  let maxPages = 1;
+  const col = (l, i) => {
+    const R = byLine[l.slot], bales = {};
+    for (const r of R) (bales[r.n] = bales[r.n] || {})[r.spot || "–"] = r;
+    const nums = Object.keys(bales).map(Number).sort((a, c) => a - c);
+    const letters = [...new Set(["A", "B", "C", "D", ...R.map(r => r.spot).filter(Boolean)])].sort();
+    const pages = Math.max(1, Math.ceil(nums.length / per)); maxPages = Math.max(maxPages, pages);
+    const pg = balePage % pages, N = nums.slice(pg * per, pg * per + per);
+    const chip = l.status == "live" ? `<span class="bst live">SHOOTING NOW</span>` : l.status == "paused" ? `<span class="bst">PAUSED</span>` : `<span class="bst nx">${show.slice(0, i).some(x => x.status != "live" && x.status != "paused") ? "NEXT" : "UP NEXT"}</span>`;
+    return `<section class="bcol"><div class="bch"><h2>${esc(String(l.name || "Shooting line").toUpperCase())}</h2>${chip}<span class="bcm">${R.length} archer${R.length == 1 ? "" : "s"} · ${nums.length} bale${nums.length == 1 ? "" : "s"}${pages > 1 ? ` · page ${pg + 1} of ${pages}` : ""}</span></div>
+      <div class="btg" style="${(w => `grid-template-columns:repeat(${w * (show.length == 1 ? 2 : 1)},minmax(0,1fr));--k:${w == 1 ? 1.4 : w == 2 ? 1.2 : 1}`)(N.length <= 4 ? 1 : N.length <= 8 ? 2 : 3)}">${N.map(n => `<div class="bt"><div class="bn">${n}</div><ul>${letters.map(L => { const r = bales[n][L]; return `<li${r ? "" : ' class="op"'}><b>${L}</b><span>${r ? `${esc(r.nm)}${r.again ? ` <small class="ag">${tryLabel(r.try || 2)}</small>` : ""}<small class="bd">${esc(DIVISIONS[r.code]?.short || r.code)}</small>` : "open"}</span></li>`; }).join("")}</ul></div>`).join("")}</div></section>`;
+  };
+  const body = `<div class="bbg${show.length == 1 ? " one" : ""}">${show.map(col).join("")}</div>`;
+  clearTimeout(baleTimer); if (maxPages > 1) baleTimer = setTimeout(() => { balePage++; if (route().v == "bales") render(); }, 12e3);
+  return wrap(body);
+}
+
 function tvView(id) {
   const s = stops.find(x => x.id == id); const b = boards[id], ev = b && b.ev;
   if (!s) return `<div class="tvmsg">That event isn't listed. <a href="#">All live events</a></div>`;
   const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => divRank(s.divs || [])(a.code) - divRank(s.divs || [])(c.code)).map(d => {
     const L = rank(rowsOf(d)), done = L.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph">${tagOf(d.code)}<span>${done == L.length ? "Finished" : `${done}/${L.length} finished`}</span></div>
-      <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}${r.again ? `<small class="ag">${tryLabel(r.try || 2)}</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
+      <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}${r.again ? `<small class="ag">${tryLabel(r.try || 2)}</small>` : ""}${tvWhere(r) ? `<small class="tb">${esc(tvWhere(r))}</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
       ${L.length > 7 ? `<div class="more">+ ${L.length - 7} more</div>` : ""}</section>`; }) : [];
   const pages = Math.max(1, Math.ceil(panels.length / 6)), per = Math.ceil(panels.length / pages) || 6; tvPage %= pages;
   clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, 15e3);
@@ -363,11 +407,11 @@ async function shareCard(id, sid) {
 
 function render() {
   const r = route();
-  document.body.classList.toggle("bb", r.v == "tv");
+  document.body.classList.toggle("bb", r.v == "tv" || r.v == "bales");
   if (!loaded) { $("#view").innerHTML = `<p class="meta">Loading live events…</p>`; return; }
   const scroll = scrollY;
   const a = document.activeElement, keep = a && a.id == "hq" ? { s: a.selectionStart, e: a.selectionEnd } : null;
-  $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "a" ? archerView(r.id, r.sub) : r.v == "tv" ? tvView(r.id) : hubView();
+  $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "a" ? archerView(r.id, r.sub) : r.v == "tv" ? tvView(r.id) : r.v == "bales" ? baleView(r.id) : hubView();
   if (r.v == "calendar" && !calJumped) { calJumped = true; const c = $("#calendar"); if (c) { c.scrollIntoView(); return; } }
   if (keep) { const n = $("#hq"); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   if (r.v != "hub") scrollTo(0, scroll);

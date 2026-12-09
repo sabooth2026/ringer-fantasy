@@ -164,7 +164,9 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
       });
     }
   }
-  return { divisions: Object.values(byCode), tournament: { id: t.id, name: t.tournamentName, status: t.qualificationStatus } };
+  /* shooting lines in order, with Eyes on Score's status for each (live / paused / complete) */
+  const lines = (d.times || []).map((x, i) => ({ id: x.id, name: x.name || "", status: String(x.status || "").toLowerCase(), slot: i }));
+  return { divisions: Object.values(byCode), lines, tournament: { id: t.id, name: t.tournamentName, status: t.qualificationStatus } };
 }
 
 /* ---- Archive: finished events (including everything moved over from the old server) ----
