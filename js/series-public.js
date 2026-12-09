@@ -11,7 +11,7 @@ import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, try
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
-import { archerPhotos, photoFor } from "./photos.js";
+import { watchPhotos, photoFor } from "./photos.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -64,7 +64,7 @@ async function refreshLive() {
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS; document.head.appendChild(st); } catch {}
 let FB = null, PH = {};
-/* An adult archer's photo from Eyes on Score (from any stop they uploaded one for); never youth divisions */
+/* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
 
@@ -79,6 +79,7 @@ async function start() {
     const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
     const db = fs.getFirestore(app.initializeApp(fc));
     FB = { fs, db };
+    watchPhotos(fs, db, m => { PH = m; if (loaded) render(); });
     let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
@@ -271,7 +272,6 @@ function tvView(id) {
 }
 function render() {
   const { v, a, b } = route(); nav(v);
-  PH = archerPhotos(stops.filter(s => s.provider == "eos2" && s.tid).map(s => s.tid), m => { PH = m; render(); });
   document.body.classList.toggle("bb", v == "tv");
   if (!loaded) return;
   let html;

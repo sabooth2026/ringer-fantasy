@@ -17,7 +17,7 @@ import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, na
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
-import { archerPhotos, photoFor } from "./photos.js";
+import { watchPhotos, photoFor } from "./photos.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -56,7 +56,7 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 let stops = [], rawStops = [], evItems = [], updates = {}, infos = {}, lines = {}, aliases = null, ringerAt = 0, ringerSeason = "", eosLive = new Set(), loaded = false;
 const boards = {};           /* stop id -> { ev, at, err } */
 let follow = (() => { try { return JSON.parse(localStorage.getItem("rfLiveFollow") || "[]") } catch { return [] } })();
-let tab = {}, tvPage = 0, tvTimer = null;
+let tab = {}, tvPage = 0, tvTimer = null, PH = {};
 
 /* ---------- which events are live ---------- */
 /* A stop is live when you set it to Live, or when its tournament is live on Eyes on Score (unless you set it to Final) */
@@ -348,9 +348,8 @@ function archerView(id, sid) {
   const chip = v => `<span class="ach${v == "7" ? " a7" : v == "6" ? " a6" : ""}">${esc(v)}</span>`;
   const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
   /* Photo from Eyes on Score, for adults only: never youth divisions or Next Gen events */
-  /* their photo from this entry, or from any other stop they uploaded one for */
-  const PH = archerPhotos(stops.filter(x => x.provider == "eos2" && x.tid).map(x => x.tid), () => { if (route().v == "a") render(); });
-  const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? "" : r.photo || photoFor(PH, r.nm);
+  /* their photo, uploaded on the Commissioner page (never youth divisions or Next Gen) */
+  const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? "" : photoFor(PH, r.nm);
   return `${back}
     <div class="ap">
       <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>
@@ -469,6 +468,7 @@ async function start() {
     let waiting = 2; const one = () => { if (--waiting == 0) ready(); else if (waiting < 0) render(); };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { rawStops = s.docs.map(d => ({ id: d.id, ...d.data() })); merge(); one(); }, () => one());
     fs.onSnapshot(fs.collection(db, "events"), s => { evItems = s.docs.map(d => asLiveItem({ id: d.id, ...d.data() })); merge(); one(); }, () => one());
+    watchPhotos(fs, db, m => { PH = m; if (loaded && route().v == "a") render(); });
     fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); if (loaded) render(); }, () => {});
     fs.onSnapshot(fs.collection(db, "updates"), s => { updates = {}; s.docs.forEach(d => updates[d.id] = cleanUpdates(d.data())); if (loaded) render(); }, () => {});
     fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => { pulled = {}; s.docs.forEach(d => pulled[d.id] = d.data()); aliases = pulled[ALIAS_DOC] || null; }, () => {});
