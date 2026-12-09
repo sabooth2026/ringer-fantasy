@@ -9,6 +9,7 @@ import { SERIES, divisionCSS } from "./events.js";
 import { EVENT_KINDS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, cleanUpdates, when, linkify, localGet } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml } from "./event-info.js";
 import { createCheckin } from "./checkin-core.js";
+import { scorecardsView, initScorecards } from "./scorecards.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {}, FC = CFG.firebaseConfig || {};
@@ -76,6 +77,9 @@ async function access() {
 }
 
 let pending = false;
+/* 🖨 Scorecards: the same tool as the Commissioner page (js/scorecards.js) */
+initScorecards(force => render(force));
+
 function render(force) {
   const el = $("#ck"); if (!el) return;
   const a = document.activeElement;
@@ -108,8 +112,9 @@ function view() {
   const picker = L.length > 1 ? `<div class="pkl ckpick">${L.map(x => `<button class="pk${x.key == cur.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.kind)} · ${esc(fmtDate(x.date))}</span><span class="st ${esc(x.status)}">${pills[x.status] || ""}</span></button>`).join("")}</div>` : "";
   return `<div class="cmtop"><h2 style="margin:0">${esc(cur.label)}</h2><div class="cmwho">${who}</div></div>
     ${picker}
-    <div class="cmtabs" role="tablist">${[["checkin", "✅ Check-in"], ["updates", "📣 Updates"], ["schedule", "📅 Schedule"]].map(([k, l]) => `<button role="tab" class="${ptab == k ? "on" : ""}" aria-selected="${ptab == k}" data-a="ptab" data-k="${k}">${l}</button>`).join("")}</div>
-    ${ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
+    <div class="cmtabs" role="tablist">${[["checkin", "✅ Check-in"], ["updates", "📣 Updates"], ["schedule", "📅 Schedule"], ["cards", "🖨 Scorecards"]].map(([k, l]) => `<button role="tab" class="${ptab == k ? "on" : ""}" aria-selected="${ptab == k}" data-a="ptab" data-k="${k}">${l}</button>`).join("")}</div>
+    ${ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, title: cur.label,
+      date: fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""), kicker: cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : "TEXAS RINGER" }) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
       noTid: `<p class="meta">This event isn't linked to Eyes on Score yet, so there's no archer list. Ask the organizer to link it.</p>`,
       deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}`;
 }
