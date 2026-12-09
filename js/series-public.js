@@ -6,7 +6,8 @@
    Pages: #board/BB · #calendar · #stop/<id> · #archer/<division>/<name key>
    ===================================================================== */
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
-import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN } from "./series-core.js";
+import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
+import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 
@@ -49,7 +50,7 @@ async function refreshLive() {
   await Promise.all(L.map(async s => {
     try {
       const ev = await eos2Event({ tournamentId: s.tid, allowed: s.divs || [] }), divs = {};
-      for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of, r.time || ""]));
+      for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of, r.time || "", r.slot ?? 0]));
       liveRes[s.id] = { at: Date.now(), divs, live: true };
     } catch {}
   }));
@@ -163,9 +164,13 @@ function boardView(div) {
     <p class="meta" style="margin-top:14px">Every stop is 12 ends of 5 arrows. One score per stop: if you shoot the same stop more than once, only your best score there is used. Gold scores count toward the total; crossed-out scores are dropped.${anyLive ? " * from a stop that's still live, so it may change." : ""} Ties go to the most 7s in the counted scores, then the next-best score. Youth archers' scores count in the age class they shot in.</p>`;
 }
 
+let calMonth = null;
 function calendarView() {
   const L = byDate(visible());
   if (!L.length) return `<h2>Calendar</h2><p class="empty">Stops will be listed here as hosts sign up.</p>`;
+  const I = L.map(s => ({ name: s.name, date: s.date, href: liveNow(s) || s.status == "upcoming" || !resOf(s) ? "../live/#stop/" + s.id : "#stop/" + s.id, kind: "series",
+    status: s.status || "upcoming", live: liveNow(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }));
+  const month = monthHtml(I, calMonth || (calMonth = startMonth(I)));
   const item = s => {
     const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
     return `<li class="stop"><div class="dt"><span>${esc(fmt(s.date, { month: "short" }).toUpperCase())}</span><b>${esc(fmt(s.date, { day: "numeric" }))}</b><span>${esc(fmt(s.date, { weekday: "short" }).toUpperCase())}</span></div>
@@ -174,7 +179,7 @@ function calendarView() {
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
-  return `<h2>Calendar</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p><ul class="stops">${L.map(item).join("")}</ul>`;
+  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p><ul class="stops">${L.map(item).join("")}</ul>`;
 }
 
 function stopView(id) {
@@ -182,13 +187,13 @@ function stopView(id) {
   if (!s) return `<a class="back" href="#calendar">← Calendar</a><p class="empty">That stop isn't listed.</p>`;
   const D = divsOf(resOf(s) || {});
   const sec = c => {
-    const rows = bestPerArcher((D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of, time]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of, time: time || "" })),
-        { key: r => key(r.name), done: r => r.done, score: r => r.score, x: r => r.x, shot: r => r.shot }, { open: true });   /* one score per stop */
+    const rows = bestPerArcher((D[c] || []).filter(r => r[0]).map(([name, score, x, six, shot, of, time, slot]) => ({ name, score: +score || 0, x: +x || 0, six: +six || 0, done: of > 0 && shot >= of, shot, of, time: time || "", slot: +slot || 0 })),
+        { key: r => key(r.name), done: r => r.done, score: r => r.score, x: r => r.x, shot: r => r.shot, slot: r => r.slot }, { open: true });   /* one score per stop */
     if (!rows.length) return "";
     paceRank(rows, { score: r => r.score, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name })   /* finished by score, shooters by pace */
       .forEach((r, i) => rows[i] = r);
     return `<h3 style="font-size:28px;margin:22px 0 6px">${tag(c)} ${esc(DIVISIONS[c].name)}</h3><table><thead><tr><th>#</th><th>Archer</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">2nd round</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
       ${rows.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting, placed where their pace (average so far over 60 arrows) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""}`;
   };
   const body = (s.divs || []).map(sec).join("");
@@ -231,12 +236,12 @@ function tvView(id) {
   if (!s) return `<div class="tvmsg">That stop isn't listed. <a href="#calendar">Back to the calendar</a></div>`;
   const D = divsOf(resOf(s) || {});
   const panels = (s.divs || []).filter(c => (D[c] || []).some(r => r[0])).map(c => {
-    const rows = bestPerArcher(D[c].filter(r => r[0]).map(([name, score, x, six, shot, of]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0 })),
-        { key: r => key(r.name), done: r => r.of && r.shot >= r.of, score: r => r.sc, x: r => r.x, shot: r => r.shot }, { open: true });   /* one score per stop */
+    const rows = bestPerArcher(D[c].filter(r => r[0]).map(([name, score, x, six, shot, of, time, slot]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0, slot: +slot || 0 })),
+        { key: r => key(r.name), done: r => r.of && r.shot >= r.of, score: r => r.sc, x: r => r.x, shot: r => r.shot, slot: r => r.slot }, { open: true });   /* one score per stop */
     paceRank(rows, { score: r => r.sc, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name }).forEach((r, i) => rows[i] = r);   /* finished by score, shooters by pace */
     const done = rows.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph"><span class="tag t-${c}">${esc(DIVISIONS[c].name)}</span><span>${done == rows.length ? "Finished" : `${done}/${rows.length} finished`}</span></div>
-      <ol>${rows.slice(0, TV_ROWS).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(shown(r.name))}${r.again ? `<small class="ag">2nd round</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x}<small>×7</small></span><b class="s">${r.sc}</b></li>`).join("")}</ol>
+      <ol>${rows.slice(0, TV_ROWS).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(shown(r.name))}${r.again ? `<small class="ag">${tryLabel(r.try || 2)}</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x}<small>×7</small></span><b class="s">${r.sc}</b></li>`).join("")}</ol>
       ${rows.length > TV_ROWS ? `<div class="more">+ ${rows.length - TV_ROWS} more</div>` : ""}</section>`;
   });
   const pages = Math.max(1, Math.ceil(panels.length / TV_PER)), per = Math.ceil(panels.length / pages) || TV_PER; tvPage %= pages;
@@ -263,6 +268,8 @@ function render() {
 }
 
 document.addEventListener("click", e => {
+  const cn = e.target.closest("[data-calnav]");
+  if (cn) { const v = cn.dataset.calnav; calMonth = v == "today" ? thisMonth() : shiftMonth(calMonth || thisMonth(), +v); render(); return; }
   if (e.target.closest("[data-tvfs]")) { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen()).catch?.(() => {}); return; }
   const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
 });

@@ -12,9 +12,10 @@
    ===================================================================== */
 import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
-import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN } from "./series-core.js";
+import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
+import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -75,7 +76,7 @@ async function loadBoard(id) {
     const ev = s.provider == "eos2" ? await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [] }) : await fromPulled(s);
     /* Ringer Series stops: one score per archer, so a second round at the same stop shows only the better one */
     if (s.type != "event") for (const dv of ev.divisions || []) dv.qualification = bestPerArcher(dv.qualification || [],
-      { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0 }, { open: true });
+      { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0, slot: r => r.slot }, { open: true });
     /* Bale assignments stay off the site until the commissioner shows them (or the event is live) */
     if (!balesShown({ ...s, status: isLive(s) ? "live" : s.status })) for (const dv of ev.divisions || []) for (const r of dv.qualification || []) r.bale = "";
     boards[id] = { ev, at: Date.now(), err: "" };
@@ -152,6 +153,18 @@ function searchView(L, R, ringerCard) {
 }
 const searchBox = () => `<div class="hsearch"><input id="hq" type="search" value="${esc(hq)}" placeholder="Search events: name, club, city or state" aria-label="Search events" autocomplete="off">${hq ? `<button class="lnkb" data-hqclear>Clear</button>` : ""}</div>`;
 
+/* Calendar: every event and Ringer Series stop on the day it runs, plus the Texas Ringer and Next Gen pages */
+let calMonth = null, calJumped = false;   /* #calendar opens the hub scrolled to the calendar */
+function calItems(L, R) {
+  const I = L.map(s => ({ name: s.name, date: s.date, end: s.end || "", href: "#stop/" + s.id, kind: s.type == "event" ? (s.kind == "nextgen" ? "nextgen" : "ringer") : "series",
+    status: s.status || "upcoming", live: isLive(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }));
+  if (R && R.dates && R.dates.start && !L.some(s => s.type == "event" && s.kind == "ringer" && s.date == R.dates.start))
+    I.push({ name: R.name, date: R.dates.start, end: R.dates.end || "", href: "ringer/", kind: "ringer", status: ringerLive() ? "live" : "final", live: ringerLive(), sub: "Results and brackets" });
+  if (!L.some(s => s.type == "event" && s.kind == "nextgen" && s.date == NG_PAST.date))
+    I.push({ name: NG_PAST.name, date: NG_PAST.date, href: "../nextgen/", kind: "nextgen", status: "final", sub: "Results and brackets" });
+  return I;
+}
+
 function hubView() {
   const L = stops.filter(s => s.name && s.date);
   const live = L.filter(isLive);
@@ -163,7 +176,8 @@ function hubView() {
   const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [ringerCard("done")] : []), ...(ngNewer(L) ? [] : [ngCard()]), ...done.map(s => stopCard(s, false))];
   if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
   return searchBox() + `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
-    <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="../series/#calendar">Ringer Series calendar</a>.</p>`}</section>
+    <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="#calendar">calendar</a> below for what's later.</p>`}</section>
+    ${(I => `<section class="sec" id="calendar"><h2>Calendar</h2>${monthHtml(I, calMonth || (calMonth = startMonth(I)))}</section>`)(calItems(L, R))}
     ${doneCards.length ? `<section class="sec"><h2>Just finished</h2><div class="cards">${doneCards.join("")}</div></section>` : ""}
     <p class="meta sec">Scores come straight from Eyes on Score and update on their own: no need to refresh.</p>`;
 }
@@ -178,7 +192,7 @@ function stopView(id) {
   const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
   const row = (r, code, showDiv) => { const k = code + "|" + r.nm, f = fset.has(k), pct = r.of ? Math.min(100, Math.round(100 * (r.shot || 0) / r.of)) : 0;
     return `<tr class="${[f ? "fol" : "", r.shooting ? "shoot" : ""].join(" ").trim()}"><td class="rk">${r.rk ?? "–"}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
-      <td class="nm">${esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">2nd round</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
+      <td class="nm">${esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
       <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : !r.shot ? "Not started" : `${r.shot}/${r.of}`}</span>` : ""}</td>
       <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
@@ -233,7 +247,7 @@ function tvView(id) {
   const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).map(d => {
     const L = rank(rowsOf(d)), done = L.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph">${tagOf(d.code)}<span>${done == L.length ? "Finished" : `${done}/${L.length} finished`}</span></div>
-      <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}${r.again ? `<small class="ag">2nd round</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
+      <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}${r.again ? `<small class="ag">${tryLabel(r.try || 2)}</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
       ${L.length > 7 ? `<div class="more">+ ${L.length - 7} more</div>` : ""}</section>`; }) : [];
   const pages = Math.max(1, Math.ceil(panels.length / 6)), per = Math.ceil(panels.length / pages) || 6; tvPage %= pages;
   clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, 15e3);
@@ -252,6 +266,7 @@ function render() {
   const scroll = scrollY;
   const a = document.activeElement, keep = a && a.id == "hq" ? { s: a.selectionStart, e: a.selectionEnd } : null;
   $("#view").innerHTML = r.v == "stop" ? stopView(r.id) : r.v == "tv" ? tvView(r.id) : hubView();
+  if (r.v == "calendar" && !calJumped) { calJumped = true; const c = $("#calendar"); if (c) { c.scrollIntoView(); return; } }
   if (keep) { const n = $("#hq"); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
   if (r.v != "hub") scrollTo(0, scroll);
 }
@@ -309,12 +324,14 @@ async function start() {
 document.addEventListener("input", e => { if (e.target.id == "hq") { hq = e.target.value; clearTimeout(render.qt); render.qt = setTimeout(render, 200); } });
 document.addEventListener("click", e => {
   if (e.target.closest("[data-hqclear]")) { hq = ""; render(); const n = $("#hq"); if (n) n.focus(); return; }
+  const cn = e.target.closest("[data-calnav]");
+  if (cn) { const v = cn.dataset.calnav; calMonth = v == "today" ? thisMonth() : shiftMonth(calMonth || thisMonth(), +v); render(); const c = $("#calendar"); if (c && c.getBoundingClientRect().top < 0) c.scrollIntoView(); return; }
   const f = e.target.closest("[data-fol]");
   if (f) { const k = f.dataset.fol; follow = follow.includes(k) ? follow.filter(x => x != k) : [...follow, k]; try { localStorage.setItem("rfLiveFollow", JSON.stringify(follow)) } catch {} render(); return; }
   if (e.target.closest("[data-upall]")) { upAll = !upAll; render(); return; }
   const t = e.target.closest("[data-tab]"); if (t) { const r = route(); tab[r.id] = t.dataset.tab; render(); return; }
   if (e.target.closest("[data-tvfs]")) { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen())?.catch?.(() => {}); }
 });
-addEventListener("hashchange", () => { tvPage = 0; scrollTo(0, 0); go(); });
+addEventListener("hashchange", () => { tvPage = 0; calJumped = false; scrollTo(0, 0); go(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState == "visible" && loaded) go(); });
 start();
