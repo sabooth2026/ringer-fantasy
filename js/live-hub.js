@@ -11,8 +11,8 @@
    The 2026 Texas Ringer keeps its own live screens at /live/ringer/.
    ===================================================================== */
 import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
-import { EOS2_API, eos2Get, fetchEvent } from "./scoring/eos2.js";
-import { resolveName, ALIAS_DOC, bestPerArcher } from "./series-core.js";
+import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
+import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 
@@ -61,16 +61,11 @@ const isLive = s => s.status == "live" || (s.status != "final" && s.provider == 
 const ringerLive = () => ringerAt && Date.now() - ringerAt < 20 * 60e3;
 const ringerEv = () => Object.values(EVENTS).filter(e => e.kind == "ringer").sort((a, b) => String(b.season).localeCompare(String(a.season)))[0];
 
+/* Live on Eyes on Score: its live list, plus the scoreboard status of events near their date (a tournament
+   scored before its listed date isn't in the live list) */
 async function checkEosLive() {
-  try {
-    const ids = new Set();
-    for (let page = 1; page <= 3; page++) {
-      const d = await eos2Get(`/tournaments/public?status=live&page=${page}&limit=20`);
-      (d.items || []).forEach(x => x.source == "live" && ids.add(String(x.id)));
-      if ((d.items || []).length < 20) break;
-    }
-    eosLive = ids;
-  } catch {}
+  const near = stops.filter(s => s.provider == "eos2" && s.tid && s.status != "final" && (daysFrom(s.date) ?? 99) <= 10 && (daysFrom(lastDay(s)) ?? -99) >= -3).map(s => s.tid);
+  try { eosLive = await liveTournaments(near); } catch {}
 }
 
 /* ---------- scores for one stop ---------- */
@@ -113,13 +108,14 @@ const name = n => resolveName(n, aliases).name;
 const rowsOf = dv => dv.qualification.filter(r => r.name).map(r => ({ ...r, nm: name(r.name) }))
   .sort((p, q) => (q.run || 0) - (p.run || 0) || (q.x || 0) - (p.x || 0) || p.nm.localeCompare(q.nm))
   .map((r, i, L) => r);
-const rank = L => { L.forEach((r, i) => r.rk = i && L[i - 1].run == r.run && (L[i - 1].x || 0) == (r.x || 0) ? L[i - 1].rk : i + 1); return L; };
+/* Finished archers by final score, archers still shooting placed by pace (see paceRank) */
+const rank = L => paceRank(L, { score: r => r.run, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.nm });
 const prog = ev => { let shot = 0, of = 0, n = 0; for (const dv of ev.divisions) for (const r of dv.qualification) { shot += r.shot || 0; of += r.of || 0; n++; } return { pct: of ? Math.round(100 * shot / of) : 0, n }; };
 
 function stopCard(s, live) {
   const b = boards[s.id], ev = b && b.ev;
   const leaders = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).slice(0, 6).map(d => {
-    const L = rank(rowsOf(d)); const t = L[0]; return t ? `<li>${tagOf(d.code)} <b>${esc(t.nm)}</b> <span>${t.run}</span></li>` : "";
+    const L = rank(rowsOf(d)); const t = L[0]; return t ? `<li>${tagOf(d.code)} <b>${esc(t.nm)}</b> <span>${t.run}${t.paced ? ` <small class="meta">pace ${t.pace}</small>` : ""}</span></li>` : "";
   }).join("") : "";
   const p = ev ? prog(ev) : null;
   return `<a class="card${live ? " live" : ""}" href="#stop/${esc(s.id)}"><div class="ch">${live ? `<span class="lv"><i></i>LIVE</span>` : `<span class="dd">${esc(fmt(s.date, { weekday: "short", month: "short", day: "numeric" }))}</span>`}
@@ -181,10 +177,10 @@ function stopView(id) {
   const fset = new Set(follow);
   const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
   const row = (r, code, showDiv) => { const k = code + "|" + r.nm, f = fset.has(k), pct = r.of ? Math.min(100, Math.round(100 * (r.shot || 0) / r.of)) : 0;
-    return `<tr class="${f ? "fol" : ""}"><td class="rk">${r.rk}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
+    return `<tr class="${[f ? "fol" : "", r.shooting ? "shoot" : ""].join(" ").trim()}"><td class="rk">${r.rk ?? "–"}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
       <td class="nm">${esc(r.nm)}${showDiv ? " " + tagOf(code) : ""}${r.bale ? ` <span class="meta">${esc(r.bale)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}</td>
-      <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : `${r.shot}/${r.of}`}</span>` : ""}</td>
-      <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}</td></tr>`; };
+      <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : !r.shot ? "Not started" : `${r.shot}/${r.of}`}</span>` : ""}</td>
+      <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
   const d = divs.find(x => x.code == cur);
   /* Before the event: who's signed up (and their bales once the commissioner shows them), no scoreboard */
@@ -211,13 +207,13 @@ function stopView(id) {
   return `<a class="back" href="#">← All live events</a>
     <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
-    <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a>${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
+    <div class="btns">${canRegister(s) && !live ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Big board</a>${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${(s.status || "upcoming") == "upcoming" && !live && s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
     ${updatesView(s)}${live || (ev && divs.length) ? "" : infoView(s)}
     ${b && b.err && !ev ? `<p class="empty">${esc(b.err)}</p>` : !ev ? `<p class="meta">Loading scores…</p>` : !divs.length ? `<p class="empty">No scores yet. They'll appear here as soon as archers start shooting.</p>` : `
     ${fol.length ? `<h3 class="sh">★ Following</h3>${table(fol, null, true)}` : `<p class="meta">Tap ☆ next to an archer to follow them. They'll stay pinned at the top.</p>`}
     <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.length}</span></button>`).join("")}</div>
-    ${d ? table(rank(rowsOf(d)), d.code, false) : ""}`}
+    ${d ? (L => table(L, d.code, false) + (L.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting. They're placed where their pace (average so far over the full round) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""))(rank(rowsOf(d))) : ""}`}
     ${live || (ev && divs.length) ? infoView(s) : ""}
     <p class="meta sec">Scores straight from Eyes on Score${s.provider == "eos2" ? "" : " (via the Commissioner's auto-pull)"}. This page updates on its own.</p>`;
 }
@@ -237,7 +233,7 @@ function tvView(id) {
   const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).map(d => {
     const L = rank(rowsOf(d)), done = L.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph">${tagOf(d.code)}<span>${done == L.length ? "Finished" : `${done}/${L.length} finished`}</span></div>
-      <ol>${L.slice(0, 7).map(r => `<li><b class="r">${r.rk}</b><span class="n">${esc(r.nm)}</span><span class="p">${r.of && r.shot < r.of ? `${r.shot}/${r.of}` : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
+      <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
       ${L.length > 7 ? `<div class="more">+ ${L.length - 7} more</div>` : ""}</section>`; }) : [];
   const pages = Math.max(1, Math.ceil(panels.length / 6)), per = Math.ceil(panels.length / pages) || 6; tvPage %= pages;
   clearTimeout(tvTimer); if (pages > 1) tvTimer = setTimeout(() => { tvPage++; if (route().v == "tv") render(); }, 15e3);

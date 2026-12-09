@@ -80,3 +80,25 @@ export function bestPerArcher(rows, f) {
   }
   return [...m.values()];
 }
+
+/* Live ranking: one list per division. A finished archer is placed by their final score. An archer
+   still shooting is placed by pace (score so far ÷ arrows shot × arrows in the round) once they have
+   shot PACE_MIN arrows; before that they sit below everyone placed, then archers who haven't started.
+   A finished archer stays ahead of a shooter on the same pace. Rows with no arrow count are treated as
+   finished. Adds to each row: rk (null if not started), pace, shooting, paced, started.
+   g = { score, x, shot, of, name } getters. */
+export const PACE_MIN = 10;
+export function paceRank(rows, g) {
+  const R = rows.map(r => {
+    const sc = +g.score(r) || 0, sh = +g.shot(r) || 0, of = +g.of(r) || 0, x = +g.x(r) || 0;
+    const done = !of || sh >= of, paced = !done && sh >= PACE_MIN, started = done || sh > 0;
+    const pace = done ? sc : paced ? Math.round(sc / sh * of) : null;
+    return { r, sc, sh, x, done, paced, started, pace, grp: done || paced ? 0 : started ? 1 : 2, nm: String(g.name(r) || "") };
+  });
+  R.sort((a, b) => a.grp - b.grp || (a.grp == 0 && (b.pace - a.pace || b.done - a.done)) || b.sc - a.sc || b.x - a.x || a.nm.localeCompare(b.nm));
+  return R.map((o, i) => {
+    const p = R[i - 1], tie = p && o.done && p.done && p.sc == o.sc && p.x == o.x;
+    o.rk = !o.started ? null : tie ? p.rk : i + 1;
+    return Object.assign(o.r, { rk: o.rk, pace: o.pace, shooting: !o.done && o.started, paced: o.paced, started: o.started });
+  });
+}
