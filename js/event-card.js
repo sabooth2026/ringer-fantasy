@@ -5,6 +5,7 @@
    ===================================================================== */
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
 import { lineTimes, signupHtml } from "./event-info.js";
+import { liveTournaments } from "./scoring/eos2.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -19,10 +20,15 @@ const range = (a, b) => {
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
 
 export function mountNextEvent(el, kind, emptyHtml) {
-  let items = [], updates = {}, sgn = {};
+  let items = [], updates = {}, sgn = {}, eosLive = new Set(), checked = "";
+  /* also live when Eyes on Score is scoring it (even if the commissioner hasn't set it Live yet) */
+  const checkLive = () => { const t = items.filter(e => e.kind == kind && e.status == "upcoming" && e.tid && ((dparts(e.date) || 0) - Date.now()) / 864e5 <= 10).map(e => e.tid);
+    if (!t.length || t.join() == checked) return; checked = t.join(); liveTournaments(t).then(s => { eosLive = s; render(); }).catch(() => {}); };
+  setInterval(() => { checked = ""; checkLive(); }, 120e3);
   const today = () => new Date(new Date().toDateString());
   function render() {
-    const L = items.filter(e => e.kind == kind);
+    checkLive();
+    const L = items.map(e => e.status != "final" && e.tid && eosLive.has(String(e.tid)) ? { ...e, status: "live" } : e).filter(e => e.kind == kind);
     const live = L.find(e => e.status == "live");
     const next = live || L.filter(e => e.status != "final" && (dparts(e.end || e.date) || today()) >= today()).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
     if (!next) { el.innerHTML = emptyHtml; return; }

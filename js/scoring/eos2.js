@@ -64,6 +64,28 @@ export async function fetchLineTimes(id, get = eos2Get) {
     .filter(x => x.date || x.name).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
 }
 
+/* Which of these tournaments Eyes on Score is scoring right now. Uses its list of live tournaments, plus
+   each tournament's own scoreboard status: a tournament scored before its listed start date stays in
+   the "upcoming" list even while scores are coming in. */
+export async function liveTournaments(tids, get = eos2Get) {
+  const ids = new Set();
+  try {
+    for (let page = 1; page <= 3; page++) {
+      const d = await get(`/tournaments/public?status=live&page=${page}&limit=20`);
+      ((d && d.items) || []).forEach(x => (!x.source || x.source == "live") && ids.add(String(x.id)));
+      if (((d && d.items) || []).length < 20) break;
+    }
+  } catch {}
+  await Promise.all([...new Set((tids || []).map(String))].filter(t => t && !ids.has(t)).map(async t => {
+    try {
+      const d = await get(`/tournaments/${encodeURIComponent(t)}/scoreboard`);
+      const st = String((d && d.tournament && d.tournament.qualificationStatus) || "").toLowerCase();
+      if (st == "live" || st == "in_progress" || st == "active") ids.add(t);
+    } catch {}
+  }));
+  return ids;
+}
+
 /* Eyes on Score's own registration page for a tournament (new server) */
 export const eos2RegisterUrl = id => `https://www.eyesonscore.online/register/${encodeURIComponent(id)}`;
 
