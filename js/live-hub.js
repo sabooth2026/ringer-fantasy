@@ -169,7 +169,9 @@ function calItems(L, R) {
 function hubView() {
   const L = stops.filter(s => s.name && s.date);
   const live = L.filter(isLive);
-  const soon = L.filter(s => !isLive(s) && s.status != "final" && (daysFrom(lastDay(s)) ?? -1) >= 0 && (daysFrom(s.date) ?? 99) <= (s.type == "event" ? 60 : 14)).sort((a, b) => a.date.localeCompare(b.date));
+  /* Coming up: everything in the next two weeks (tournaments: 60 days), and always at least the next 2 events, however far off */
+  const ahead = L.filter(s => !isLive(s) && s.status != "final" && (daysFrom(lastDay(s)) ?? -1) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+  const soon = ahead.filter((s, i) => i < 2 || (daysFrom(s.date) ?? 99) <= (s.type == "event" ? 60 : 14));
   const done = L.filter(s => !isLive(s) && (s.status == "final" || (daysFrom(lastDay(s)) ?? 0) < 0) && (daysFrom(lastDay(s)) ?? -99) >= -21).sort((a, b) => b.date.localeCompare(a.date));
   const R = ringerEv(), rDays = R && R.dates ? daysFrom(R.dates.end) : null;
   /* "Dec 4–6, 2026" (or "Nov 30 – Dec 2, 2026"), like the date on the other cards */
@@ -186,7 +188,7 @@ function hubView() {
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).map(x => x.html);
   if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
   return searchBox() + `<section><h2>Live now</h2>${liveCards.length ? `<div class="cards">${liveCards.join("")}</div>` : `<p class="empty">Nothing is being scored right now. Live events show up here automatically as soon as scoring starts.</p>`}</section>
-    <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No events in the next two weeks. See the <a href="#calendar">calendar</a> below for what's later.</p>`}</section>
+    <section class="sec"><h2>Coming up</h2>${soon.length ? `<div class="cards">${soon.map(s => stopCard(s, false)).join("")}</div>` : `<p class="empty">No upcoming events yet. See the <a href="#calendar">calendar</a> below.</p>`}</section>
     ${(I => `<section class="sec" id="calendar"><h2>Calendar</h2>${monthHtml(I, calMonth || (calMonth = startMonth(I)))}</section>`)(calItems(L, R))}
     ${doneCards.length ? `<section class="sec"><h2>Just finished</h2><div class="cards">${doneCards.join("")}</div></section>` : ""}
     <p class="meta sec">Scores come straight from Eyes on Score and update on their own: no need to refresh.</p>`;
