@@ -8,9 +8,8 @@
 /* ---- Divisions ----------------------------------------------------
    One entry per division code. Adult codes are the bow style (BB, TR...).
    Youth codes add the age class (BB13 = 13U Barebow, BB17 = 17U Barebow).
-   Divisions are one field for men and women today. To split one later,
-   add codes such as "BBM"/"BBW" with gender:"M"/"W" and list them in the
-   event; the leaderboards follow the event's list. */
+   A division is one field for men and women unless Eyes on Score splits it
+   by gender at a Ringer Series stop: then it becomes "BBM"/"BBW" (below). */
 const BOW = {
   BB: { name: "Barebow",            short: "Barebow",     tick: "Barebow",     color: "#2c4f9e" },
   TR: { name: "Traditional",        short: "Traditional", tick: "Traditional", color: "#8a5a2b" },
@@ -26,6 +25,21 @@ for (const b of ["FC", "BH", "RC", "BB"]) for (const age of ["13", "17"]) {
   DIVISIONS[b + age] = { name: `${age}U ${v.name}`, short: `${age}U ${v.short}`, tick: `${age}U ${v.tick}`,
                          color: v.color, bow: b, age: age + "U" };
 }
+
+/* Men's and women's fields: when Eyes on Score splits a Ringer Series division by gender, archers land in
+   "BBM"/"BBW" (Barebow Men/Women; youth: "BB13M" = 13U Barebow Boys). Same colour as the mixed division. */
+for (const c of Object.keys(DIVISIONS)) {
+  const d = DIVISIONS[c], youth = d.age != "adult";
+  for (const [g, adult, kid] of [["M", "Men", "Boys"], ["W", "Women", "Girls"]]) {
+    const w = youth ? kid : adult;
+    DIVISIONS[c + g] = { ...d, name: `${d.name} ${w}`, short: `${d.short} ${w}`, tick: `${d.tick} ${w}`, gender: g, base: c };
+  }
+}
+export const baseDiv = c => (DIVISIONS[c] && DIVISIONS[c].base) || c;
+export const withGenders = L => L.flatMap(c => [c, c + "M", c + "W"]);
+/* Sort division codes by an event's list of (mixed) divisions: Barebow, Barebow Men, Barebow Women, Traditional... */
+export const divRank = divs => c => { const i = divs.indexOf(baseDiv(c)); return (i < 0 ? 999 : i) * 3 + ({ M: 1, W: 2 }[DIVISIONS[c] && DIVISIONS[c].gender] || 0); };
+export const sortDivs = (codes, divs) => { const r = divRank(divs || []); return [...codes].sort((a, b) => r(a) - r(b)); };
 
 export const ADULT_DIVS = ["BB", "TR", "FC", "BH", "RC"];
 export const YOUTH_DIVS = ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"];
@@ -96,7 +110,8 @@ export const eventForSeason = s => EVENTS[SEASON_EVENT[s]] || EVENTS["ringer-202
 export const SERIES = {
   "ringer-series-2027": {
     name: "The Ringer Series", season: "2027",
-    divisions: [...ADULT_DIVS, ...YOUTH_DIVS],
+    divisions: withGenders([...ADULT_DIVS, ...YOUTH_DIVS]),   /* mixed, plus men's and women's when a stop splits them */
+    genders: true,         /* a stop set up as Male and Female in Eyes on Score ranks men and women separately */
     countBest: 3,          /* each archer's best 3 scores count */
     ageRule: "on-the-day", /* a score counts in the age class the archer shot it in */
     round: { ends: 12, arrows: 5, total: 60 },  /* every stop shoots 12 ends of 5 arrows (60 arrows) */

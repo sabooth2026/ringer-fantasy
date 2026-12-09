@@ -19,7 +19,7 @@ const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
-                       divs: [...CFG.divisions], status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
+                       divs: CFG.divisions.filter(c => !DIVISIONS[c].gender), status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
 const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status", "showBales"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
 const LOCAL_KEY = "rfSeriesLocal";
@@ -166,7 +166,7 @@ export function createSeriesAdmin(dep) {
         ${findView()}
         <label style="margin-top:12px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url" autocomplete="off"></label>
         <p class="meta" style="margin:6px 0 0">Type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in its Eyes on Score registration page; paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
-      <fieldset><legend>Divisions at this stop</legend><div class="srchk">${CFG.divisions.map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
+      <fieldset><legend>Divisions at this stop</legend><div class="srchk">${CFG.divisions.filter(c => !DIVISIONS[c].gender).map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
       <fieldset class="srpriv"><legend>Host contact · only you can see this</legend><div class="g2">
         ${inp("hname", "Name", 'maxlength="80"')}${inp("hemail", "Email", 'type="email" maxlength="120"')}${inp("hphone", "Phone", 'type="tel" maxlength="30"')}</div>
         <label style="margin-top:10px">Notes<textarea name="notes" rows="2" maxlength="500">${esc(d.notes || "")}</textarea></label></fieldset>
@@ -293,7 +293,7 @@ export function createSeriesAdmin(dep) {
     let ok = false;
     try {
       const ev = s.provider == "eos2"
-        ? await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName })
+        ? await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName, genders: !!CFG.genders })
         : await fetchEvent({ tournamentId: s.tid, post: dep.post, mapDivision: g => matchDivision(g, s.divs || []),
                              cleanName: dep.cleanName, normName: dep.normName });
       const divs = {}; let n = 0, done = 0;

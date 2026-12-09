@@ -128,7 +128,7 @@ export function mapGroup(divisionName, bowClassName, allowed) {
 /* Options (same as eos.js): tournamentId, mapDivision (optional: (division, bowClass) -> code),
    allowed (division codes this event runs), get, cleanName, sessionCode */
 export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos2Get, cleanName = s => String(s || "").trim(),
-                                   sessionCode = () => "" }) {
+                                   sessionCode = () => "", genders = false }) {
   const d = await get(`/tournaments/${encodeURIComponent(tournamentId)}/scoreboard`);
   const t = d.tournament || {};
   const keys = (t.scoring && t.scoring.keys) || [];
@@ -136,7 +136,9 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
   const of = (+t.rounds || 1) * (+t.totalEnds || 0) * (+t.arrowsPerEnd || 0);
   const timeName = Object.fromEntries((d.times || []).map(x => [x.id, x.name]));
   const timeSlot = Object.fromEntries((d.times || []).map((x, i) => [x.id, i]));   /* shooting lines in order */
-  const map = mapDivision || ((dv, bc) => mapGroup(dv, bc, allowed || []));
+  /* genders: a group set up as Male or Female becomes its own division, "BB" -> "BBM" / "BBW" (Ringer Series) */
+  const gOf = g => { const v = String(g || "").trim(); return /^(m|male|men|man|boys?)$/i.test(v) ? "M" : /^(f|w|female|women|woman|girls?)$/i.test(v) ? "W" : ""; };
+  const map = mapDivision || ((dv, bc, gender) => { const c = mapGroup(dv, bc, allowed || []); const g = genders && c ? gOf(gender) : ""; return c && g ? c + g : c; });
   const byCode = {};
   for (const g of d.standings || []) {
     const dv = g.division && g.division.name, bc = g.bowClass && g.bowClass.name;

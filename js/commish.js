@@ -17,7 +17,7 @@ import { eosPost } from "./scoring/eos.js";
 import { createSeriesAdmin } from "./series-admin.js";
 import { createCommishAdmin } from "./commish-admin.js";
 import { fixCase } from "./archive-data.js";
-import { DIVISIONS } from "./events.js";
+import { DIVISIONS, baseDiv } from "./events.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
@@ -276,14 +276,14 @@ function infoView(cur) {
 function setPath(o, path, v) { const k = path.split("."); let t = o; for (let i = 0; i < k.length - 1; i++) { t = t[k[i]] = t[k[i]] ?? (/^\d+$/.test(k[i + 1]) ? [] : {}); } t[k[k.length - 1]] = v; }
 
 /* ---------- the archer list, from the Eyes on Score scoreboard ---------- */
-const ALL_DIVS = Object.keys(DIVISIONS);
+const ALL_DIVS = Object.keys(DIVISIONS).filter(c => !DIVISIONS[c].gender);
 const akey = n => nameKey(n);
 async function loadRoster(tid, force) {
   const r = roster[tid];
   if (!tid || (r && r.busy) || (!force && r && r.list && Date.now() - r.at < 60e3)) return;
   roster[tid] = { ...(r || {}), busy: true };
   try {
-    const ev = await eos2Event({ tournamentId: tid, allowed: ALL_DIVS, cleanName: fixCase });
+    const ev = await eos2Event({ tournamentId: tid, allowed: ALL_DIVS, cleanName: fixCase, genders: true });
     const list = ev.divisions.flatMap(d => d.qualification.map(q => ({ k: akey(q.name), name: q.name, code: d.code, time: q.time || "", bale: q.bale || "", shot: q.shot || 0, of: q.of || 0, run: q.run || 0, x: q.x })));
     roster[tid] = { at: Date.now(), list, err: "" };
   } catch (e) { roster[tid] = { ...(r || {}), at: Date.now(), err: (e && e.message) || "Couldn't load", busy: false }; }
@@ -316,7 +316,7 @@ function signupsHtml(cur) {
 
 function archersView(cur) {
   const R = rosterState(cur); if (R.none) return `<section class="cmcard"><h3>🏹 Archers</h3>${signupsHtml(cur)}${R.none}</section>`;
-  const divs = divsOf(cur), L = R.list, inEv = L.filter(a => divs.includes(a.code)), extra = L.filter(a => !divs.includes(a.code));
+  const divs = divsOf(cur), L = R.list, inEv = L.filter(a => divs.includes(baseDiv(a.code))), extra = L.filter(a => !divs.includes(baseDiv(a.code)));
   const codes = divs.filter(c => inEv.some(a => a.code == c));
   if (adiv && !codes.includes(adiv)) adiv = "";
   const q = aq.trim().toLowerCase();

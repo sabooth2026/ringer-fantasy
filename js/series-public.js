@@ -5,7 +5,7 @@
    Ringer Series tab saves; never writes anything.
    Pages: #board/BB · #calendar · #stop/<id> · #archer/<division>/<name key>
    ===================================================================== */
-import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS } from "./events.js";
+import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS, baseDiv, sortDivs } from "./events.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
@@ -49,7 +49,7 @@ async function refreshLive() {
   if ([...eosLive].join() != was && loaded) render();
   await Promise.all(L.map(async s => {
     try {
-      const ev = await eos2Event({ tournamentId: s.tid, allowed: s.divs || [] }), divs = {};
+      const ev = await eos2Event({ tournamentId: s.tid, allowed: s.divs || [], genders: !!CFG.genders }), divs = {};
       for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of, r.time || "", r.slot ?? 0]));
       liveRes[s.id] = { at: Date.now(), divs, live: true };
     } catch {}
@@ -94,7 +94,7 @@ function allScores() {
     const r = resOf(s); if (!r) continue;
     const best = {};   /* one score per stop: if an archer shot this stop more than once, keep their best */
     for (const [div, rows] of Object.entries(divsOf(r))) {
-      if (!(s.divs || []).includes(div)) continue;
+      if (!(s.divs || []).includes(baseDiv(div))) continue;   /* BBM / BBW count when the stop runs Barebow */
       for (const [name, score, x, six, shot, of] of rows) {
         if (!name || !(of > 0) || shot < of) continue;   /* only completed rounds count */
         if (ROUND && of != ROUND) continue;              /* only the series round (12 ends of 5 arrows) */
@@ -140,7 +140,11 @@ function nav(v) {
 
 let lastDiv = (() => { try { return localStorage.getItem("rfSeriesDiv") || "" } catch { return "" } })();
 function boardView(div) {
-  if (!CFG.divisions.includes(div)) div = CFG.divisions.includes(lastDiv) ? lastDiv : CFG.divisions[0];
+  /* Divisions to offer: the mixed one, or Men's and Women's where stops split it (whichever has scores) */
+  const seen = new Set(visible().flatMap(s => Object.keys(divsOf(resOf(s) || {}))));
+  const shown = list => list.filter(c => CFG.divisions.includes(c)).flatMap(c => { const g = [c + "M", c + "W"].filter(x => seen.has(x)); return g.length ? [...(seen.has(c) ? [c] : []), ...g] : [c]; });
+  const offer = [...shown(ADULT_DIVS), ...shown(YOUTH_DIVS)];
+  if (!offer.includes(div)) div = offer.includes(lastDiv) ? lastDiv : offer[0];
   lastDiv = div; try { localStorage.setItem("rfSeriesDiv", div) } catch {}
   const S = visible(), done = S.filter(s => s.status == "final").length, next = byDate(S.filter(s => s.status != "final" && dparts(s.date) >= new Date(new Date().toDateString())))[0];
   const B = board(div), anyLive = [...B.full, ...B.part].some(a => a.live);
@@ -157,7 +161,7 @@ function boardView(div) {
       <div><span class="meta">Next stop</span><b>${next ? esc(fmt(next.date, { month: "short", day: "numeric" })) : "TBA"}</b>${next ? `<span class="meta">${esc(next.name)}${place(next) ? " · " + esc(place(next)) : ""}</span>` : ""}</div>
       <div><span class="meta">Format</span><b>Best ${N}</b><span class="meta">scores count · ${ROUND || 60} arrows</span></div></div>
     <h2>${esc(DIVISIONS[div].name)}</h2>
-    <div class="divpick">${pick("ADULT", ADULT_DIVS.filter(c => CFG.divisions.includes(c)))}${pick("YOUTH", YOUTH_DIVS.filter(c => CFG.divisions.includes(c)))}</div>
+    <div class="divpick">${pick("ADULT", shown(ADULT_DIVS))}${pick("YOUTH", shown(YOUTH_DIVS))}</div>
     ${!B.full.length && !B.part.length ? `<p class="empty">No scores in ${esc(DIVISIONS[div].name)} yet. Scores appear here as stops finish.</p>`
       : (B.full.length ? table(B.full) : "")
         + (B.part.length ? `<div class="part">${B.full.length ? `<h3>Working toward ${N} scores</h3><p class="meta">These archers have fewer than ${N} scores so far. Each new round adds to their total until they have ${N}.</p>` : `<p class="meta">Nobody has ${N} scores yet, so this ranks everyone by their scores so far.</p>`}${table(B.part)}</div>` : "")}
@@ -196,7 +200,8 @@ function stopView(id) {
       ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot">${r.score}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
       ${rows.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting, placed where their pace (average so far over 60 arrows) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""}`;
   };
-  const body = (s.divs || []).map(sec).join("");
+  const here = Object.keys(D).filter(c => (s.divs || []).includes(baseDiv(c)));
+  const body = (here.length ? sortDivs(here, s.divs) : (s.divs || [])).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
     <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
     ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Big board for the range</a></p>
@@ -235,7 +240,7 @@ function tvView(id) {
   const s = visible().find(x => x.id == id);
   if (!s) return `<div class="tvmsg">That stop isn't listed. <a href="#calendar">Back to the calendar</a></div>`;
   const D = divsOf(resOf(s) || {});
-  const panels = (s.divs || []).filter(c => (D[c] || []).some(r => r[0])).map(c => {
+  const panels = sortDivs(Object.keys(D).filter(c => (s.divs || []).includes(baseDiv(c))), s.divs).filter(c => (D[c] || []).some(r => r[0])).map(c => {
     const rows = bestPerArcher(D[c].filter(r => r[0]).map(([name, score, x, six, shot, of, time, slot]) => ({ name, sc: +score || 0, x: +x || 0, shot: +shot || 0, of: +of || 0, slot: +slot || 0 })),
         { key: r => key(r.name), done: r => r.of && r.shot >= r.of, score: r => r.sc, x: r => r.x, shot: r => r.shot, slot: r => r.slot }, { open: true });   /* one score per stop */
     paceRank(rows, { score: r => r.sc, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name }).forEach((r, i) => rows[i] = r);   /* finished by score, shooters by pace */

@@ -10,7 +10,7 @@
    live connection (Socket.IO) when it's available. Nobody has to refresh.
    The 2026 Texas Ringer keeps its own live screens at /live/ringer/.
    ===================================================================== */
-import { EVENTS, SERIES, DIVISIONS, divisionCSS } from "./events.js";
+import { EVENTS, SERIES, DIVISIONS, divisionCSS, divRank } from "./events.js";
 import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
@@ -73,7 +73,7 @@ async function checkEosLive() {
 async function loadBoard(id) {
   const s = stops.find(x => x.id == id); if (!s || !s.tid) return;
   try {
-    const ev = s.provider == "eos2" ? await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [] }) : await fromPulled(s);
+    const ev = s.provider == "eos2" ? await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [], genders: s.type != "event" }) : await fromPulled(s);
     /* Ringer Series stops: one score per archer, so a second round at the same stop shows only the better one */
     if (s.type != "event") for (const dv of ev.divisions || []) dv.qualification = bestPerArcher(dv.qualification || [],
       { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0, slot: r => r.slot }, { open: true });
@@ -115,7 +115,7 @@ const prog = ev => { let shot = 0, of = 0, n = 0; for (const dv of ev.divisions)
 
 function stopCard(s, live) {
   const b = boards[s.id], ev = b && b.ev;
-  const leaders = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).slice(0, 6).map(d => {
+  const leaders = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => divRank(s.divs || [])(a.code) - divRank(s.divs || [])(c.code)).slice(0, 6).map(d => {
     const L = rank(rowsOf(d)); const t = L[0]; return t ? `<li>${tagOf(d.code)} <b>${esc(t.nm)}</b> <span>${t.run}${t.paced ? ` <small class="meta">pace ${t.pace}</small>` : ""}</span></li>` : "";
   }).join("") : "";
   const p = ev ? prog(ev) : null;
@@ -186,7 +186,7 @@ function stopView(id) {
   const s = stops.find(x => x.id == id);
   if (!s) return `<a class="back" href="#">← All live events</a><p class="empty">That event isn't listed.</p>`;
   const b = boards[id], ev = b && b.ev, live = isLive(s);
-  const divs = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)) : [];
+  const divs = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => divRank(s.divs || [])(a.code) - divRank(s.divs || [])(c.code)) : [];
   let cur = tab[id]; if (!divs.some(d => d.code == cur)) cur = tab[id] = divs[0] && divs[0].code;
   const fset = new Set(follow);
   const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
@@ -244,7 +244,7 @@ function updatesView(s) {
 function tvView(id) {
   const s = stops.find(x => x.id == id); const b = boards[id], ev = b && b.ev;
   if (!s) return `<div class="tvmsg">That event isn't listed. <a href="#">All live events</a></div>`;
-  const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => (s.divs || []).indexOf(a.code) - (s.divs || []).indexOf(c.code)).map(d => {
+  const panels = ev ? ev.divisions.filter(d => d.qualification.length).sort((a, c) => divRank(s.divs || [])(a.code) - divRank(s.divs || [])(c.code)).map(d => {
     const L = rank(rowsOf(d)), done = L.filter(r => r.of && r.shot >= r.of).length;
     return `<section class="tvp"><div class="tvph">${tagOf(d.code)}<span>${done == L.length ? "Finished" : `${done}/${L.length} finished`}</span></div>
       <ol>${L.slice(0, 7).map(r => `<li${r.shooting ? ' class="shoot"' : ""}><b class="r">${r.rk ?? "–"}</b><span class="n">${esc(r.nm)}${r.again ? `<small class="ag">${tryLabel(r.try || 2)}</small>` : ""}</span><span class="p">${r.of && r.shot < r.of ? (r.shot ? `${r.paced ? `<em>pace ${r.pace}</em> · ` : ""}${r.shot}/${r.of}` : "–") : "✓"}</span><span class="x">${r.x ?? ""}<small>×7</small></span><b class="s">${r.run}</b></li>`).join("")}</ol>
