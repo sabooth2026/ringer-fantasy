@@ -1,0 +1,306 @@
+/* =====================================================================
+   Custom scorecards (Commissioner → an event → 🖨 Scorecards)
+
+   Upload the scorecard PDF that Eyes on Score prints for a line. This
+   reads every page in the browser (no upload anywhere): archer, bale,
+   division, distance, the bale's scoring code and its QR code. It then
+   prints one Texas Ringer scorecard per archer, with a sponsor logo in
+   the bottom-right corner. "Print a blank scorecard" prints one card
+   with the archer, bale and division left empty, to fill in by hand.
+
+   The QR code is copied square-for-square from the Eyes on Score PDF,
+   so it scans exactly like theirs. The sponsor logo is kept in this
+   browser for each event.
+   ===================================================================== */
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const LOGO = new URL("../img/ringer-logo-print.png", import.meta.url).href;
+const FONTS = "https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap";
+
+/* ---------------- reading the Eyes on Score PDF ---------------- */
+
+/* Windows-1252 bytes 0x80-0x9F that differ from Latin-1 */
+const W1252 = { 0x80: "€", 0x82: "‚", 0x84: "„", 0x85: "…", 0x8a: "Š", 0x8c: "Œ", 0x8e: "Ž", 0x91: "‘", 0x92: "’", 0x93: "“", 0x94: "”", 0x95: "•", 0x96: "–", 0x97: "—", 0x99: "™", 0x9a: "š", 0x9c: "œ", 0x9e: "ž", 0x9f: "Ÿ" };
+const winAnsi = bytes => bytes.map(b => W1252[b] || String.fromCharCode(b)).join("");
+
+async function inflate(u8) {
+  const ds = new DecompressionStream("deflate");
+  const out = await new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer();
+  return new Uint8Array(out);
+}
+
+/* The raw bytes of object `n`'s stream, inflated if it is FlateDecode */
+async function objStream(u8, s, n) {
+  const m = new RegExp(`(^|[^0-9])${n} 0 obj`).exec(s); if (!m) return null;
+  const at = m.index + m[0].length, st = s.indexOf("stream", at), dict = s.slice(at, st);
+  if (st < 0) return null;
+  let a = st + 6; if (s[a] == "\r") a++; if (s[a] == "\n") a++;
+  let b = s.indexOf("endstream", a); if (s[b - 1] == "\n") b--; if (s[b - 1] == "\r") b--;
+  const raw = u8.slice(a, b);
+  return /FlateDecode/.test(dict) ? inflate(raw) : raw;
+}
+
+/* Content streams of every page, in page order */
+async function pageStreams(u8) {
+  const s = new TextDecoder("latin1").decode(u8);
+  const kids = /\/Type\s*\/Pages[\s\S]*?\/Kids\s*\[([^\]]*)\]/.exec(s);
+  const pages = kids ? [...kids[1].matchAll(/(\d+)\s+0\s+R/g)].map(x => +x[1]) : [];
+  const out = [];
+  for (const p of pages) {
+    const m = new RegExp(`(^|[^0-9])${p} 0 obj([\\s\\S]*?)endobj`).exec(s); if (!m) continue;
+    const c = /\/Contents\s*(\d+)\s+0\s+R/.exec(m[2]) || /\/Contents\s*\[\s*(\d+)\s+0\s+R/.exec(m[2]);
+    const st = c && await objStream(u8, s, +c[1]);
+    if (st) out.push(new TextDecoder("latin1").decode(st));
+  }
+  return out;
+}
+
+/* Text lines of one page (top to bottom), from its content stream */
+function pageLines(cs) {
+  const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3],
+                         a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+  const toks = cs.match(/<[0-9A-Fa-f\s]*>|\((?:\\.|[^\\)])*\)|\[|\]|\/[^\s\/\[\]<>()]+|[-+]?\d*\.?\d+|[A-Za-z'"*]+/g) || [];
+  let ctm = [1, 0, 0, 1, 0, 0], tm = [1, 0, 0, 1, 0, 0], tlm = tm; const stack = [], ops = [], runs = [];
+  let arr = null;
+  const str = t => t[0] == "<" ? winAnsi((t.slice(1, -1).replace(/\s/g, "").match(/../g) || []).map(h => parseInt(h, 16)))
+    : t.slice(1, -1).replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, e) => ({ n: "\n", r: "\r", t: "\t", b: "", f: "" }[e] ?? (/\d/.test(e) ? String.fromCharCode(parseInt(e, 8)) : e)));
+  const emit = text => { if (!text) return; const p = mul(tm, ctm); runs.push({ x: p[4], y: p[5], text }); };
+  for (const t of toks) {
+    if (t == "[") { arr = []; continue; }
+    if (t == "]") { ops.push(arr); arr = null; continue; }
+    if (arr) { arr.push(t); continue; }
+    if (/^[-+]?\d*\.?\d+$/.test(t) || t[0] == "/" || t[0] == "<" || t[0] == "(") { ops.push(t); continue; }
+    const n = k => ops.slice(-k).map(Number);
+    switch (t) {
+      case "q": stack.push(ctm); break;
+      case "Q": ctm = stack.pop() || [1, 0, 0, 1, 0, 0]; break;
+      case "cm": ctm = mul(n(6), ctm); break;
+      case "BT": tm = tlm = [1, 0, 0, 1, 0, 0]; break;
+      case "Tm": tm = tlm = n(6); break;
+      case "Td": case "TD": { const [x, y] = n(2); tlm = mul([1, 0, 0, 1, x, y], tlm); tm = tlm; break; }
+      case "Tj": case "'": case '"': emit(str(ops[ops.length - 1] || "()")); break;
+      case "TJ": { const a = ops[ops.length - 1]; if (Array.isArray(a)) emit(a.filter(x => x[0] == "<" || x[0] == "(").map(str).join("")); break; }
+    }
+    ops.length = 0;
+  }
+  /* group runs into lines by height on the page, left to right */
+  const lines = [];
+  for (const r of runs.sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const L = lines.find(l => Math.abs(l.y - r.y) < 2);
+    L ? L.runs.push(r) : lines.push({ y: r.y, runs: [r] });
+  }
+  return lines.sort((a, b) => b.y - a.y).map(l => l.runs.sort((a, b) => a.x - b.x).map(r => r.text).join("").replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+/* The QR code as an SVG path, copied from the page's drawing (a grid of filled squares) */
+function pageQr(cs) {
+  const m = /([\d.]+) 0 0 \1 0 0 cm\s+q\s+\/DeviceRGB cs\s+0 0 0 scn\s+([\d.\sml h]+?)\s+f\b/.exec(cs);
+  if (!m) return null;
+  let max = 0;
+  const d = m[2].trim().split(/\s+/).reduce((acc, tok, i, A) => {
+    if (tok == "m" || tok == "l") { const x = +A[i - 2], y = +A[i - 1]; max = Math.max(max, x, y); acc.push(`${tok == "m" ? "M" : "L"}${x} ${y}`); }
+    else if (tok == "h") acc.push("Z");
+    return acc;
+  }, []).join("");
+  return max ? { d, size: max } : null;
+}
+
+export async function readEosPdf(file) {
+  const u8 = new Uint8Array(await file.arrayBuffer());
+  if (new TextDecoder("latin1").decode(u8.slice(0, 5)) != "%PDF-") throw new Error("That file isn't a PDF.");
+  const pages = await pageStreams(u8);
+  if (!pages.length) throw new Error("Couldn't read any pages from that PDF.");
+  /* the line comes from the file name Eyes on Score gives it: "...-Saturday-10am-scorecards.pdf" */
+  const fm = /-([A-Za-z]+day)-(\d{1,2}(?:-\d{2})?(?:am|pm))-scorecards/i.exec(file.name || "");
+  const line = fm ? `${fm[1]} ${fm[2].replace("-", ":")}` : "";
+  const cards = [];
+  for (const cs of pages) {
+    const L = pageLines(cs);
+    const who = L.map(l => /^(.+?)\s+[—–-]\s+Bale\s+(\S+)$/.exec(l)).find(Boolean);
+    if (!who) continue;
+    const divLine = L.find(l => l.includes("·") && /\d+\s*m\b|yd/i.test(l)) || L.find(l => l.includes("·")) || "";
+    const parts = divLine.split("·").map(x => x.trim()).filter(Boolean);
+    const dist = parts.find(p => /^\d+\s*(m|yd|yds|yards)$/i.test(p)) || "";
+    const division = parts.filter(p => p != dist).join(" ");
+    const scanAt = L.findIndex(l => /^scan to score$/i.test(l));
+    const code = (scanAt > 0 ? L[scanAt - 1] : "").replace(/\s/g, "");
+    cards.push({ title: L[0] || "", name: who[1].trim(), bale: who[2], division, dist, code: /^[A-Z0-9]{4,10}$/.test(code) ? code : "", qr: pageQr(cs), line });
+  }
+  if (!cards.length) throw new Error("That PDF doesn't look like an Eyes on Score scorecard file.");
+  return cards;
+}
+
+/* ---------------- the printed card ---------------- */
+
+const css = () => {
+  if (document.getElementById("sccss")) return;
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = FONTS; document.head.appendChild(l);
+  const st = document.createElement("style"); st.id = "sccss";
+  st.textContent = `
+#scprint{display:none}
+.sctab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+.sctab th,.sctab td{text-align:left;padding:6px 8px;border-bottom:1px solid #2a2a30}
+.sctab th{font-size:12px;letter-spacing:1px;color:#9a9aa2}
+.scspon{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}
+.scspon img{max-width:200px;max-height:64px;background:#fff;border-radius:6px;padding:4px}
+.scfile{position:relative;overflow:hidden}.scfile input{position:absolute;inset:0;opacity:0;cursor:pointer}
+@media print{
+  @page{size:letter;margin:0}
+  html.scprinting body>*:not(#scprint){display:none!important}
+  html.scprinting,html.scprinting body{background:#fff!important;margin:0!important;padding:0!important}
+  html.scprinting #scprint{display:block}
+}
+#scprint .card{width:8.5in;height:11in;box-sizing:border-box;padding:.42in .5in .4in;position:relative;background:#fff;color:#111;font-family:Inter,Arial,sans-serif;display:flex;flex-direction:column;gap:10pt;page-break-after:always;break-after:page;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#scprint .card:last-child{page-break-after:auto;break-after:auto}
+#scprint .flag{position:absolute;left:0;right:0;top:0;height:6pt;display:flex}#scprint .flag i{flex:1}
+#scprint .hd{display:flex;align-items:center;gap:12pt}
+#scprint .hd .logo{width:72pt;height:auto;flex:none}
+#scprint .ttl{flex:1;min-width:0}
+#scprint .k{font-size:9pt;font-weight:800;letter-spacing:2.5pt;color:#c40000}
+#scprint h1{margin:1pt 0 0;font-family:Anton,Impact,sans-serif;font-weight:400;font-size:27pt;line-height:1.05;text-transform:uppercase}
+#scprint .sub{font-size:9.5pt;color:#333;margin-top:2pt}
+#scprint .qr{flex:none;text-align:center;border:1.2pt solid #111;border-radius:7pt;padding:5pt 7pt 4pt;width:76pt;box-sizing:border-box}
+#scprint .qr svg{width:60pt;height:60pt;display:block;margin:0 auto}
+#scprint .qr .code{font-family:"Courier New",monospace;font-weight:700;font-size:11pt;letter-spacing:2pt;margin-top:3pt}
+#scprint .qr .cap{font-size:7.5pt;color:#444}
+#scprint .qr .blank{height:60pt;border:1pt dashed #999;border-radius:4pt;display:flex;align-items:center;justify-content:center;font-size:7.5pt;color:#666}
+#scprint .who{display:flex;border:1.5pt solid #111;border-radius:7pt;overflow:hidden}
+#scprint .who>div{padding:7pt 11pt;display:flex;flex-direction:column;justify-content:center}
+#scprint .who .lb{font-size:7.5pt;font-weight:700;letter-spacing:1.5pt;color:#444}
+#scprint .who .nm{flex:1;min-height:40pt}
+#scprint .who .nm b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:24pt;line-height:1.1;text-transform:uppercase}
+#scprint .who .dv{width:150pt;border-left:1.5pt solid #111}
+#scprint .who .dv b{font-size:14pt;line-height:1.2}
+#scprint .who .bl{width:78pt;background:#111;color:#fff;align-items:center}
+#scprint .who .bl .lb{color:#ffc72c}
+#scprint .card.empty .who .bl{background:#fff;color:#111;border-left:1.5pt solid #111}#scprint .card.empty .who .bl .lb{color:#444}
+#scprint .card.empty .who>div{min-height:46pt;justify-content:flex-start}
+#scprint .who .bl b{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:32pt;line-height:1}
+#scprint .rule{display:flex;justify-content:space-between;font-size:8.5pt;color:#222;gap:10pt}
+#scprint table.grid{width:100%;border-collapse:collapse;table-layout:fixed}
+#scprint .grid th{height:20pt;font-size:8pt;font-weight:700;letter-spacing:1pt;text-transform:uppercase;border:1pt solid #111;background:#ececec;text-align:center;padding:0}
+#scprint .grid th.run{background:#111;color:#fff}#scprint .grid th.sv{background:#fff3cc}
+#scprint .grid td{height:25.5pt;border:.75pt solid #999;padding:0}
+#scprint .grid td.e{border:1pt solid #111;text-align:center;font-weight:700;font-size:10.5pt;background:#f3f3f3}
+#scprint .grid td.a5{border-right:1.5pt solid #111}
+#scprint .grid td.run{border-left:1.5pt solid #111;border-right:1.5pt solid #111}
+#scprint .grid tr.half td{border-bottom:2pt solid #111}
+#scprint .tot{display:flex;gap:9pt}
+#scprint .tot>div{border:1.5pt solid #111;border-radius:7pt;padding:5pt 10pt;height:52pt;box-sizing:border-box}
+#scprint .tot .t{flex:2;border-width:2pt}#scprint .tot .s{flex:1}#scprint .tot .sv{background:#fff3cc}
+#scprint .tot b{font-size:8pt;font-weight:800;letter-spacing:1.5pt;display:block}#scprint .tot small{font-size:7.5pt;color:#444}
+#scprint .sig{display:flex;gap:30pt;margin-top:12pt}
+#scprint .sig div{flex:1;border-top:1pt solid #111;padding-top:3pt;font-size:8.5pt;color:#333}
+#scprint .ft{margin-top:auto;display:flex;align-items:flex-end;gap:12pt;border-top:.75pt solid #bbb;padding-top:7pt}
+#scprint .ft .msg{flex:1;font-size:8.5pt;line-height:1.4}
+#scprint .ft .sp{width:150pt;height:48pt;display:flex;align-items:center;justify-content:flex-end}
+#scprint .ft .sp img{max-width:150pt;max-height:48pt;object-fit:contain}
+#scprint .fill{display:inline-block;min-width:120pt;border-bottom:1pt solid #111;height:14pt}`;
+  document.head.appendChild(st);
+};
+
+function cardHtml(c, ev, sponsor) {
+  const m = /^\s*(\d{4})\s+(?:the\s+)?Ringer Series\s*[-–—:·]\s*(.+)$/i.exec(ev.title || c.title || "");
+  const kicker = m ? `THE RINGER SERIES · ${m[1]}` : ev.kicker || "";
+  const big = m ? m[2] : (ev.title || c.title || "");
+  const sub = [ev.date, c.line ? `${c.line} line` : "", "12 ends × 5 arrows", c.dist].filter(Boolean).map(esc).join(" · ");
+  const qr = c.qr ? `<svg viewBox="0 0 ${c.qr.size} ${c.qr.size}" shape-rendering="crispEdges" role="img" aria-label="Scoring QR code"><path d="${c.qr.d}" fill="#000"/></svg>` : `<div class="blank">Scoring code</div>`;
+  const rows = Array.from({ length: 12 }, (_, i) => `<tr${i == 5 ? ' class="half"' : ""}><td class="e">${i + 1}</td><td></td><td></td><td></td><td></td><td class="a5"></td><td></td><td class="run"></td><td></td><td></td></tr>`).join("");
+  return `<section class="card${c.name ? "" : " empty"}">
+    <div class="flag" aria-hidden="true"><i style="background:#1f3f8f"></i><i style="background:#fff;border-bottom:.75pt solid #ccc"></i><i style="background:#e70000"></i></div>
+    <div class="hd"><img class="logo" src="${LOGO}" alt="Texas Ringer"><div class="ttl">${kicker ? `<div class="k">${esc(kicker)}</div>` : ""}<h1>${esc(big)}</h1><div class="sub">${sub}</div></div>
+      <div class="qr">${qr}<div class="code">${c.code ? esc(c.code) : "&nbsp;"}</div><div class="cap">${c.code ? "Scan to score" : "Write in code"}</div></div></div>
+    <div class="who"><div class="nm"><span class="lb">ARCHER</span><b>${c.name ? esc(c.name) : "&nbsp;"}</b></div><div class="dv"><span class="lb">DIVISION</span><b>${c.division ? esc(c.division) : "&nbsp;"}</b></div><div class="bl"><span class="lb">BALE</span><b>${c.bale ? esc(c.bale) : "&nbsp;"}</b></div></div>
+    <div class="rule"><span>Score each arrow <b>7 · 6 · 5 · 4 · 3 · 2 · 1</b> or <b>M</b> for a miss, highest to lowest.</span><span>Tiebreak: most 7s, then most 6s</span></div>
+    <table class="grid"><thead><tr><th style="width:34pt">End</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th style="width:52pt">End</th><th class="run" style="width:58pt">Running</th><th class="sv" style="width:36pt">7s</th><th style="width:36pt">6s</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="tot"><div class="t"><b>TOTAL SCORE</b><small>out of 420</small></div><div class="s sv"><b>7s</b></div><div class="s"><b>6s</b></div></div>
+    <div class="sig"><div>Archer signature</div><div>Scorer signature</div></div>
+    <div class="ft"><div class="msg"><b>Live scores: texasringer.live</b><br>${m ? "Your best 3 stops count toward the series standings." : "Follow every arrow live on the big board."}</div><div class="sp">${sponsor ? `<img src="${sponsor}" alt="Sponsor">` : ""}</div></div>
+  </section>`;
+}
+
+async function printCards(cards, ev, sponsor) {
+  css();
+  let box = document.getElementById("scprint");
+  if (!box) { box = document.createElement("div"); box.id = "scprint"; document.body.appendChild(box); }
+  box.innerHTML = cards.map(c => cardHtml(c, ev, sponsor)).join("");
+  /* wait for the logo, sponsor and fonts so the first page isn't printed blank */
+  await Promise.all([...box.querySelectorAll("img")].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]); } catch {}
+  document.documentElement.classList.add("scprinting");
+  const done = () => { document.documentElement.classList.remove("scprinting"); removeEventListener("afterprint", done); };
+  addEventListener("afterprint", done);
+  setTimeout(() => print(), 60);
+}
+
+/* ---------------- the Commissioner tab ---------------- */
+
+const S = { key: "", cards: null, file: "", err: "", busy: false, msg: "" };
+let rerender = () => {};
+const SP = key => "rfScSponsor:" + key;
+const getSponsor = key => { try { return localStorage.getItem(SP(key)) || ""; } catch { return ""; } };
+
+/* Shrink an uploaded logo so it fits in the browser's storage and prints crisply */
+function shrinkImage(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onerror = () => rej(new Error("Couldn't read that image."));
+    r.onload = () => { const im = new Image(); im.onerror = () => rej(new Error("That file isn't an image the browser can open."));
+      im.onload = () => { const k = Math.min(1, 900 / im.width, 320 / im.height), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/png")); };
+      im.src = r.result; };
+    r.readAsDataURL(file);
+  });
+}
+
+/* ev: { key, title, date, kicker } for the event that's open */
+let curEv = null;
+export function scorecardsView(ev) {
+  css(); curEv = ev;
+  if (S.key != ev.key) Object.assign(S, { key: ev.key, cards: null, file: "", err: "", msg: "" });
+  const sp = getSponsor(ev.key), C = S.cards;
+  const list = C ? [...C].sort((a, b) => String(a.bale).localeCompare(String(b.bale), undefined, { numeric: true })) : [];
+  return `<section class="cmcard"><h3>🖨 Scorecards</h3>
+    <p>Print Texas Ringer scorecards from the scorecard PDF Eyes on Score makes for each line. Each card keeps the bale's <b>Scan to score</b> QR code, so archers score the same way.</p>
+    <div class="row"><label class="btn scfile">${S.busy ? "Reading…" : C ? "Upload a different PDF" : "Upload Eyes on Score scorecard PDF"}<input type="file" id="scpdf" accept="application/pdf,.pdf" aria-label="Eyes on Score scorecard PDF"></label>
+      ${C ? `<button class="btn" data-sc="print">Print ${C.length} scorecard${C.length == 1 ? "" : "s"}</button>` : ""}</div>
+    ${S.err ? `<p class="bad">${esc(S.err)}</p>` : ""}
+    ${C ? `<p class="meta">${esc(S.file)}${C[0].line ? ` · ${esc(C[0].line)} line` : ""} · ${C.length} archer${C.length == 1 ? "" : "s"}${C.some(c => !c.code) ? " · ⚠ some cards have no scoring code" : ""}</p>
+      <table class="sctab"><thead><tr><th>Bale</th><th>Archer</th><th>Division</th><th>Code</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.bale)}</b></td><td>${esc(c.name)}</td><td>${esc(c.division)}${c.dist ? ` · ${esc(c.dist)}` : ""}</td><td>${c.code ? `<code>${esc(c.code)}</code>` : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
+    <h4 style="margin:18px 0 4px">Sponsor (bottom-right corner)</h4>
+    <div class="scspon">${sp ? `<img src="${sp}" alt="Sponsor logo">` : `<span class="meta">No sponsor logo yet.</span>`}
+      <label class="btn ghost scfile">${sp ? "Change logo" : "Upload sponsor logo"}<input type="file" id="scsponsor" accept="image/*" aria-label="Sponsor logo"></label>
+      ${sp ? `<button class="btn ghost" data-sc="nosponsor">Remove</button>` : ""}</div>
+    <p class="meta">Saved in this browser for this event. A PNG with a clear background prints best.</p>
+    <h4 style="margin:18px 0 4px">Blank scorecard</h4>
+    <p class="meta">One card with the archer, division, bale and code left empty, to fill in by hand. Print as many copies as you need.</p>
+    <div class="row"><button class="btn ghost" data-sc="blank">Print a blank scorecard</button></div>
+    ${S.msg ? `<p class="meta">${esc(S.msg)}</p>` : ""}
+  </section>`;
+}
+
+export function initScorecards(render) {
+  rerender = render;
+  document.addEventListener("change", async e => {
+    const t = e.target; if (!curEv) return;
+    if (t.id == "scpdf" && t.files && t.files[0]) {
+      const f = t.files[0]; Object.assign(S, { busy: true, err: "", msg: "" }); rerender(true);
+      try { S.cards = await readEosPdf(f); S.file = f.name; }
+      catch (er) { S.err = (er && er.message) || "Couldn't read that PDF."; }
+      S.busy = false; rerender(true);
+    }
+    if (t.id == "scsponsor" && t.files && t.files[0]) {
+      try { const url = await shrinkImage(t.files[0]); localStorage.setItem(SP(curEv.key), url); S.msg = "Sponsor logo saved."; }
+      catch (er) { S.msg = (er && er.message) || "Couldn't save that logo. Try a smaller image."; }
+      rerender(true);
+    }
+  });
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-sc]"); if (!b || !curEv) return;
+    const a = b.dataset.sc, sp = getSponsor(curEv.key);
+    if (a == "print" && S.cards) printCards([...S.cards].sort((x, y) => String(x.bale).localeCompare(String(y.bale), undefined, { numeric: true })), curEv, sp);
+    if (a == "blank") printCards([{ name: "", bale: "", division: "", dist: "", code: "", qr: null, line: "" }], curEv, sp);
+    if (a == "nosponsor") { try { localStorage.removeItem(SP(curEv.key)); } catch {} S.msg = ""; rerender(true); }
+  });
+}

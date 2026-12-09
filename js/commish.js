@@ -22,6 +22,7 @@ import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-i
 import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
 import { createFantasyAdmin } from "./fantasy-admin.js";
+import { scorecardsView, initScorecards } from "./scorecards.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -373,6 +374,15 @@ function fantasyView(cur) {
   return FZ.view(fzEv(cur), L && L[0] ? { date: L[0].date, time: L[0].time } : null);
 }
 
+/* 🖨 Scorecards: custom cards from the Eyes on Score scorecard PDF (js/scorecards.js) */
+function cardsView(cur) {
+  const x = cur.type == "stop" ? cur.s : cur.e;
+  return scorecardsView({ key: keyOf(cur), title: x.name || cur.label,
+    date: cur.type == "stop" ? fmtDate(x.date) : fmtRange(x.start, x.end),
+    kicker: cur.type == "stop" ? "THE RINGER SERIES" : (EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase() });
+}
+initScorecards(force => render(force));
+
 function soonView(what) {
   const T = { info: ["📅 Event info", "Schedule (shooting times from Eyes on Score plus your own items), payouts if the event has any, and sponsors."],
     archers: ["🏹 Archers", "The archer list and results from Eyes on Score, with hand-entry tools as a backup."],
@@ -390,12 +400,12 @@ function eventsView() {
   if (cur.type == "legacy") body = `<section class="cmcard"><h3>${esc(LEGACY.name)}</h3><p>This event used the old Eyes on Score server, so its event-day tools, check-in, fantasy and prizes stay in the old Commissioner screen.</p><div class="row"><a class="btn" href="${ROOT}fantasy/#commish">Open the 2026 Commissioner screen</a><a class="btn ghost" href="${ROOT}live/ringer/#bigboard" target="_blank" rel="noopener">Big board</a></div></section>`;
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
