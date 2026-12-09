@@ -80,15 +80,22 @@ export function bestPerArcher(rows, f, opt = {}) {
   }
   if (!opt.open) return [...m.values()];
   /* open: also list a round that's still to shoot or in progress for an archer whose shown round is
-     finished, marked again: true. Once it's finished, only the better of the two shows. */
+     finished. It's marked try: 2, 3, … (its place among the archer's rounds at this stop, by shooting
+     line when f.slot is given). Once it's finished, only the archer's best round shows. */
+  const slot = r => (f.slot ? +f.slot(r) || 0 : 0), tries = new Map();
+  rows.forEach((r, i) => { const k = f.key(r); (tries.get(k) || tries.set(k, []).get(k)).push([slot(r), i, r]); });
+  const nth = (k, r) => tries.get(k).sort((a, b) => a[0] - b[0] || a[1] - b[1]).findIndex(t => t[2] === r) + 1;
   const open = new Map();
   for (const r of rows) {
     const k = f.key(r), best = m.get(k);
     if (f.done(r) || best === r || !f.done(best)) continue;
     const o = open.get(k);
-    if (!o || (f.shot(r) - f.shot(o) || f.score(r) - f.score(o)) > 0) open.set(k, r);
+    if (!o || (f.shot(r) - f.shot(o) || f.score(r) - f.score(o) || slot(o) - slot(r)) > 0) open.set(k, r);
   }
-  return [...m.values(), ...[...open.values()].map(r => Object.assign(r, { again: true }))];
+  return [...m.values(), ...[...open.entries()].map(([k, r]) => Object.assign(r, { again: true, try: nth(k, r) }))];
+}
+/* "2nd Try", "3rd Try", … */
+export const tryLabel = n => { const v = n % 100, s = v >= 11 && v <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"; return `${n}${s} Try`;
 }
 
 /* Live ranking: one list per division. A finished archer is placed by their final score. An archer

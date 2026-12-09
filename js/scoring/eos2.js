@@ -135,6 +135,7 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
   const top = keys[0], second = keys[1];               /* "7" and "6" at the Ringer */
   const of = (+t.rounds || 1) * (+t.totalEnds || 0) * (+t.arrowsPerEnd || 0);
   const timeName = Object.fromEntries((d.times || []).map(x => [x.id, x.name]));
+  const timeSlot = Object.fromEntries((d.times || []).map((x, i) => [x.id, i]));   /* shooting lines in order */
   const map = mapDivision || ((dv, bc) => mapGroup(dv, bc, allowed || []));
   const byCode = {};
   for (const g of d.standings || []) {
@@ -155,7 +156,7 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
         score: done ? +a.totalScore || 0 : 0, run: +a.totalScore || 0,
         x: top != null ? arrows.filter(v => String(v) == top).length : null,       /* 7s */
         six: second != null ? arrows.filter(v => String(v) == second).length : null, /* 6s */
-        shot, of, bale: a.bale || "", tc: sessionCode(timeName[a.timeId] || ""), time: timeName[a.timeId] || "",
+        shot, of, bale: a.bale || "", tc: sessionCode(timeName[a.timeId] || ""), time: timeName[a.timeId] || "", slot: timeSlot[a.timeId] ?? 0,
         sid: String(a.id || ""), tid: String(t.id || tournamentId)
       });
     }
