@@ -12,7 +12,8 @@ import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 import { watchPhotos, photoFor } from "./photos.js";
-import { watchTargets, targetsBox, TARGETS_CSS } from "./targets.js";
+import { watchTargets, targetsBox, initTargetOrder, TARGETS_CSS } from "./targets.js";
+import { watchMail } from "./mail.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -64,7 +65,7 @@ async function refreshLive() {
 }
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS; document.head.appendChild(st); } catch {}
-let FB = null, PH = {}, TG = null;   /* TG: who to order the official targets from */
+let FB = null, PH = {}, TG = null, MAIL = "";   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
@@ -82,6 +83,7 @@ async function start() {
     FB = { fs, db };
     watchPhotos(fs, db, m => { PH = m; if (loaded) render(); });
     watchTargets(fs, db, SID, t => { TG = t; if (loaded) render(); });
+    watchMail(fs, db, SID, u => { MAIL = u; if (loaded) render(); });
     let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
@@ -295,6 +297,7 @@ document.addEventListener("click", e => {
   const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
 });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
-initHostRequest({ getDb: () => FB, rerender: () => render() });
+initHostRequest({ getDb: () => FB, getMail: () => MAIL, rerender: () => render() });
+initTargetOrder({ getMail: () => MAIL, rerender: () => render() });
 nav(route().v);
 start();

@@ -5,6 +5,7 @@
    Commissioner page lists them on the Ringer Series tab.
    ===================================================================== */
 import { targetsBox } from "./targets.js";
+import { sendMail } from "./mail.js";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -59,16 +60,16 @@ export function hostRequestView(tg) {
         <label>Email<input name="email" type="email" value="${esc(d.email)}" maxlength="120" autocomplete="email"></label>
         <label>Phone<input name="phone" type="tel" value="${esc(d.phone)}" maxlength="30" autocomplete="tel"></label>
         <label>City and state<input name="city" value="${esc(d.city)}" maxlength="80" placeholder="e.g. Austin, TX"></label>
-        <label>Website or Facebook <i>(optional)</i><input name="web" value="${esc(d.web)}" maxlength="200"></label></div>
+        <label><span>Website or Facebook <i>(optional)</i></span><input name="web" value="${esc(d.web)}" maxlength="200"></label></div>
       ${d.kind == "info" ? "" : `<h3>Your range</h3>
       <div class="g2"><label>Number of bales<input name="bales" type="number" min="1" max="200" inputmode="numeric" value="${esc(d.bales)}"></label>
         <label>Archers per bale<select name="perBale">${["", "2", "3", "4", "5+"].map(v => `<option value="${v}"${d.perBale == v ? " selected" : ""}>${v || "Choose"}</option>`).join("")}</select></label>
-        <label>Requested dates <i>(optional)</i><input name="dates" value="${esc(d.dates)}" maxlength="200" placeholder="e.g. a Saturday in March"></label>
-        <label>Shooting lines you could run in a day <i>(optional)</i><input name="lines" value="${esc(d.lines)}" maxlength="120" placeholder="e.g. 10am, 1pm, 4pm"></label></div>
+        <label><span>Requested dates <i>(optional)</i></span><input name="dates" value="${esc(d.dates)}" maxlength="200" placeholder="e.g. a Saturday in March"></label>
+        <label><span>Shooting lines you could run in a day <i>(optional)</i></span><input name="lines" value="${esc(d.lines)}" maxlength="120" placeholder="e.g. 10am, 1pm, 4pm"></label></div>
       <div class="g2"><div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Indoor range that can shoot 18 meters?</div><div class="opts">${opt("indoor", "yes", "Yes", d.indoor)}${opt("indoor", "no", "No", d.indoor)}${opt("indoor", "unsure", "Not sure", d.indoor)}</div></div>
         <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Have you hosted a tournament before?</div><div class="opts">${opt("hosted", "yes", "Yes", d.hosted)}${opt("hosted", "no", "Not yet", d.hosted)}</div></div>
         <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Do you carry liability insurance?</div><div class="opts">${opt("insured", "yes", "Yes", d.insured)}${opt("insured", "no", "No", d.insured)}${opt("insured", "unsure", "Not sure", d.insured)}</div></div></div>`}
-      <label>${d.kind == "info" ? "Your question" : "Anything else? Questions, food trucks, vendors, parking, your league nights…"} ${d.kind == "info" ? "" : "<i>(optional)</i>"}<textarea name="notes" maxlength="2000">${esc(d.notes)}</textarea></label>
+      <label><span>${d.kind == "info" ? "Your question" : "Anything else? Questions, food trucks, vendors, parking, your league nights…"} ${d.kind == "info" ? "" : "<i>(optional)</i>"}</span><textarea name="notes" maxlength="2000">${esc(d.notes)}</textarea></label>
       <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website2" tabindex="-1" autocomplete="off"></label></div>
       ${err ? `<p class="bad">${esc(err)}</p>` : ""}
       <div><button class="hbtn" data-hr="send"${busy ? " disabled" : ""}>${busy ? "Sending…" : d.kind == "info" ? "Send my question" : "Send my host request"}</button></div>
@@ -110,7 +111,8 @@ export function initHostRequest(dep) {
       bales: info ? 0 : Math.round(+d.bales || 0), perBale: info ? "" : t(d.perBale), dates: info ? "" : t(d.dates), lines: info ? "" : t(d.lines),
       indoor: info ? "" : t(d.indoor), hosted: info ? "" : t(d.hosted), insured: info ? "" : t(d.insured), notes: t(d.notes), status: "new", at: c.fs.serverTimestamp() };
     busy = true; dep.rerender();
-    try { await c.fs.addDoc(c.fs.collection(c.db, "hostRequests"), rec); sent = rec; draft = { kind: "host" }; err = ""; scrollTo(0, 0); }
+    try { await c.fs.addDoc(c.fs.collection(c.db, "hostRequests"), rec); sent = rec; draft = { kind: "host" }; err = ""; scrollTo(0, 0);
+      const mail = dep.getMail && dep.getMail(); if (mail) { const { at, status, ...request } = rec; sendMail(mail, "hostRequest", { request }); }   /* alert the commissioner */ }
     catch (x) { err = x && x.code == "permission-denied" ? "Sorry, your request couldn't be sent. Please try again later." : "Couldn't send. Check your connection and try again."; }
     busy = false; dep.rerender();
   });

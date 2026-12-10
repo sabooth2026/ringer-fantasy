@@ -26,6 +26,7 @@ import { scorecardsView, initScorecards } from "./scorecards.js";
 import { createHostAdmin } from "./host-admin.js";
 import { createPhotoAdmin } from "./photo-admin.js";
 import { createTargetsAdmin } from "./targets.js";
+import { createMailAdmin } from "./mail-admin.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -106,6 +107,7 @@ function watch() {
   HA.watch(subs);
   PA.watch(subs);
   TA.watch(subs);
+  MA.watch(subs);
   subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
@@ -147,7 +149,8 @@ const errText = e => e && e.code == "permission-denied" ? "The database refused.
 let SA_ = null, CA_ = null;
 const shared = () => mode == "fb";
 const SA = () => SA_ || (SA_ = createSeriesAdmin({ get: () => ({ fs, db, isAdmin, shared: shared() }), esc, toast, post: p => eosPost(p), cleanName: fixCase, normName: nameKey, rerender: () => { if (section == "series") render(); } }));
-const HA = createHostAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, root: ROOT, fmtDate: d => fmtDate(d), seriesId: SID, rerender: f => render(f) });
+const HA = createHostAdmin({ get: () => ({ fs, db, user, mode }), mailUrl: () => MA.get(), esc, toast, root: ROOT, fmtDate: d => fmtDate(d), seriesId: SID, rerender: f => render(f) });
+const MA = createMailAdmin({ get: () => ({ fs, db, mode }), esc, toast, root: ROOT, seriesId: SID, rerender: f => render(f) });
 const TA = createTargetsAdmin({ get: () => ({ fs, db, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const PA = createPhotoAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared: shared() }), esc, toast, owner: OWNER, configEmails: CONFIG_EMAILS, rerender: () => { if (section == "admins") render(); } }));
@@ -460,7 +463,7 @@ let pending = false;
 function seriesTabs() {
   const n = HA.newRequests();
   const bar = `<div class="cmtabs" role="tablist">${STABS.map(([k, l]) => `<button role="tab" class="${stab == k ? "on" : ""}" aria-selected="${stab == k}" data-a="stab" data-k="${k}">${l}${k == "requests" && n ? ` · ${n}` : ""}</button>`).join("")}</div>`;
-  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : `<section class="cmcard">${SA().view()}</section>${TA.view()}`;
+  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;
   return bar + (body || `<section class="cmcard"><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`);
 }
 function render(force) {
@@ -553,6 +556,7 @@ async function act(a, b) {
   if (a.startsWith("ha") && await HA.act(a, b, cur && cur.type == "stop" ? cur.s : null)) return;
   if (a.startsWith("ph") && await PA.act(a, b)) return;
   if (a.startsWith("tg") && await TA.act(a)) return;
+  if (a.startsWith("ml") && await MA.act(a)) return;
   if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
   if (a == "stab" || a == "stabgo") { section = "series"; stab = k; arm = null; remember(); render(true); if (a == "stabgo") scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }

@@ -6,6 +6,7 @@
      copy or email it to the host, see when the host signed, and countersign.
    Text and helpers: js/host-agreement.js. Rules: firestore-host.rules.
    ===================================================================== */
+import { sendMail } from "./mail.js";
 import { DEFAULT_TEXT, FILL_KEYS, fillText, blanksIn, mdToHtml, sigBlock, newToken, AGREEMENT_CSS } from "./host-agreement.js";
 
 export function createHostAdmin(dep) {
@@ -131,7 +132,9 @@ export function createHostAdmin(dep) {
         <div class="row"><button class="btn" data-a="hamake"${missing || busy.make ? " disabled" : ""}>${busy.make ? "Making…" : "Make the signing link"}</button></div></li>`;
     const step2 = `<li class="${iv && iv.sentAt ? "done" : ""}"><div class="t">2. Send it to the host</div>
         ${iv ? `<p class="meta">${iv.sentAt ? `Marked as sent ${esc(fmtWhen(iv.sentAt))}.` : "Email opens a ready-to-send message in your email app. Copy the link to text it instead."}</p>
-          <div class="row"><a class="btn${iv.sentAt ? " ghost" : ""} sm" data-a="hamail" data-k="${esc(iv.id)}" href="${esc(mailto(stop, P, iv))}">✉️ Email ${esc(P.hname || "the host")}</a>${iv.sentAt ? "" : `<button class="btn ghost sm" data-a="hasent" data-k="${esc(iv.id)}">I sent it another way</button>`}</div>` : `<p class="meta">After the link is made.</p>`}</li>`;
+          ${dep.mailUrl && dep.mailUrl() ? `<div class="row"><button class="btn${iv.sentAt ? " ghost" : ""} sm" data-a="hamailsend" data-k="${esc(iv.id)}"${busy.send ? " disabled" : ""}>${busy.send ? "Sending…" : `✉️ ${iv.sentAt ? "Email it again to" : "Email it to"} ${esc(P.hname || "the host")}`}</button>${iv.sentAt ? "" : `<button class="btn ghost sm" data-a="hasent" data-k="${esc(iv.id)}">I sent it another way</button>`}</div>
+            <p class="meta" style="margin-top:6px">Goes from your Gmail to ${esc(P.hemail || "the host")}, with a copy to you. <a data-a="hamail" data-k="${esc(iv.id)}" href="${esc(mailto(stop, P, iv))}">Or open it in my email app</a>.</p>`
+          : `<div class="row"><a class="btn${iv.sentAt ? " ghost" : ""} sm" data-a="hamail" data-k="${esc(iv.id)}" href="${esc(mailto(stop, P, iv))}">✉️ Email ${esc(P.hname || "the host")}</a>${iv.sentAt ? "" : `<button class="btn ghost sm" data-a="hasent" data-k="${esc(iv.id)}">I sent it another way</button>`}</div>`}` : `<p class="meta">After the link is made.</p>`}</li>`;
     const step3 = `<li><div class="t">3. Host signs</div><p class="meta">Waiting for the host. This updates on its own when they sign.</p></li>`;
     return `<section class="cmcard">${head}${msg.stop ? `<p class="bad">${esc(msg.stop)}</p>` : ""}<ol class="hasteps">${step1}${step2}${step3}</ol></section>`;
   }
@@ -231,12 +234,20 @@ export function createHostAdmin(dep) {
     if (a == "hacopy") { const L = linkOf(k); try { await navigator.clipboard.writeText(L); dep.toast("Link copied"); } catch { prompt("Copy this link:", L); } return true; }
     if (a == "hamail") { location.href = b.getAttribute("href"); markSent(k); return true; }
     if (a == "hasent") { markSent(k); return true; }
+    if (a == "hamailsend") {
+      busy.send = true; msg.stop = ""; dep.rerender(true);
+      const r = await sendMail(dep.mailUrl(), "hostInvite", { token: k });
+      busy.send = false;
+      if (r.ok) { await markSent(k); dep.toast("Emailed the signing link"); } else msg.stop = "The email didn't send: " + (r.error || "unknown problem") + ". You can copy the link instead.";
+      dep.rerender(true); return true;
+    }
     if (a == "hacsign") {
       readCs(); const t = x => String(x || "").trim(), c = cs, em = (user && user.email || "").toLowerCase();
       msg.cs = t(c.name).length < 2 ? "Type your full name." : !c.agree ? "Check the box to agree." : t(c.sig).length < 2 ? "Type your full name to sign." : "";
       if (msg.cs) { dep.rerender(true); return true; }
       const iv = inviteFor(stop.id); busy.cs = true; dep.rerender(true);
-      try { await fs.updateDoc(fs.doc(db, "hostSignatures", iv.id), { series: { name: t(c.name), title: t(c.title), email: em, sig: t(c.sig), agree: true, signedAt: fs.serverTimestamp() } }); cs = null; dep.toast("Countersigned. The agreement is fully signed."); }
+      try { await fs.updateDoc(fs.doc(db, "hostSignatures", iv.id), { series: { name: t(c.name), title: t(c.title), email: em, sig: t(c.sig), agree: true, signedAt: fs.serverTimestamp() } }); cs = null; dep.toast("Countersigned. The agreement is fully signed.");
+        if (dep.mailUrl && dep.mailUrl()) sendMail(dep.mailUrl(), "hostCountersigned", { token: iv.id }).then(r => dep.toast(r.ok ? "The host was emailed a signed copy" : "Couldn't email the host a copy: " + (r.error || ""))); }
       catch (e) { msg.cs = errText(e); }
       busy.cs = false; dep.rerender(true); return true;
     }

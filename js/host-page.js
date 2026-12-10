@@ -7,7 +7,8 @@
    After signing, the same link shows the signed copy to print or save as PDF.
    ===================================================================== */
 import { fillText, mdToHtml, sigBlock, AGREEMENT_CSS } from "./host-agreement.js";
-import { getTargets, targetsBox, TARGETS_CSS } from "./targets.js";
+import { getTargets, targetsBox, initTargetOrder, TARGETS_CSS } from "./targets.js";
+import { getMailUrl, sendMail } from "./mail.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {}, FC = CFG.firebaseConfig || {};
@@ -18,7 +19,7 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const fmtWhen = t => { const d = t && t.toDate ? t.toDate() : t ? new Date(t) : null; return d ? d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }) : ""; };
 try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + TARGETS_CSS + `#ha .hahead .prt{display:none}@media print{#ha .hahead .scr{display:none}#ha .hahead .prt{display:block}}`; document.head.appendChild(st); } catch {}
 
-let fs = null, db = null, token = "", invite = null, agreement = null, sig = null, TG = null, state = "loading", err = "", busy = false, draft = null;
+let fs = null, db = null, token = "", invite = null, agreement = null, sig = null, TG = null, MAIL = "", state = "loading", err = "", busy = false, draft = null;
 
 async function load() {
   token = decodeURIComponent(location.hash.replace(/^#/, "")).trim();
@@ -39,7 +40,8 @@ async function load() {
       const F = invite.fill || {};
       draft = draft || { name: F["HOST NAME"] || "", title: "", email: F["HOST EMAIL"] || "", phone: F["HOST PHONE"] || "", sig: "", agree: false };
     }
-    TG = await getTargets(fs, db, (invite && invite.series) || "ringer-series-2027");
+    const sid = (invite && invite.series) || "ringer-series-2027";
+    [TG, MAIL] = await Promise.all([getTargets(fs, db, sid), getMailUrl(fs, db, sid)]);
     state = sig ? "signed" : "sign";
   } catch (e) { state = "error"; err = e && e.code == "permission-denied" ? "The database refused. Ask the series to check the host agreement rules." : "Couldn't load the agreement. Check your connection and refresh."; }
   render();
@@ -100,7 +102,9 @@ async function sign() {
   busy = true; render();
   const rec = { stop: invite.stop, version: invite.version, text: agreement.text, fill: invite.fill,
     host: { name: t(d.name), title: t(d.title), email: t(d.email).toLowerCase(), phone: t(d.phone), sig: t(d.sig), agree: true }, signedAt: fs.serverTimestamp() };
-  try { await fs.setDoc(fs.doc(db, "hostSignatures", token), rec); err = ""; busy = false; await load(); scrollTo(0, 0); return; }
+  try { await fs.setDoc(fs.doc(db, "hostSignatures", token), rec); err = ""; busy = false;
+    if (MAIL) sendMail(MAIL, "hostSigned", { token });   /* tells the series to countersign */
+    await load(); scrollTo(0, 0); return; }
   catch (e) { err = e && e.code == "permission-denied" ? "The agreement couldn't be signed. It may already be signed, or the link was replaced. Refresh the page, or ask the series for a new link." : "Couldn't sign: " + ((e && e.message) || e); }
   busy = false; render();
 }
@@ -113,5 +117,6 @@ document.addEventListener("click", e => {
   if (b.dataset.a == "sign" && !busy) sign();
   if (b.dataset.a == "print") print();
 });
+initTargetOrder({ getMail: () => MAIL, rerender: () => render() });
 addEventListener("hashchange", () => { draft = null; state = "loading"; render(); load(); });
 load();
