@@ -12,6 +12,7 @@ import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 import { watchPhotos, photoFor } from "./photos.js";
+import { watchTargets, targetsBox, TARGETS_CSS } from "./targets.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -62,8 +63,8 @@ async function refreshLive() {
   clearTimeout(refreshLive.t); refreshLive.t = setTimeout(refreshLive, 60e3);
 }
 
-try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS; document.head.appendChild(st); } catch {}
-let FB = null, PH = {};
+try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS; document.head.appendChild(st); } catch {}
+let FB = null, PH = {}, TG = null;   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
@@ -80,6 +81,7 @@ async function start() {
     const db = fs.getFirestore(app.initializeApp(fc));
     FB = { fs, db };
     watchPhotos(fs, db, m => { PH = m; if (loaded) render(); });
+    watchTargets(fs, db, SID, t => { TG = t; if (loaded) render(); });
     let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
@@ -172,6 +174,7 @@ function boardView(div) {
   return `<div class="hero"><div><span class="meta">Stops</span><b>${S.length}</b></div><div><span class="meta">Finished</span><b>${done}</b></div>
       <div><span class="meta">Next stop</span><b>${next ? esc(fmt(next.date, { month: "short", day: "numeric" })) : "TBA"}</b>${next ? `<span class="meta">${esc(next.name)}${place(next) ? " · " + esc(place(next)) : ""}</span>` : ""}</div>
       <div><span class="meta">Format</span><b>Best ${N}</b><span class="meta">scores count · ${ROUND || 60} arrows</span></div></div>
+    ${targetsBox(TG, "Order the official targets")}
     <h2>${esc(DIVISIONS[div].name)}</h2>
     <div class="divpick">${pick("ADULT", shown(ADULT_DIVS))}${pick("YOUTH", shown(YOUTH_DIVS))}</div>
     ${!B.full.length && !B.part.length ? `<p class="empty">No scores in ${esc(DIVISIONS[div].name)} yet. Scores appear here as stops finish.</p>`
@@ -195,7 +198,7 @@ function calendarView() {
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
-  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p><ul class="stops">${L.map(item).join("")}</ul>`;
+  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>${targetsBox(TG, "Practice on the official target")}<ul class="stops">${L.map(item).join("")}</ul>`;
 }
 
 function stopView(id) {
@@ -275,7 +278,7 @@ function render() {
   document.body.classList.toggle("bb", v == "tv");
   if (!loaded) return;
   let html;
-  if (v == "host") html = hostRequestView();
+  if (v == "host") html = hostRequestView(TG);
   else if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
   else if (v == "calendar") html = calendarView() + hostCta();
   else if (v == "stop") html = stopView(a);

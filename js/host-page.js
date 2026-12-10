@@ -7,6 +7,7 @@
    After signing, the same link shows the signed copy to print or save as PDF.
    ===================================================================== */
 import { fillText, mdToHtml, sigBlock, AGREEMENT_CSS } from "./host-agreement.js";
+import { getTargets, targetsBox, TARGETS_CSS } from "./targets.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {}, FC = CFG.firebaseConfig || {};
@@ -15,9 +16,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const fmtWhen = t => { const d = t && t.toDate ? t.toDate() : t ? new Date(t) : null; return d ? d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }) : ""; };
-try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + `#ha .hahead .prt{display:none}@media print{#ha .hahead .scr{display:none}#ha .hahead .prt{display:block}}`; document.head.appendChild(st); } catch {}
+try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + TARGETS_CSS + `#ha .hahead .prt{display:none}@media print{#ha .hahead .scr{display:none}#ha .hahead .prt{display:block}}`; document.head.appendChild(st); } catch {}
 
-let fs = null, db = null, token = "", invite = null, agreement = null, sig = null, state = "loading", err = "", busy = false, draft = null;
+let fs = null, db = null, token = "", invite = null, agreement = null, sig = null, TG = null, state = "loading", err = "", busy = false, draft = null;
 
 async function load() {
   token = decodeURIComponent(location.hash.replace(/^#/, "")).trim();
@@ -38,6 +39,7 @@ async function load() {
       const F = invite.fill || {};
       draft = draft || { name: F["HOST NAME"] || "", title: "", email: F["HOST EMAIL"] || "", phone: F["HOST PHONE"] || "", sig: "", agree: false };
     }
+    TG = await getTargets(fs, db, (invite && invite.series) || "ringer-series-2027");
     state = sig ? "signed" : "sign";
   } catch (e) { state = "error"; err = e && e.code == "permission-denied" ? "The database refused. Ask the series to check the host agreement rules." : "Couldn't load the agreement. Check your connection and refresh."; }
   render();
@@ -60,6 +62,7 @@ function render() {
     el.innerHTML = header(F) + `
       <div class="banner ${done ? "" : "wait"} noprint">${done ? `✅ <b>Fully signed.</b> Both the host and the Ringer Series have signed. Print it or save it as a PDF for your records.` : `✅ <b>Thanks, you've signed.</b> The Ringer Series will countersign next. Come back to this link any time to see or print the signed copy.`}</div>
       <div class="row noprint"><button class="btn" data-a="print">🖨 Print or save as PDF</button></div>
+      <div class="noprint">${targetsBox(TG, "Next: order your targets")}</div>
       <section class="cmcard"><div class="hadoc">${mdToHtml(fillText(sig.text, F))}</div>
         <h3 class="hah2" style="font-family:Forum,Georgia,serif;font-weight:400;font-size:24px;margin:24px 0 6px">Signed</h3>${sigBlock(sig, fmtWhen)}
         <p class="meta">Agreement version ${esc(sig.version)} · signed online at texasringer.live</p></section>`;
@@ -69,6 +72,7 @@ function render() {
   el.innerHTML = header(F) + `
     <p class="noprint">Please read the agreement below, then sign at the bottom. It takes about a minute.</p>
     <section class="cmcard"><div class="hadoc">${mdToHtml(fillText(agreement.text, F))}</div></section>
+    ${targetsBox(TG, "The host buys the targets (section 3)")}
     <section class="cmcard noprint"><h3 style="font-size:26px;margin:0 0 6px">Sign for ${esc(F["CLUB NAME"] || "the host")}</h3>
       <form class="signf" id="signf" onsubmit="return false">
         <div class="g2"><label>Your full name<input name="name" value="${esc(d.name)}" maxlength="80" autocomplete="name" required></label>

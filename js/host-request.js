@@ -4,6 +4,7 @@
    which only commissioners can read (rules: firestore-host.rules). The
    Commissioner page lists them on the Ringer Series tab.
    ===================================================================== */
+import { targetsBox } from "./targets.js";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -39,15 +40,17 @@ let draft = { kind: "host" }, sent = null, err = "", busy = false;
 
 const opt = (name, val, label, cur) => `<label><input type="radio" name="${name}" value="${val}"${cur == val ? " checked" : ""}> ${label}</label>`;
 
-export function hostRequestView() {
+export function hostRequestView(tg) {
   if (sent) return `<a class="back" href="#board">← Leaderboards</a><h2>Thanks, ${esc(sent.name.split(/\s+/)[0])}!</h2>
     <div class="hostok"><p><b>We got your ${sent.kind == "info" ? "question" : "request"}.</b> The Ringer Series will reach out to you at ${esc(sent.email)}${sent.phone ? " or " + esc(sent.phone) : ""} soon.</p>
+    ${targetsBox(tg, "Hosts buy the official targets")}
     <p class="meta">Want to send another? <a href="#host" data-hr="again" style="color:#fff">Start a new one</a>.</p></div>`;
   const d = draft;
   return `<a class="back" href="#board">← Leaderboards</a><h2>Want to host a stop?</h2>
     <p style="margin:-4px 0 18px;color:#cfcfcf;max-width:720px">The Ringer Series travels to clubs and shops. Every stop shoots the same 60-arrow round, archers score on their phones, and results go live on texasringer.live. Tell us about your range, or just ask a question.</p>
     <div class="hostwhy"><div><b>50% of registration</b>Hosts get half of every entry fee for their stop.</div><div><b>+ $1 per archer</b>To help cover the targets you buy.</div>
       <div><b>We run the tech</b>Registration, live scoring, TV screens and results.</div><div><b>Keep your vendor income</b>Food trucks, vendors and shop sales are all yours.</div></div>
+    ${targetsBox(tg, "Hosts buy the official targets")}
     <form class="hostf" id="hostf" onsubmit="return false" novalidate>
       <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">I'd like to…</div><div class="opts">${opt("kind", "host", "Host a stop", d.kind)}${opt("kind", "info", "Just get more information", d.kind)}</div></div>
       <h3>About you</h3>
