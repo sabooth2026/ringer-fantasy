@@ -13,11 +13,13 @@
 
    SETUP (one time)
    1. Go to script.google.com → New project. Delete what's there and paste this whole file.
-   2. Click Deploy → New deployment → gear icon → Web app.
+   2. Pick "authorize" in the menu next to ▶ Run, click Run, then Review permissions → choose your
+      account → Advanced → Go to project (unsafe) → Allow. (This gives it permission to send email.)
+   3. Click Deploy → New deployment → gear icon → Web app.
         Execute as: Me      Who has access: Anyone
-      Click Deploy, then Authorize access and allow it to send email as you.
-   3. Copy the Web app URL (ends in /exec).
-   4. On texasringer.live: Commissioner → Ringer Series → Stops → ✉️ Sending emails →
+      Click Deploy.
+   4. Copy the Web app URL (ends in /exec).
+   5. On texasringer.live: Commissioner → Ringer Series → Stops → ✉️ Sending emails →
       paste the URL → Save → Send a test email.
 
    WHO GETS WHAT (the website can never choose a recipient)
@@ -50,6 +52,14 @@ function doPost(e) {
     out = { ok: false, error: String((err && err.message) || err) };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+/* Run this once from the editor (pick "authorize" next to ▶ Run, then click Run) to give the script
+   permission to send email and read the site's data. Then redeploy: Deploy → Manage deployments → ✏️ →
+   Version: New version → Deploy. */
+function authorize() {
+  const left = MailApp.getRemainingDailyQuota();
+  UrlFetchApp.fetch(SITE, { muteHttpExceptions: true });
+  Logger.log("All set. Emails left today: " + left);
 }
 function doGet() {
   return ContentService.createTextOutput(JSON.stringify({ ok: true, service: "texasringer.live email" })).setMimeType(ContentService.MimeType.JSON);

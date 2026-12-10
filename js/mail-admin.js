@@ -23,8 +23,8 @@ export function createMailAdmin(dep) {
     const steps = `<ol style="margin:10px 0 0;padding-left:22px;line-height:1.7">
         <li><button class="btn ghost sm" data-a="mlcopy">📋 Copy the script</button> (or <a href="${esc(dep.root)}apps-script/ringer-email.gs" target="_blank" rel="noopener">open it</a>).</li>
         <li>Go to <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> (signed in as the Gmail you want emails to come from) → a new project opens. Delete what's there and paste.</li>
+        <li>In the menu next to <b>▶ Run</b>, pick <b>authorize</b> and click <b>Run</b>. Click <b>Review permissions</b>, choose your account, then <b>Advanced → Go to project (unsafe) → Allow</b>. (Google warns because it's your own unpublished script.) This gives it permission to send email.</li>
         <li>Click <b>Deploy → New deployment</b>, click the gear ⚙️ and pick <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Click <b>Deploy</b>.</li>
-        <li>Click <b>Authorize access</b>, choose your account, then <b>Advanced → Go to project (unsafe) → Allow</b>. (Google warns because it's your own unpublished script.)</li>
         <li>Copy the <b>Web app URL</b> (it ends in <code>/exec</code>) and paste it below.</li></ol>`;
     if (url && !edit) return `<section class="cmcard">${head}<p>✅ <b>Emails are on.</b> <span class="meta">Alerts and copies go to the address in the script.</span></p>
       ${ok ? `<p class="ok">${esc(ok)}</p>` : ""}${msg ? `<p class="bad">${esc(msg)}</p>` : ""}
@@ -55,7 +55,7 @@ export function createMailAdmin(dep) {
       if (!okMailUrl(u)) { msg = "That doesn't look like an Apps Script web app URL. It should start with https://script.google.com/ and end with /exec."; dep.rerender(true); return true; }
       busy = true; msg = ok = ""; dep.rerender(true);
       const r = await sendMail(u, "test", {});
-      if (!r.ok) { busy = false; msg = (r.error || "The script didn't answer.") + " Check that it's deployed as a Web app with access set to Anyone."; dep.rerender(true); return true; }
+      if (!r.ok) { busy = false; msg = /permission/i.test(r.error || "") ? "The script doesn't have permission to send email yet. In Apps Script, pick “authorize” next to ▶ Run and click Run, allow it, then Deploy → Manage deployments → ✏️ → Version: New version → Deploy. Then try again." : (r.error || "The script didn't answer.") + " Check that it's deployed as a Web app with access set to Anyone."; dep.rerender(true); return true; }
       try { await fs.setDoc(fs.doc(db, "series", dep.seriesId, "settings", "mail"), { url: u, at: Date.now() }); url = u; edit = false; ok = "Saved. A test email is on its way to the address in the script (scott@texasringer.com)."; }
       catch (e) { msg = e && e.code == "permission-denied" ? "The database refused. Publish the series settings rules in the Firebase console." : "Couldn't save."; }
       busy = false; dep.rerender(true); return true;
