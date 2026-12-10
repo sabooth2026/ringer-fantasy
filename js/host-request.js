@@ -50,7 +50,7 @@ export function hostRequestView(tg) {
   return `<a class="back" href="#board">← Leaderboards</a><h2>Want to host a stop?</h2>
     <p style="margin:-4px 0 18px;color:#cfcfcf;max-width:720px">The Ringer Series travels to clubs and shops. Every stop shoots the same 60-arrow round, archers score on their phones, and results go live on texasringer.live. Tell us about your range, or just ask a question.</p>
     <div class="hostwhy"><div><b>50% of registration</b>Hosts get half of every entry fee for their stop.</div><div><b>+ $1 per archer</b>To help cover the targets you buy.</div>
-      <div><b>We run the tech</b>Registration, live scoring, TV screens and results.</div><div><b>Keep your vendor income</b>Food trucks, vendors and shop sales are all yours.</div></div>
+      <div><b>We run the tech</b>Registration, live scoring, TV screens and results.</div></div>
     ${targetsBox(tg, "Hosts buy the official targets")}
     <form class="hostf" id="hostf" onsubmit="return false" novalidate>
       <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">I'd like to…</div><div class="opts">${opt("kind", "host", "Host a stop", d.kind)}${opt("kind", "info", "Just get more information", d.kind)}</div></div>
