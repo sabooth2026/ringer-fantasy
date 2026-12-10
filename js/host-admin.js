@@ -117,7 +117,7 @@ export function createHostAdmin(dep) {
     if (!loaded) return `<section class="cmcard"><h3>🤝 Host agreement</h3><p class="meta">Loading…</p></section>`;
     const v = latest(), P = priv[stop.id] || {}, st = statusOf(stop.id), iv = st.iv, s = st.s;
     const head = `<h3>🤝 Host agreement</h3><p class="meta">The host gets a private link to read and sign the agreement online. Then you countersign, and both of you can print the signed copy.</p>`;
-    if (!v) return `<section class="cmcard">${head}<p class="bad">Publish the agreement first, on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.</p></section>`;
+    if (!v) return `<section class="cmcard">${head}<p class="bad">Publish the agreement first, on <button class="lnk" data-a="stabgo" data-k="agreements">Ringer Series → Host agreements</button>.</p></section>`;
     if (s) return `<section class="cmcard">${head}${signedView(stop, iv, s)}</section>`;
     const missing = !P.hname || !P.hemail;
     const B = blanksIn(v.text);

@@ -53,7 +53,10 @@ let section = (() => { try { return localStorage.getItem("rfCmSection") || "even
 let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch { return "" } })();
 let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
 
-const remember = () => { try { localStorage.setItem("rfCmSection", section); localStorage.setItem("rfCmPick", pick); } catch {} };
+/* Ringer Series tab's own tabs */
+const STABS = [["stops", "🏁 Stops"], ["requests", "📬 Host requests"], ["agreements", "🤝 Host agreements"], ["photos", "📷 Archer photos"]];
+let stab = (() => { try { const v = localStorage.getItem("rfCmSeriesTab"); return STABS.some(t => t[0] == v) ? v : "stops"; } catch { return "stops" } })();
+const remember = () => { try { localStorage.setItem("rfCmSection", section); localStorage.setItem("rfCmPick", pick); localStorage.setItem("rfCmSeriesTab", stab); } catch {} };
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 
 /* ---------- the event list (picker) ---------- */
@@ -171,7 +174,7 @@ function pickerView(cur) {
   const L = pickList();
   const item = x => `<button class="pk${cur && cur.key == x.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.sub)}</span>${pill(x.status)}</button>`;
   return `<div class="picker"><div class="pkg"><div class="pkh">Tournaments <button class="btn sm" data-a="newevent">+ Add tournament</button></div><div class="pkl">${L.tournaments.map(item).join("")}</div></div>
-    <div class="pkg"><div class="pkh">Ringer Series stops <button class="btn ghost sm" data-a="section" data-k="series">+ Add stop</button></div><div class="pkl">${L.stops.length ? L.stops.map(item).join("") : `<p class="meta">No stops yet.</p>`}</div></div></div>`;
+    <div class="pkg"><div class="pkh">Ringer Series stops <button class="btn ghost sm" data-a="stabgo" data-k="stops">+ Add stop</button></div><div class="pkl">${L.stops.length ? L.stops.map(item).join("") : `<p class="meta">No stops yet.</p>`}</div></div></div>`;
 }
 
 function eventForm() {
@@ -218,7 +221,7 @@ function dayView(cur) {
   const scores = x.tid && (x.provider || "eos2") == "eos2"
     ? `<p class="ok">✅ Scores come straight from Eyes on Score${x.tname ? ` (“${esc(x.tname)}”)` : ""}. Every phone and TV updates on its own, so there's nothing to pull.</p>${cur.type == "stop" ? `<p class="meta">Setting it to <b>Final</b> saves its scores to the series standings and locks them. Until then the standings show them as unofficial.</p>` : ""}`
     : x.tid ? `<p class="meta">This stop uses the old Eyes on Score server, so its scores need the auto-pull on the Ringer Series tab.</p>`
-    : `<p class="bad">No Eyes on Score tournament linked yet, so there are no live scores. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in the details</button>.`}</p>`;
+    : `<p class="bad">No Eyes on Score tournament linked yet, so there are no live scores. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="stabgo" data-k="stops">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in the details</button>.`}</p>`;
   return `<section class="cmcard"><h3>Status</h3><p class="meta">Set it to <b>Live</b> when shooting starts (it also goes live on its own when Eyes on Score shows it live). <b>Final</b> when results are checked.</p>
       <div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${status == k ? "on " + k : ""}" data-a="status" data-k="${k}"${busy.status ? " disabled" : ""}>${v}</button>`).join("")}</div>
       ${scores}${msg.status ? `<p class="bad">${esc(msg.status)}</p>` : ""}</section>
@@ -301,7 +304,7 @@ async function loadRoster(tid, force) {
 const tidOf = cur => { const x = cur.type == "stop" ? cur.s : cur.e; return x.provider == "eos2" || cur.type == "event" ? x.tid : ""; };
 function rosterState(cur) {
   const tid = tidOf(cur);
-  if (!tid) return { none: `<p class="bad">No Eyes on Score tournament linked yet. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="section" data-k="series">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in ⚙️ Details</button>.`}</p>` };
+  if (!tid) return { none: `<p class="bad">No Eyes on Score tournament linked yet. ${cur.type == "stop" ? `Link it on the <button class="lnk" data-a="stabgo" data-k="stops">Ringer Series</button> tab.` : `<button class="lnk" data-a="editevent">Link it in ⚙️ Details</button>.`}</p>` };
   const r = roster[tid]; if (!r || (!r.list && !r.err)) { loadRoster(tid); return { none: `<p class="meta">Loading archers from Eyes on Score…</p>` }; }
   if (Date.now() - r.at > 60e3) loadRoster(tid);
   if (!r.list) return { none: `<p class="bad">Couldn't load archers: ${esc(r.err)}</p>` };
@@ -440,7 +443,7 @@ function eventsView() {
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
-      ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="section" data-k="series">Edit on Ringer Series tab</button>`}</div>`;
+      ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
     body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
@@ -451,6 +454,12 @@ function rulesNote() {
 }
 
 let pending = false;
+function seriesTabs() {
+  const n = HA.newRequests();
+  const bar = `<div class="cmtabs" role="tablist">${STABS.map(([k, l]) => `<button role="tab" class="${stab == k ? "on" : ""}" aria-selected="${stab == k}" data-a="stab" data-k="${k}">${l}${k == "requests" && n ? ` · ${n}` : ""}</button>`).join("")}</div>`;
+  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : `<section class="cmcard">${SA().view()}</section>`;
+  return bar + (body || `<section class="cmcard"><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`);
+}
 function render(force) {
   const el = $("#cm"); if (!el) return;
   const a = document.activeElement;
@@ -458,7 +467,7 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? `<section class="cmcard">${SA().view()}</section>${HA.requestsView()}${PA.view()}${HA.seriesView(stops)}` : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? seriesTabs() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
@@ -541,6 +550,7 @@ async function act(a, b) {
   if (a.startsWith("ha") && await HA.act(a, b, cur && cur.type == "stop" ? cur.s : null)) return;
   if (a.startsWith("ph") && await PA.act(a, b)) return;
   if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
+  if (a == "stab" || a == "stabgo") { section = "series"; stab = k; arm = null; remember(); render(true); if (a == "stabgo") scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
   if (a == "pick") { HA.reset(); pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
   if (a == "tab") { tab = k; arm = null; HA.reset(); render(true); return; }
@@ -627,6 +637,7 @@ async function act(a, b) {
 
 /* Links like /commish/#e:ringer-2027/fantasy open that event's tab */
 if (location.hash == "#legacy") { pick = "legacy"; section = "events"; history.replaceState(null, "", location.pathname); }
+{ const m = /^#series(?:\/(\w+))?$/.exec(location.hash); if (m) { section = "series"; if (STABS.some(t => t[0] == m[1])) stab = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
 { const m = /^#(e|s):([^/]+)(?:\/(\w+))?$/.exec(decodeURIComponent(location.hash)); if (m) { pick = m[1] + ":" + m[2]; section = "events"; if (m[3]) tab = m[3]; remember(); history.replaceState(null, "", location.pathname); } }
 addEventListener("storage", e => { if (mode == "local" && e.key && /^rf(Events|Updates|Series)Local$/.test(e.key)) { loadLocal(); render(); } });
 start();
