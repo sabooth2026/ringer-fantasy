@@ -69,7 +69,7 @@ export function hostRequestView(tg) {
       <div class="g2"><div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Indoor range that can shoot 18 meters?</div><div class="opts">${opt("indoor", "yes", "Yes", d.indoor)}${opt("indoor", "no", "No", d.indoor)}${opt("indoor", "unsure", "Not sure", d.indoor)}</div></div>
         <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Have you hosted a tournament before?</div><div class="opts">${opt("hosted", "yes", "Yes", d.hosted)}${opt("hosted", "no", "Not yet", d.hosted)}</div></div>
         <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Do you carry liability insurance?</div><div class="opts">${opt("insured", "yes", "Yes", d.insured)}${opt("insured", "no", "No", d.insured)}${opt("insured", "unsure", "Not sure", d.insured)}</div></div></div>`}
-      <label><span>${d.kind == "info" ? "Your question" : "Anything else? Questions, food trucks, vendors, parking, your league nights…"} ${d.kind == "info" ? "" : "<i>(optional)</i>"}</span><textarea name="notes" maxlength="2000">${esc(d.notes)}</textarea></label>
+      <label><span>${d.kind == "info" ? "Your question" : "Anything else? Questions, parking, your league nights…"} ${d.kind == "info" ? "" : "<i>(optional)</i>"}</span><textarea name="notes" maxlength="2000">${esc(d.notes)}</textarea></label>
       <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website2" tabindex="-1" autocomplete="off"></label></div>
       ${err ? `<p class="bad">${esc(err)}</p>` : ""}
       <div><button class="hbtn" data-hr="send"${busy ? " disabled" : ""}>${busy ? "Sending…" : d.kind == "info" ? "Send my question" : "Send my host request"}</button></div>
