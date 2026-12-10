@@ -6,7 +6,8 @@
    The script decides every recipient; the site only says which email
    to send and passes a link token or form details.
    ===================================================================== */
-const OK_URL = /^https:\/\/script\.google(usercontent)?\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+/* Personal accounts: script.google.com/macros/s/…/exec; Google Workspace accounts: script.google.com/a/macros/<domain>/s/…/exec */
+const OK_URL = /^https:\/\/script\.google(usercontent)?\.com\/(a\/macros\/[A-Za-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]+\/exec$/;
 export const okMailUrl = u => OK_URL.test(String(u || "").trim());
 
 export function watchMail(fs, db, seriesId, cb) {

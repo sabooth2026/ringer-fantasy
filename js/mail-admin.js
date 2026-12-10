@@ -52,7 +52,7 @@ export function createMailAdmin(dep) {
     }
     if (a == "mlsave") {
       const u = String(document.getElementById("mlf").elements.url.value || "").trim();
-      if (!okMailUrl(u)) { msg = "That doesn't look like an Apps Script web app URL. It should start with https://script.google.com/macros/s/ and end with /exec."; dep.rerender(true); return true; }
+      if (!okMailUrl(u)) { msg = "That doesn't look like an Apps Script web app URL. It should start with https://script.google.com/ and end with /exec."; dep.rerender(true); return true; }
       busy = true; msg = ok = ""; dep.rerender(true);
       const r = await sendMail(u, "test", {});
       if (!r.ok) { busy = false; msg = (r.error || "The script didn't answer.") + " Check that it's deployed as a Web app with access set to Anyone."; dep.rerender(true); return true; }
