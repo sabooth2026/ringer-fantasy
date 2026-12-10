@@ -33,7 +33,13 @@ if(live.indexOf(h)>=0)location.replace("live/ringer/#"+h);else if(fan.indexOf(h)
 .hostband .k{font-size:12px;letter-spacing:2px;color:var(--gold,#ffc72c)}
 .hostband h3{font-size:clamp(30px,4vw,40px);margin:2px 0 6px}
 .hostband p{margin:0;color:#cfcfd4;font-size:15px;max-width:640px}
-.hostband .hbtn{flex:none;background:var(--red);color:#fff;font-weight:600;border-radius:10px;padding:12px 20px;font-size:16px}
+.hostband{padding:28px 30px;border:2px solid #e70000;background:linear-gradient(120deg,#5a0000 0%,#2a0606 40%,#0b1430 100%);box-shadow:0 0 0 0 rgba(231,0,0,.5),0 10px 40px rgba(231,0,0,.18)}
+.hostband h3{font-size:clamp(36px,5.5vw,56px);line-height:1.02}
+.hostband p{font-size:16px;color:#e6e6ea}
+.hostband .hbtn{flex:none;background:var(--red);color:#fff;font-weight:700;border-radius:12px;padding:15px 26px;font-size:18px;animation:hbpulse 2.2s ease-out infinite}
+.hostband:hover .hbtn{background:#ffc72c;color:#000}
+@keyframes hbpulse{0%{box-shadow:0 0 0 0 rgba(255,60,40,.7)}70%{box-shadow:0 0 0 16px rgba(255,60,40,0)}100%{box-shadow:0 0 0 0 rgba(255,60,40,0)}}
+@media(prefers-reduced-motion:reduce){.hostband .hbtn{animation:none}}
 </style>
 </head>
 <body>
@@ -45,6 +51,10 @@ if(live.indexOf(h)>=0)location.replace("live/ringer/#"+h);else if(fan.indexOf(h)
   </div>
 </header>
 <main class="band"><div class="wrap">
+  <section style="margin-bottom:22px"><a class="hostband" href="series/#host">
+    <div><span class="k">NOW BOOKING 2027 STOPS · FOR CLUBS AND SHOPS</span><h3>Want to host a stop?</h3>
+      <p>Bring The Ringer Series to your range. Hosts get half of registration plus $1 per archer toward targets, and keep their vendor and food truck income. We run registration, live scoring and the TV screens.</p></div>
+    <span class="hbtn">Host a stop →</span></a></section>
   <section>
     <div class="tiles">
       <a class="tile big" href="live/"><span class="k">LIVE SCORING</span><h3>Texas Ringer Live</h3><p>Live scores, elimination brackets and TV screens for live scoring and bale assignments.</p><span class="arr">Open live scoring →</span></a>
@@ -54,10 +64,6 @@ if(live.indexOf(h)>=0)location.replace("live/ringer/#"+h);else if(fan.indexOf(h)
       <a class="tile half" href="nextgen/"><span class="k">YOUTH EVENT</span><h3>Texas Ringer Next Gen</h3><p>13U and 17U divisions for the next generation of archers.</p><span class="arr">Event page →</span></a>
     </div>
   </section>
-  <section class="sec"><a class="hostband" href="series/#host">
-    <div><span class="k">FOR CLUBS AND SHOPS</span><h3>Want to host a stop?</h3>
-      <p>Bring The Ringer Series to your range. Hosts get half of registration plus $1 per archer toward targets, and keep their vendor and food truck income. We run registration, live scoring and the TV screens.</p></div>
-    <span class="hbtn">Host a stop →</span></a></section>
   <section class="sec"><h2>Coming up</h2><div id="next"></div></section>
 </div></main>
 <footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="commish/">Commissioner sign-in</a></div></footer>
