@@ -13,6 +13,7 @@ import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 import { watchPhotos, photoFor } from "./photos.js";
 import { watchTargets, targetsBox, initTargetOrder, TARGETS_CSS } from "./targets.js";
+import { watchRules, rulesHtml, RULES_CSS, DEFAULT_RULES } from "./rules.js";
 import { watchMail } from "./mail.js";
 
 /* A stop's registration link, only if it is a real web address */
@@ -64,8 +65,8 @@ async function refreshLive() {
   clearTimeout(refreshLive.t); refreshLive.t = setTimeout(() => document.visibilityState == "hidden" ? (refreshLive.t = setTimeout(refreshLive, 60e3)) : refreshLive(), 3 * 60e3);   /* slow, and never while the tab is hidden */
 }
 
-try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS; document.head.appendChild(st); } catch {}
-let FB = null, PH = {}, TG = null, MAIL = "";   /* TG: who to order the official targets from */
+try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS + RULES_CSS; document.head.appendChild(st); } catch {}
+let FB = null, PH = {}, TG = null, MAIL = "", RULES = DEFAULT_RULES.series;   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
@@ -84,6 +85,7 @@ async function start() {
     watchPhotos(fs, db, m => { PH = m; if (loaded) render(); });
     watchTargets(fs, db, SID, t => { TG = t; if (loaded) render(); });
     watchMail(fs, db, SID, u => { MAIL = u; if (loaded) render(); });
+    watchRules(fs, db, "series", t => { RULES = t; if (loaded && route().v == "rules") render(); });
     let a = false, b = false; const ready = () => { if (a && b && !loaded) { loaded = true; render(); refreshLive(); } };
     fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => { stops = s.docs.map(d => ({ id: d.id, ...d.data() })); a = true; ready(); if (loaded) render(); },
       e => { failed = e && e.code; loaded = true; render(); });
@@ -149,7 +151,7 @@ const cardUrl = (stop, name, score) => `../live/#a/${encodeURIComponent(stop.id)
 const chip = r => `<a class="chip ${r.c ? "c" : "x"}" href="${cardUrl(r.stop, r.name, r.score)}" title="${esc(r.stop.name)}: see the scorecard">${r.score}${r.live ? "*" : ""}</a>`;
 
 function nav(v) {
-  const L = [["board", "Leaderboards"], ["calendar", "Calendar"], ["host", "Host a stop"]];
+  const L = [["board", "Leaderboards"], ["calendar", "Calendar"], ["rules", "Rules"], ["host", "Host a stop"]];
   $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
 ;
 }
@@ -281,6 +283,7 @@ function render() {
   if (!loaded) return;
   let html;
   if (v == "host") html = hostRequestView(TG);
+  else if (v == "rules") html = `<h2>Rules</h2><p class="meta" style="margin:-4px 0 14px">The rules for every Ringer Series stop. Tap a section to open it.</p>` + rulesHtml(RULES, { open: 1 }) + hostCta();
   else if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
   else if (v == "calendar") html = calendarView() + hostCta();
   else if (v == "stop") html = stopView(a);

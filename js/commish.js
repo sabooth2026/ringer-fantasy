@@ -28,6 +28,7 @@ import { createPhotoAdmin } from "./photo-admin.js";
 import { createTargetsAdmin } from "./targets.js";
 import { createMailAdmin } from "./mail-admin.js";
 import { createMeAdmin } from "./me-admin.js";
+import { createRulesAdmin } from "./rules.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -57,7 +58,7 @@ let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch 
 let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
 
 /* Ringer Series tab's own tabs */
-const STABS = [["stops", "🏁 Stops"], ["requests", "📬 Host requests"], ["agreements", "🤝 Host agreements"], ["photos", "📷 Archer photos"], ["accounts", "👤 Archer accounts"]];
+const STABS = [["stops", "🏁 Stops"], ["requests", "📬 Host requests"], ["agreements", "🤝 Host agreements"], ["photos", "📷 Archer photos"], ["accounts", "👤 Archer accounts"], ["rules", "📜 Rules"]];
 let stab = (() => { try { const v = localStorage.getItem("rfCmSeriesTab"); return STABS.some(t => t[0] == v) ? v : "stops"; } catch { return "stops" } })();
 const remember = () => { try { localStorage.setItem("rfCmSection", section); localStorage.setItem("rfCmPick", pick); localStorage.setItem("rfCmSeriesTab", stab); } catch {} };
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
@@ -110,6 +111,7 @@ function watch() {
   TA.watch(subs);
   MA.watch(subs);
   ME.watch(subs);
+  RU.watch(subs);
   subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
@@ -154,6 +156,7 @@ const SA = () => SA_ || (SA_ = createSeriesAdmin({ get: () => ({ fs, db, isAdmin
 const HA = createHostAdmin({ get: () => ({ fs, db, user, mode }), mailUrl: () => MA.get(), esc, toast, root: ROOT, fmtDate: d => fmtDate(d), seriesId: SID, rerender: f => render(f) });
 const MA = createMailAdmin({ get: () => ({ fs, db, mode }), esc, toast, root: ROOT, seriesId: SID, rerender: f => render(f) });
 const ME = createMeAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, rerender: f => render(f) });
+const RU = createRulesAdmin({ get: () => ({ fs, db, mode }), esc, toast, rerender: f => render(f) });
 const TA = createTargetsAdmin({ get: () => ({ fs, db, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const PA = createPhotoAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared: shared() }), esc, toast, owner: OWNER, configEmails: CONFIG_EMAILS, rerender: () => { if (section == "admins") render(); } }));
@@ -448,12 +451,12 @@ function eventsView() {
   if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : []), ...(cur.type == "event" && (x.kind || "ringer") == "ringer" ? [["rules", "📜 Rules"]] : [])];
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : tab == "rules" ? RU.view("ringer") : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -467,7 +470,7 @@ function seriesTabs() {
   try { SA().ensure(); } catch {}   /* keeps the series data loaded on every tab (and fills in archer codes) */
   const n = HA.newRequests();
   const bar = `<div class="cmtabs" role="tablist">${STABS.map(([k, l]) => `<button role="tab" class="${stab == k ? "on" : ""}" aria-selected="${stab == k}" data-a="stab" data-k="${k}">${l}${k == "requests" && n ? ` · ${n}` : ""}${k == "accounts" && ME.newCount() ? ` · ${ME.newCount()}` : ""}</button>`).join("")}</div>`;
-  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : stab == "accounts" ? ME.view() : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;
+  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : stab == "accounts" ? ME.view() : stab == "rules" ? RU.view("series") : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;
   return bar + (body || `<section class="cmcard"><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`);
 }
 function render(force) {
@@ -522,14 +525,14 @@ async function save() {
 }
 
 document.addEventListener("input", e => {
-  HA.onInput(e); PA.onEvent(e); ME.onEvent(e);
+  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e);
   if (e.target.id == "aq") { aq = e.target.value; clearTimeout(act.aqT); act.aqT = setTimeout(() => render(true), 250); return; }
   if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
   else if (form && e.target.closest && e.target.closest("#evform")) readForm();
   else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
 });
 document.addEventListener("change", e => {
-  HA.onInput(e); PA.onEvent(e); ME.onEvent(e);
+  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e);
   if (form && e.target.closest && e.target.closest("#evform")) readForm();
   if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) {
     setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value);
@@ -562,6 +565,7 @@ async function act(a, b) {
   if (a.startsWith("tg") && await TA.act(a)) return;
   if (a.startsWith("ml") && await MA.act(a)) return;
   if (a.startsWith("me") && await ME.act(a, b)) return;
+  if (a.startsWith("ru") && await RU.act(a, b)) return;
   if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
   if (a == "stab" || a == "stabgo") { section = "series"; stab = k; arm = null; remember(); render(true); if (a == "stabgo") scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
