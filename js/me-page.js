@@ -37,7 +37,11 @@ let fs = null, db = null, fa = null, auth = null, user = null, mode = "loading",
 let stops = [], results = {}, mine = [], pending = [], pick = "", PH = {};
 let detail = {};          /* tid -> { rows } from the stop's Eyes on Score scoreboard (loaded once, cached this session) */
 let hist = null;          /* Texas Ringer / Next Gen archive index */
-let adding = false, q = "", reqNote = "", reqMsg = "", busy = false;
+let adding = false, q = "", reqNote = "", reqMsg = "", busy = false, reqRel = "";
+/* How the person is connected to an archer they ask to add. Saved at the start of the request's note
+   ("Parent/Guardian · anything else they typed"), so the commissioner sees it with the request. */
+const RELS = ["Parent/Guardian", "Friend"];
+try { const st = document.createElement("style"); st.textContent = `.rels{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}.rels button{background:none;border:1px solid #555;color:inherit;border-radius:99px;padding:8px 16px;font:inherit;cursor:pointer}.rels button.on{border-color:var(--red,#e00);background:var(--red,#e00);color:#fff;font-weight:700}.relq{margin:10px 0 0;font-weight:600}`; document.head.appendChild(st); } catch {}
 
 const AL = () => withCodes(results, results[ALIAS_DOC]);   /* name merges + automatic joins by Eyes on Score code */
 const keyOf = n => resolveName(n, AL()).k;
@@ -109,11 +113,13 @@ function addView(S) {
   const hits = qq.length >= 2 ? Object.entries(names).filter(([k, n]) => k.includes(qq) || nameKey(n.name).includes(qq)).slice(0, 12) : [];
   return `<div class="card find" id="addbox"><h3>Add an archer</h3>
     <p class="meta">Type a name as it shows on the scoreboard. A commissioner approves each request, usually the same day, so only the archer and their family see the details.</p>
+    <p class="relq">You are the archer's:</p>
+    <div class="rels" role="radiogroup" aria-label="Your relationship to the archer">${RELS.map(r => `<button role="radio" aria-checked="${reqRel == r}" class="${reqRel == r ? "on" : ""}" data-a="rel" data-v="${esc(r)}">${esc(r)}</button>`).join("")}</div>
     <input id="meq" value="${esc(q)}" placeholder="Archer's name" autocomplete="off">
     ${hits.map(([k, n]) => `<div class="match"><span><b>${esc(n.name)}</b><br><small>${[...n.divs].map(divName).join(", ") || (n.ringer ? "Texas Ringer results" : "")}${n.stops.size ? ` · ${n.stops.size} stop${n.stops.size == 1 ? "" : "s"}` : ""}${n.last ? ` · last shot ${fmt(n.last)}` : ""}</small></span>
       ${have.has(k) ? `<span class="tag g">Added</span>` : pend.has(k) ? `<span class="tag">Requested · waiting for approval</span>` : `<button class="b" data-a="req" data-k="${esc(k)}" data-n="${esc(n.name)}"${busy ? " disabled" : ""}>Request</button>`}</div>`).join("")}
     ${qq.length >= 2 && !hits.length ? `<p class="meta">No archer by that name has series or Texas Ringer scores yet.</p>` : ""}
-    <label class="meta" style="display:grid;gap:4px;margin-top:10px">How are you connected? <i>(optional, helps the commissioner)</i><input id="menote" value="${esc(reqNote)}" maxlength="200" placeholder="e.g. I'm her mom"></label>
+    <label class="meta" style="display:grid;gap:4px;margin-top:10px">Anything else the commissioner should know? <i>(optional)</i><input id="menote" value="${esc(reqNote)}" maxlength="150" placeholder="e.g. I'm his grandmother and take him to shoots"></label>
     ${reqMsg ? `<p class="${/sent/i.test(reqMsg) ? "ok" : "bad"}">${esc(reqMsg)}</p>` : ""}
     ${mine.length ? `<button class="lnk" data-a="addclose">Done</button>` : ""}</div>`;
 }
@@ -242,10 +248,12 @@ document.addEventListener("click", async e => {
   if (a == "pick") { pick = b.dataset.k; adding = false; render(); scrollTo(0, 0); return; }
   if (a == "addopen") { adding = true; reqMsg = ""; render(); const i = $("#meq"); if (i) i.focus(); return; }
   if (a == "addclose") { adding = false; render(); return; }
+  if (a == "rel") { reqRel = b.dataset.v; reqMsg = ""; render(); return; }
   if (a == "req" && !busy) {
+    if (!RELS.includes(reqRel)) { reqMsg = "Choose Parent/Guardian or Friend first."; render(); return; }
     busy = true; reqMsg = ""; render();
     try {
-      await fs.addDoc(fs.collection(db, "meRequests"), { uid: user.uid, email: String(user.email).toLowerCase(), name: b.dataset.n, key: b.dataset.k, note: reqNote.trim().slice(0, 200), status: "new", at: fs.serverTimestamp() });
+      await fs.addDoc(fs.collection(db, "meRequests"), { uid: user.uid, email: String(user.email).toLowerCase(), name: b.dataset.n, key: b.dataset.k, note: (reqRel + (reqNote.trim() ? " · " + reqNote.trim() : "")).slice(0, 200), status: "new", at: fs.serverTimestamp() });
       pending.push({ key: b.dataset.k, name: b.dataset.n }); reqMsg = `Request sent for ${b.dataset.n}. You'll see them here once a commissioner approves it.`;
     } catch (x) { reqMsg = x && x.code == "permission-denied" ? "The request couldn't be sent. Please try again later." : "Couldn't send the request."; }
     busy = false; render();

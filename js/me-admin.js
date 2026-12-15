@@ -46,6 +46,13 @@ export function linksFromCsv(rows) {
   return { links, n, noEmail, cols, error: emails.length ? "" : "Couldn't find an email column." };
 }
 
+/* A request's note starts with the relationship the person picked: "Parent/Guardian · anything else" */
+const RELS = ["Parent/Guardian", "Friend"];
+export function splitNote(note) {
+  const t = String(note || ""), i = t.indexOf(" · "), head = i < 0 ? t : t.slice(0, i);
+  return RELS.includes(head) ? { rel: head, note: i < 0 ? "" : t.slice(i + 3) } : { rel: "", note: t };
+}
+
 export function createMeAdmin(dep) {
   /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender } */
   const esc = dep.esc;
@@ -65,6 +72,13 @@ export function createMeAdmin(dep) {
     subs.push(fs.onSnapshot(fs.collection(db, "meApproved"), s => { approved = {}; s.docs.forEach(d => approved[d.id] = d.data().archers || []); dep.rerender(); }, fail));
   }
   const newCount = () => reqs.filter(r => r.status == "new").length;
+  /* Archers this person can already see: from registrations on their email, and earlier approvals */
+  function already(r) {
+    const out = [], seen = new Set(), e = emails.find(x => x.email == String(r.email || "").toLowerCase());
+    for (const a of (e ? e.archers : [])) if (!seen.has(a.key)) { seen.add(a.key); out.push({ name: a.name, how: "registration" }); }
+    for (const a of approved[r.uid] || []) if (!seen.has(a.key)) { seen.add(a.key); out.push({ name: a.name, how: a.rel ? "approved, " + a.rel : "approved" }); }
+    return out;
+  }
 
   function view() {
     const { mode } = dep.get();
@@ -76,8 +90,11 @@ export function createMeAdmin(dep) {
     const E = q ? emails.filter(e => e.email.includes(q.toLowerCase()) || e.archers.some(a => nameKey(a.name).includes(nameKey(q)))) : emails;
     return `<section class="cmcard mea">${head}
       <h4 class="cmh4">Requests${newCount() ? ` <span class="hs host">${newCount()} new</span>` : ""}</h4>
-      ${R.length ? R.map(r => `<div class="req"><b>${esc(r.email)}</b> asks to see <b>${esc(r.name)}</b>${r.note ? `<div class="meta">“${esc(r.note)}”</div>` : ""}
-        ${r.status == "new" ? `<div class="row"><button class="btn sm" data-a="meok" data-k="${esc(r.id)}">Approve</button><button class="btn ghost sm" data-a="meno" data-k="${esc(r.id)}">Deny</button></div>` : `<div class="meta">${r.status == "approved" ? "✅ Approved" : "Denied"}</div>`}</div>`).join("")
+      ${R.length ? R.map(r => { const n = splitNote(r.note), has = already(r);
+        return `<div class="req"><b>${esc(r.email)}</b> asks to see <b>${esc(r.name)}</b>
+        <div class="meta" style="margin-top:4px">Relationship: <b>${esc(n.rel || "not given")}</b></div>${n.note ? `<div class="meta">“${esc(n.note)}”</div>` : ""}
+        <div class="meta">Already on this email: ${has.length ? has.map(x => `<span class="chip" style="padding:2px 10px">${esc(x.name)}${x.how ? ` <small>(${esc(x.how)})</small>` : ""}</span>`).join("") : "<i>no archers yet</i>"}</div>
+        ${r.status == "new" ? `<div class="row"><button class="btn sm" data-a="meok" data-k="${esc(r.id)}">Approve</button><button class="btn ghost sm" data-a="meno" data-k="${esc(r.id)}">Deny</button></div>` : `<div class="meta">${r.status == "approved" ? "✅ Approved" : "Denied"}</div>`}</div>`; }).join("")
         : `<p class="meta">${reqs.length ? "No new requests." : "No requests yet."}</p>`}
       ${reqs.some(r => r.status != "new") ? `<button class="lnk" data-a="meall">${showAll ? "Hide handled requests" : "Show handled requests"}</button>` : ""}
 
@@ -135,7 +152,7 @@ export function createMeAdmin(dep) {
     if (a == "meok" || a == "meno") {
       const r = reqs.find(x => x.id == k); if (!r) return true;
       try {
-        if (a == "meok") { const L = (approved[r.uid] || []).slice(); if (!L.some(x => x.key == r.key)) L.push({ name: r.name, key: r.key }); await fs.setDoc(fs.doc(db, "meApproved", r.uid), { archers: L, at: Date.now() }); }
+        if (a == "meok") { const L = (approved[r.uid] || []).slice(); if (!L.some(x => x.key == r.key)) L.push({ name: r.name, key: r.key, ...(splitNote(r.note).rel ? { rel: splitNote(r.note).rel } : {}) }); await fs.setDoc(fs.doc(db, "meApproved", r.uid), { archers: L, at: Date.now() }); }
         await fs.updateDoc(fs.doc(db, "meRequests", k), { status: a == "meok" ? "approved" : "denied" });
         dep.toast(a == "meok" ? `Approved: ${r.email} can see ${r.name}` : "Denied");
       } catch { dep.toast("Couldn't save. Check the My Performance rules."); }
