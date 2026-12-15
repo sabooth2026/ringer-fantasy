@@ -7,7 +7,6 @@
    Shown on the Ringer Series page, the host request form and the host
    agreement page. Nothing shows until a phone or email is saved.
    ===================================================================== */
-import { sendMail, okMailUrl } from "./mail.js";
 export const ASK_FOR = "Texas Ringer Targets";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 export const hasTargets = t => !!(t && (t.phone || t.email));
@@ -20,7 +19,13 @@ export async function getTargets(fs, db, seriesId) {
 }
 
 const telOf = p => String(p || "").replace(/[^\d+]/g, "");
-const mailOf = t => `mailto:${encodeURIComponent(t.email)}?subject=${encodeURIComponent(ASK_FOR + " order")}&body=${encodeURIComponent(`Hello,\n\nI'd like to order ${ASK_FOR}.\n\nHow many: \nName: \nClub or shop: \nShipping address: \nPhone: \n\nThank you!`)}`;
+/* Orders go out from the person's own email app: subject "Texas Ringer Targets" */
+export const LEAD_TIME = "Targets take about 2 weeks to come in, so order at least 2 weeks before your tournament.";
+const orderBody = o => [`I would like to order ${o.qty || 100} ${ASK_FOR}.`, "",
+  `Tournament date: ${o.date || ""}`, `Name: ${o.name || ""}`, `Phone: ${o.phone || ""}`,
+  ...(o.club ? [`Club or shop: ${o.club}`] : []), ...(o.address ? [`Ship to: ${o.address}`] : []), ...(o.notes ? ["", o.notes] : []), "", "Thank you!"].join("\n");
+const mailOf = (t, o) => `mailto:${String(t.email || "").replace(/[^\w.+@-]/g, "")}?subject=${encodeURIComponent(ASK_FOR)}&body=${encodeURIComponent(orderBody(o || {}))}`;
+const fmtDay = v => { const [y, m, d] = String(v || "").split("-").map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : ""; };
 
 export const TARGETS_CSS = `
 .tgbox{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;border:1px solid #6b5300;background:linear-gradient(120deg,#1d1806,#121215);border-radius:14px;padding:14px 18px;margin:14px 0}
@@ -40,52 +45,54 @@ export const TARGETS_CSS = `
 @media print{.tgbox{border-color:#999;background:none}.tgbox a.tgb{color:#000;border-color:#999}.tgbox .tgt b{color:#000}}`;
 
 /* The order form (when emails are set up): sent through the commissioner's Gmail script to the target company */
-let ord = { open: false, busy: false, sent: null, err: "", d: { qty: "" } }, ordDep = null;
+let ord = { open: false, busy: false, sent: null, err: "", warn: "", d: { qty: "100" } }, ordDep = null;
 export function initTargetOrder(dep) {   /* dep: { getMail: () => url, rerender } */
   ordDep = dep;
-  const read = () => { const f = document.getElementById("tgform"); if (!f) return; for (const k of ["qty", "name", "club", "email", "phone", "address", "notes"]) if (f.elements[k]) ord.d[k] = f.elements[k].value; };
+  const read = () => { const f = document.getElementById("tgform"); if (!f) return; for (const k of ["qty", "date", "name", "club", "phone", "address", "notes"]) if (f.elements[k]) ord.d[k] = f.elements[k].value; };
   document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#tgform")) read(); });
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("[data-tg]"); if (!b) return;
     e.preventDefault();
-    if (b.dataset.tg == "open") { ord.open = !ord.open; ord.err = ""; if (ord.sent) { ord.sent = null; ord.d = { qty: "" }; } dep.rerender(); return; }
+    if (b.dataset.tg == "open") { ord.open = !ord.open; ord.err = ""; ord.warn = ""; if (ord.sent) { ord.sent = null; ord.d = { qty: "100" }; } dep.rerender(); return; }
     if (b.dataset.tg != "send" || ord.busy) return;
     read(); const d = ord.d, t = x => String(x || "").trim();
-    ord.err = !(+d.qty >= 1 && +d.qty <= 10000) ? "How many targets?" : t(d.name).length < 2 ? "Type your name." : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t(d.email)) ? "Check your email address."
-      : t(d.phone).replace(/\D/g, "").length < 7 ? "Add a phone number." : t(d.address).length < 8 ? "Add the shipping address." : "";
+    const days = d.date ? Math.round((new Date(d.date + "T12:00") - new Date(new Date().toDateString())) / 864e5) : NaN;
+    ord.err = !(+d.qty >= 1 && +d.qty <= 10000) ? "How many targets?" : !d.date || !(days >= 0) ? "Add your tournament date." : t(d.name).length < 2 ? "Type your name."
+      : t(d.phone).replace(/\D/g, "").length < 7 ? "Add a phone number." : "";
     if (ord.err) { dep.rerender(); return; }
-    ord.busy = true; dep.rerender();
-    const order = { qty: String(Math.round(+d.qty)), name: t(d.name), club: t(d.club), email: t(d.email).toLowerCase(), phone: t(d.phone), address: t(d.address), notes: t(d.notes) };
-    const r = await sendMail(dep.getMail(), "targetOrder", { order });
-    ord.busy = false;
-    if (r.ok) { ord.sent = order; ord.open = false; ord.err = ""; } else ord.err = (r.error || "Couldn't send the order.") + " You can still call or email them.";
+    const tg = ord.t || {};
+    const order = { qty: String(Math.round(+d.qty)), date: fmtDay(d.date), name: t(d.name), club: t(d.club), phone: t(d.phone), address: t(d.address), notes: t(d.notes) };
+    ord.warn = days < 14 ? `Your tournament is ${days == 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days"}. Targets take about 2 weeks, so call ${tg.company || "them"} to check they can make it in time.` : "";
+    location.href = mailOf(tg, order);   /* opens the person's own email app with the order filled in */
+    ord.sent = order; ord.open = false;
     dep.rerender();
   });
 }
 function orderForm(t) {
-  const d = ord.d;
+  const d = ord.d; ord.t = t;
   return `<form class="tgform" id="tgform" onsubmit="return false">
     <div class="g2"><label>How many targets<input name="qty" type="number" min="1" max="10000" inputmode="numeric" value="${esc(d.qty)}"></label>
+      <label>Tournament date<input name="date" type="date" value="${esc(d.date)}"></label>
       <label>Your name<input name="name" value="${esc(d.name)}" maxlength="80" autocomplete="name"></label>
-      <label><span>Club or shop <i>(optional)</i></span><input name="club" value="${esc(d.club)}" maxlength="100" autocomplete="organization"></label>
-      <label>Email<input name="email" type="email" value="${esc(d.email)}" maxlength="120" autocomplete="email"></label>
-      <label>Phone<input name="phone" type="tel" value="${esc(d.phone)}" maxlength="30" autocomplete="tel"></label></div>
-    <label>Ship to (full address)<textarea name="address" maxlength="300" autocomplete="street-address">${esc(d.address)}</textarea></label>
+      <label>Phone<input name="phone" type="tel" value="${esc(d.phone)}" maxlength="30" autocomplete="tel"></label>
+      <label><span>Club or shop <i>(optional)</i></span><input name="club" value="${esc(d.club)}" maxlength="100" autocomplete="organization"></label></div>
+    <label><span>Ship to <i>(optional)</i></span><textarea name="address" maxlength="300" autocomplete="street-address">${esc(d.address)}</textarea></label>
     <label><span>Anything else? <i>(optional)</i></span><input name="notes" value="${esc(d.notes)}" maxlength="500"></label>
     ${ord.err ? `<p class="bad">${esc(ord.err)}</p>` : ""}
-    <button class="send" data-tg="send"${ord.busy ? " disabled" : ""}>${ord.busy ? "Sending…" : `Send my order to ${t.company ? esc(t.company) : "them"}`}</button>
-    <p class="meta" style="margin:0;font-size:13px">${t.company ? esc(t.company) : "The target company"} will reply to you by email to confirm price, payment and shipping.</p></form>`;
+    <button class="send" data-tg="send">Send my request</button>
+    <p class="meta" style="margin:0;font-size:13px">This opens your email app with the order filled in, addressed to ${t.company ? esc(t.company) : "the target company"}. Press Send there. They'll reply to confirm price, payment and shipping.</p></form>`;
 }
 
 /* The box: "🎯 Order the official targets: call or email X and ask for Texas Ringer Targets" */
 export function targetsBox(t, lead) {
   if (!hasTargets(t)) return "";
   const who = t.company ? esc(t.company) : "the target company";
-  const online = !!(t.email && ordDep && okMailUrl(ordDep.getMail()));
+  const online = !!(t.email && ordDep);
   return `<div class="tgbox"><div class="tgt"><b>🎯 ${lead ? esc(lead) : "Order the official targets"}</b>
-      <p>${online ? "Order here, or call or email" : "Call or email"} ${who} and ask for <b>${ASK_FOR}</b>.${t.note ? " " + esc(t.note) : ""}</p>
-      ${ord.sent ? `<p class="ok" style="color:#7be0a0">✅ Order sent for ${esc(ord.sent.qty)} target${ord.sent.qty == "1" ? "" : "s"}. ${who} will reply to ${esc(ord.sent.email)}.</p>` : ""}</div>
-    <div class="tgl">${online ? `<button class="tgb" data-tg="open">${ord.open ? "Close" : "🛒 Order online"}</button>` : ""}${t.phone ? `<a class="tgb" href="tel:${esc(telOf(t.phone))}">📞 ${esc(t.phone)}</a>` : ""}${t.email ? `<a class="tgb" href="${esc(mailOf(t))}">✉️ ${esc(t.email)}</a>` : ""}</div>
+      <p>${online ? "Order here, or call or email" : "Call or email"} ${who} and ask for <b>${ASK_FOR}</b>. ${esc(LEAD_TIME)}${t.note && !/2 weeks|two weeks/i.test(t.note) ? " " + esc(t.note) : ""}</p>
+      ${ord.sent ? `<p class="ok" style="color:#7be0a0">✉️ Your email app should have opened with your order for ${esc(ord.sent.qty)} ${ASK_FOR}. Press Send there to place it. Didn't open? Email <a href="${esc(mailOf(t, ord.sent))}" style="color:#7be0a0">${esc(t.email)}</a>${t.phone ? ` or call ${esc(t.phone)}` : ""}.</p>` : ""}
+      ${ord.warn ? `<p style="color:#ffb35e">⚠️ ${esc(ord.warn)}</p>` : ""}</div>
+    <div class="tgl">${online ? `<button class="tgb" data-tg="open">${ord.open ? "Close" : "🛒 Order targets"}</button>` : ""}${t.phone ? `<a class="tgb" href="tel:${esc(telOf(t.phone))}">📞 ${esc(t.phone)}</a>` : ""}${t.email ? `<a class="tgb" href="${esc(mailOf(t))}">✉️ ${esc(t.email)}</a>` : ""}</div>
     ${online && ord.open ? orderForm(t) : ""}</div>`;
 }
 

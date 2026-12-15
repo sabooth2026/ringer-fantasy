@@ -94,9 +94,11 @@ export function createHostAdmin(dep) {
     const fresh = reqs.filter(r => r.status != "done"), done = reqs.filter(r => r.status == "done");
     const L = showDone ? reqs : fresh;
     const one = r => {
+      /* the tech-help answer is saved as the first line of the notes */
+      const tm = String(r.notes || "").match(/^Tech help on the day: ([^\n]*)(?:\n\n)?/), tech = tm ? tm[1] : "", notes = tm ? String(r.notes).slice(tm[0].length) : r.notes;
       const rows = [["Club", r.club], ["City", r.city], ["Email", r.email], ["Phone", r.phone], ["Website", r.web],
         ["Bales", r.bales || ""], ["Archers per bale", r.perBale], ["Dates", r.dates], ["Shooting lines", r.lines],
-        ["Indoor 18m", YN[r.indoor]], ["Hosted before", YN[r.hosted]], ["Insurance", YN[r.insured]], [r.kind == "info" ? "Question" : "Notes", r.notes]].filter(x => x[1]);
+        ["Indoor 18m", YN[r.indoor]], ["Hosted before", YN[r.hosted]], ["Insurance", YN[r.insured]], ["Tech help", tech], [r.kind == "info" ? "Question" : "Notes", notes]].filter(x => x[1]);
       const reply = `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent(r.kind == "info" ? "The Ringer Series" : "Hosting a Ringer Series stop")}&body=${encodeURIComponent(`Hi ${String(r.name || "").split(/\s+/)[0]},\n\nThanks for reaching out about The Ringer Series`+(r.club ? ` and ${r.club}` : "")+`.\n\n`)}`;
       return `<div class="hreq ${r.status != "done" ? "new" : ""}"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
           <b>${esc(r.name)}</b><span class="hs ${r.kind == "info" ? "ready" : "sent"}">${r.kind == "info" ? "Question" : "Wants to host"}</span>${r.status == "done" ? `<span class="hs done">Handled</span>` : ""}<span class="meta">${esc(fmtWhen(r.at))}</span></div>

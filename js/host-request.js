@@ -68,7 +68,9 @@ export function hostRequestView(tg) {
         <label><span>Shooting lines you could run in a day <i>(optional)</i></span><input name="lines" value="${esc(d.lines)}" maxlength="120" placeholder="e.g. 10am, 1pm, 4pm"></label></div>
       <div class="g2"><div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Indoor range that can shoot 18 meters?</div><div class="opts">${opt("indoor", "yes", "Yes", d.indoor)}${opt("indoor", "no", "No", d.indoor)}${opt("indoor", "unsure", "Not sure", d.indoor)}</div></div>
         <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Have you hosted a tournament before?</div><div class="opts">${opt("hosted", "yes", "Yes", d.hosted)}${opt("hosted", "no", "Not yet", d.hosted)}</div></div>
-        <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Do you carry liability insurance?</div><div class="opts">${opt("insured", "yes", "Yes", d.insured)}${opt("insured", "no", "No", d.insured)}${opt("insured", "unsure", "Not sure", d.insured)}</div></div></div>`}
+        <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Do you carry liability insurance?</div><div class="opts">${opt("insured", "yes", "Yes", d.insured)}${opt("insured", "no", "No", d.insured)}${opt("insured", "unsure", "Not sure", d.insured)}</div></div>
+        <div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Will someone be available to help with the tech on the day? <i style="font-style:normal;color:#8d8d95">(Wi-Fi, the TV screen, helping archers score on their phones)</i></div><div class="opts">${opt("tech", "yes", "Yes", d.tech)}${opt("tech", "no", "No", d.tech)}${opt("tech", "unsure", "Not sure", d.tech)}</div></div></div>
+      ${d.tech == "yes" ? `<label><span>Who will help with the tech? <i>(optional)</i></span><input name="techWho" value="${esc(d.techWho)}" maxlength="120" placeholder="Name and phone"></label>` : ""}`}
       <label><span>${d.kind == "info" ? "Your question" : "Anything else? Questions, parking, your league nights…"} ${d.kind == "info" ? "" : "<i>(optional)</i>"}</span><textarea name="notes" maxlength="2000">${esc(d.notes)}</textarea></label>
       <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website2" tabindex="-1" autocomplete="off"></label></div>
       ${err ? `<p class="bad">${esc(err)}</p>` : ""}
@@ -80,8 +82,8 @@ export function hostRequestView(tg) {
 function readForm() {
   const f = document.getElementById("hostf"); if (!f) return;
   const radio = k => { const c = f.querySelector(`input[name="${k}"]:checked`); return c ? c.value : ""; };
-  for (const k of ["kind", "indoor", "hosted", "insured"]) if (f.querySelector(`input[name="${k}"]`)) draft[k] = radio(k);
-  for (const k of ["name", "club", "email", "phone", "city", "web", "bales", "perBale", "dates", "lines", "notes"]) if (f.elements[k]) draft[k] = f.elements[k].value;
+  for (const k of ["kind", "indoor", "hosted", "insured", "tech"]) if (f.querySelector(`input[name="${k}"]`)) draft[k] = radio(k);
+  for (const k of ["name", "club", "email", "phone", "city", "web", "bales", "perBale", "dates", "lines", "notes", "techWho"]) if (f.elements[k]) draft[k] = f.elements[k].value;
   draft.hp = f.elements.website2 ? f.elements.website2.value : "";
 }
 
@@ -89,8 +91,8 @@ function readForm() {
 export function initHostRequest(dep) {
   const onChange = e => {
     if (!e.target.closest || !e.target.closest("#hostf")) return;
-    const before = draft.kind; readForm();
-    if (e.target.name == "kind" && draft.kind != before) dep.rerender();
+    const before = draft.kind, tb = draft.tech; readForm();
+    if ((e.target.name == "kind" && draft.kind != before) || (e.target.name == "tech" && draft.tech != tb)) { if (e.target.name == "tech" && /tech/.test(err)) err = ""; dep.rerender(); }
   };
   document.addEventListener("input", onChange);
   document.addEventListener("change", onChange);
@@ -102,6 +104,7 @@ export function initHostRequest(dep) {
     const t = s => String(s || "").trim(), d = draft, info = d.kind == "info";
     err = t(d.name).length < 2 ? "Type your name." : !EMAIL_RE.test(t(d.email)) ? "Check your email address." : t(d.phone).replace(/\D/g, "").length < 7 ? "Add a phone number we can reach you at."
       : !info && t(d.club).length < 2 ? "Add your club or shop name." : !info && !(+d.bales >= 1 && +d.bales <= 200) ? "How many bales does your range have?"
+      : !info && !d.tech ? "Tell us whether someone can help with the tech on the day."
       : info && t(d.notes).length < 3 ? "Type your question." : "";
     if (err) { dep.rerender(); return; }
     if (t(d.hp)) { sent = { name: t(d.name), email: t(d.email), kind: d.kind }; dep.rerender(); return; }   /* a bot filled the hidden field */
@@ -109,7 +112,8 @@ export function initHostRequest(dep) {
     if (!c) { err = "Requests can't be sent from this preview. Email the Ringer Series instead."; dep.rerender(); return; }
     const rec = { kind: info ? "info" : "host", name: t(d.name), club: t(d.club), email: t(d.email).toLowerCase(), phone: t(d.phone), city: t(d.city), web: t(d.web),
       bales: info ? 0 : Math.round(+d.bales || 0), perBale: info ? "" : t(d.perBale), dates: info ? "" : t(d.dates), lines: info ? "" : t(d.lines),
-      indoor: info ? "" : t(d.indoor), hosted: info ? "" : t(d.hosted), insured: info ? "" : t(d.insured), notes: t(d.notes), status: "new", at: c.fs.serverTimestamp() };
+      indoor: info ? "" : t(d.indoor), hosted: info ? "" : t(d.hosted), insured: info ? "" : t(d.insured),
+      notes: (info ? t(d.notes) : [`Tech help on the day: ${{ yes: "Yes", no: "No", unsure: "Not sure" }[d.tech]}${d.tech == "yes" && t(d.techWho) ? " (" + t(d.techWho) + ")" : ""}`, t(d.notes)].filter(Boolean).join("\n\n")).slice(0, 2000), status: "new", at: c.fs.serverTimestamp() };
     busy = true; dep.rerender();
     try { await c.fs.addDoc(c.fs.collection(c.db, "hostRequests"), rec); sent = rec; draft = { kind: "host" }; err = ""; scrollTo(0, 0);
       const mail = dep.getMail && dep.getMail(); if (mail) { const { at, status, ...request } = rec; sendMail(mail, "hostRequest", { request }); }   /* alert the commissioner */ }
