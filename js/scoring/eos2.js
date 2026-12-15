@@ -13,8 +13,8 @@
    sample of GET /tournaments/:id/bracket from Eyes on Score.
    ===================================================================== */
 
-/* The API's address. If Eyes on Score moves it (e.g. to api.eyesonscore.online), change it here. */
-export const EOS2_API = "https://api-production-e9a9.up.railway.app";
+/* The API's address. Eyes on Score moved it here on 13 Dec 2026 (the old railway.app address is a temporary forward). */
+export const EOS2_API = "https://api.eyesonscore.online";
 
 export async function eos2Get(path) {
   let r;
@@ -162,7 +162,7 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
         x: top != null ? arrows.filter(v => String(v) == top).length : null,       /* 7s */
         six: second != null ? arrows.filter(v => String(v) == second).length : null, /* 6s */
         shot, of, bale: a.bale || "", tc: sessionCode(timeName[a.timeId] || ""), time: timeName[a.timeId] || "", slot: timeSlot[a.timeId] ?? 0,
-        sid: String(a.id || ""), tid: String(t.id || tournamentId), photo: photoUrl(a.photoUrl),
+        sid: String(a.id || ""), tid: String(t.id || tournamentId), photo: photoUrl(a.photoUrl), athleteKey: /^[0-9a-f]{20}$/.test(a.athleteKey || "") ? a.athleteKey : "",
         ends: (a.ends || []).map(e => (e.arrows || []).filter(v => v !== null && v !== "").map(String))   /* every arrow, end by end */
       });
     }
