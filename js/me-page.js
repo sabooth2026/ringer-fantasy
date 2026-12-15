@@ -115,11 +115,11 @@ function addView(S) {
     <p class="meta">Type a name as it shows on the scoreboard. A commissioner approves each request, usually the same day, so only the archer and their family see the details.</p>
     <p class="relq">You are the archer's:</p>
     <div class="rels" role="radiogroup" aria-label="Your relationship to the archer">${RELS.map(r => `<button role="radio" aria-checked="${reqRel == r}" class="${reqRel == r ? "on" : ""}" data-a="rel" data-v="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+    <label class="meta" style="display:grid;gap:4px;margin:6px 0 12px">How are you connected? <i>(required)</i><input id="menote" value="${esc(reqNote)}" maxlength="150" required aria-required="true" placeholder="e.g. I'm his grandmother and take him to shoots"></label>
     <input id="meq" value="${esc(q)}" placeholder="Archer's name" autocomplete="off">
     ${hits.map(([k, n]) => `<div class="match"><span><b>${esc(n.name)}</b><br><small>${[...n.divs].map(divName).join(", ") || (n.ringer ? "Texas Ringer results" : "")}${n.stops.size ? ` · ${n.stops.size} stop${n.stops.size == 1 ? "" : "s"}` : ""}${n.last ? ` · last shot ${fmt(n.last)}` : ""}</small></span>
       ${have.has(k) ? `<span class="tag g">Added</span>` : pend.has(k) ? `<span class="tag">Requested · waiting for approval</span>` : `<button class="b" data-a="req" data-k="${esc(k)}" data-n="${esc(n.name)}"${busy ? " disabled" : ""}>Request</button>`}</div>`).join("")}
     ${qq.length >= 2 && !hits.length ? `<p class="meta">No archer by that name has series or Texas Ringer scores yet.</p>` : ""}
-    <label class="meta" style="display:grid;gap:4px;margin-top:10px">Anything else the commissioner should know? <i>(optional)</i><input id="menote" value="${esc(reqNote)}" maxlength="150" placeholder="e.g. I'm his grandmother and take him to shoots"></label>
     ${reqMsg ? `<p class="${/sent/i.test(reqMsg) ? "ok" : "bad"}">${esc(reqMsg)}</p>` : ""}
     ${mine.length ? `<button class="lnk" data-a="addclose">Done</button>` : ""}</div>`;
 }
@@ -251,9 +251,10 @@ document.addEventListener("click", async e => {
   if (a == "rel") { reqRel = b.dataset.v; reqMsg = ""; render(); return; }
   if (a == "req" && !busy) {
     if (!RELS.includes(reqRel)) { reqMsg = "Choose Parent/Guardian or Friend first."; render(); return; }
+    if (reqNote.trim().length < 3) { reqMsg = "Tell the commissioner how you are connected to this archer."; render(); const n = $("#menote"); if (n) n.focus(); return; }
     busy = true; reqMsg = ""; render();
     try {
-      await fs.addDoc(fs.collection(db, "meRequests"), { uid: user.uid, email: String(user.email).toLowerCase(), name: b.dataset.n, key: b.dataset.k, note: (reqRel + (reqNote.trim() ? " · " + reqNote.trim() : "")).slice(0, 200), status: "new", at: fs.serverTimestamp() });
+      await fs.addDoc(fs.collection(db, "meRequests"), { uid: user.uid, email: String(user.email).toLowerCase(), name: b.dataset.n, key: b.dataset.k, note: (reqRel + " · " + reqNote.trim()).slice(0, 200), status: "new", at: fs.serverTimestamp() });
       pending.push({ key: b.dataset.k, name: b.dataset.n }); reqMsg = `Request sent for ${b.dataset.n}. You'll see them here once a commissioner approves it.`;
     } catch (x) { reqMsg = x && x.code == "permission-denied" ? "The request couldn't be sent. Please try again later." : "Couldn't send the request."; }
     busy = false; render();
