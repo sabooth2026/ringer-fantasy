@@ -178,7 +178,7 @@ const cardUrl = (stop, name, score) => `../live/#a/${encodeURIComponent(stop.id)
 const chip = r => `<a class="chip ${r.c ? "c" : "x"}" href="${cardUrl(r.stop, r.name, r.score)}" title="${esc(r.stop.name)}: see the scorecard">${r.score}${r.live ? "*" : ""}</a>`;
 
 function nav(v) {
-  const L = [["board", "Leaderboards"], ["calendar", "Calendar"], ["rules", "Rules"], ["host", "Host a stop"]];
+  const L = [["board", "Leaderboards"], ["calendar", "Register Here!"], ["rules", "Rules"], ["host", "Host a stop"]];
   $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
 ;
 }
