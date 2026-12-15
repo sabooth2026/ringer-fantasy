@@ -89,7 +89,7 @@ export function targetsBox(t, lead) {
   const who = t.company ? esc(t.company) : "the target company";
   const online = !!(t.email && ordDep);
   return `<div class="tgbox"><div class="tgt"><b>🎯 ${lead ? esc(lead) : "Order the official targets"}</b>
-      <p>${online ? "Order here, or call or email" : "Call or email"} ${who} and ask for <b>${ASK_FOR}</b>. ${esc(LEAD_TIME)}${t.note && !/2 weeks|two weeks/i.test(t.note) ? " " + esc(t.note) : ""}</p>
+      <p>${online ? "Order here, or call or email" : "Call or email"} ${who} and ask for <b>${ASK_FOR}</b>. ${esc(LEAD_TIME)}${t.note && !/2 weeks|two weeks|ask for texas ringer targets/i.test(t.note) ? " " + esc(t.note) : ""}</p>
       ${ord.sent ? `<p class="ok" style="color:#7be0a0">✉️ Your email app should have opened with your order for ${esc(ord.sent.qty)} ${ASK_FOR}. Press Send there to place it. Didn't open? Email <a href="${esc(mailOf(t, ord.sent))}" style="color:#7be0a0">${esc(t.email)}</a>${t.phone ? ` or call ${esc(t.phone)}` : ""}.</p>` : ""}
       ${ord.warn ? `<p style="color:#ffb35e">⚠️ ${esc(ord.warn)}</p>` : ""}</div>
     <div class="tgl">${online ? `<button class="tgb" data-tg="open">${ord.open ? "Close" : "🛒 Order targets"}</button>` : ""}${t.phone ? `<a class="tgb" href="tel:${esc(telOf(t.phone))}">📞 ${esc(t.phone)}</a>` : ""}${t.email ? `<a class="tgb" href="${esc(mailOf(t))}">✉️ ${esc(t.email)}</a>` : ""}</div>
