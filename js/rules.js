@@ -13,8 +13,9 @@
      a blank line           starts a new paragraph
    ===================================================================== */
 export const RULE_SETS = {
-  ringer: { title: "Texas Ringer rules", key: "rules-ringer" },
-  series: { title: "Ringer Series rules", key: "rules-series" },
+  ringer: { title: "Texas Ringer rules", key: "rules-ringer", page: "Texas Ringer page" },
+  nextgen: { title: "Texas Ringer Next Gen rules", key: "rules-nextgen", page: "Next Gen page" },
+  series: { title: "Ringer Series rules", key: "rules-series", page: "Ringer Series page (Rules tab)" },
 };
 
 const EQUIPMENT = `# Equipment definitions
@@ -149,6 +150,41 @@ ${SCORING}
 - Divisions with 3 archers go straight to a shoot-up format with no elimination rounds: seed 3 shoots seed 2, and the winner shoots seed 1 in the Championship match.
 - Divisions with only 2 archers go straight to a Championship match with no elimination rounds.`,
 
+  nextgen: `# About Next Gen
+Texas Ringer Next Gen is the Texas Ringer for youth archers: the same round, the same target and the same scoring.
+
+# Prize money and awards
+Prize money and awards for Next Gen will be announced before the event.
+
+# Tournament format
+Qualification rounds are 12 ends of 5 arrows, for a total of 60 arrows scored. Archers have 4 minutes to shoot their 5 arrows.
+
+Two official practice ends take place before the start of each qualification round. There is no open practice in the competition range.
+
+## Elimination rounds
+The elimination format for Next Gen will be posted before the event.
+
+## Divisions
+- 13U: Barebow, Freestyle Compound, Bowhunter and Recurve.
+- 17U: Barebow, Freestyle Compound, Bowhunter and Recurve.
+- Boys and girls shoot together in one field per division.
+- Shooting distances will be posted before the event.
+
+${EQUIPMENT}
+
+# Procedure
+- Shooters must straddle the shooting line.
+- An end is 5 arrows with a time limit of 4 minutes.
+- Official timing: the audible signal is the official signal for the start and end of shooting. The countdown clock and display are visual aids only.
+- An arrow must be released before the audible signal that ends the archer's time to shoot.
+- An archer may shoot all five arrows into the same spot on a 5-spot target and they all still score.
+- The qualification round is 12 scoring ends.
+- After 6 ends, the bottom shooters move to the top target and the top shooters move to the bottom target.
+- Qualification ties: most 7s, then most 6s. If still tied, a 1-arrow shoot-off or a coin flip, depending on whether the archers are available.
+- Elimination ties: a 1-arrow shoot-off, closest to the center. If a winner can't be determined, reshoot closest to the center.
+
+${SCORING}`,
+
   series: `# How the Series works
 The Ringer Series is a season of stops at clubs and shops. Every stop shoots the same round, and your best 3 stop scores make your Series total.
 
@@ -248,8 +284,9 @@ export async function mountRules(el, which) {
 /* ---------- Commissioner: edit the rules ---------- */
 export function createRulesAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), esc, toast, rerender } */
-  const saved = { ringer: null, series: null }, draft = { ringer: null, series: null }, msg = { ringer: "", series: "" };
-  let busy = false, armReset = "", preview = "";
+  const saved = {}, draft = {}, msg = {};
+  for (const w of Object.keys(RULE_SETS)) { saved[w] = null; draft[w] = null; msg[w] = ""; }
+  let busy = false, armReset = "", preview = "", pick = (() => { try { return RULE_SETS[localStorage.getItem("rfCmRules")] ? localStorage.getItem("rfCmRules") : "ringer"; } catch { return "ringer"; } })();
   try { const st = document.createElement("style"); st.textContent = RULES_CSS + `
 .ruled textarea{width:100%;box-sizing:border-box;min-height:460px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;resize:vertical}
 .ruled .help{font-size:13px;color:#a9a9b0;margin:6px 0 10px}.ruled .help code{background:#1d1d22;padding:1px 6px;border-radius:5px;color:#fff}`; document.head.appendChild(st); } catch {}
@@ -260,7 +297,7 @@ export function createRulesAdmin(dep) {
   const textOf = w => draft[w] ?? (saved[w] && String(saved[w].text || "").trim() ? saved[w].text : DEFAULT_RULES[w]);
   function view(w) {
     const { mode } = dep.get(), E = dep.esc, t = textOf(w);
-    const head = `<h3>📜 ${E(RULE_SETS[w].title)}</h3><p class="meta">Shown on the ${w == "ringer" ? "Texas Ringer page" : "Ringer Series page (Rules tab)"}. Changes show there as soon as you save.</p>`;
+    const head = `<h3>📜 ${E(RULE_SETS[w].title)}</h3><p class="meta">Shown on the ${E(RULE_SETS[w].page)}. Changes show there as soon as you save.</p>`;
     if (mode != "fb") return `<section class="cmcard ruled">${head}<p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`;
     if (saved[w] === null) return `<section class="cmcard ruled">${head}<p class="meta">Loading…</p></section>`;
     const changed = draft[w] !== null && draft[w] !== (saved[w].text || DEFAULT_RULES[w]);
@@ -276,8 +313,14 @@ export function createRulesAdmin(dep) {
       <p class="meta">${at ? `Last saved ${E(at)}.` : "Showing the original rules. Nothing saved yet."}</p>
       ${preview == w ? `<div style="margin-top:12px">${rulesHtml(t, { allOpen: true })}</div>` : ""}</section>`;
   }
+  /* The Commissioner page's 📜 Rules section: pick which tournament's rules to edit */
+  function viewAll() {
+    const bar = `<div class="cmtabs" role="tablist">${Object.entries(RULE_SETS).map(([k, r]) => `<button role="tab" class="${pick == k ? "on" : ""}" aria-selected="${pick == k}" data-a="rupick" data-k="${k}">${dep.esc(r.title.replace(/ rules$/, ""))}</button>`).join("")}</div>`;
+    return bar + view(pick);
+  }
   async function act(a, b) {
     const w = b && b.dataset.k; if (!RULE_SETS[w]) return false;
+    if (a == "rupick") { pick = w; armReset = ""; preview = ""; try { localStorage.setItem("rfCmRules", w); } catch {} dep.rerender(true); return true; }
     if (a == "ruprev") { preview = preview == w ? "" : w; dep.rerender(true); return true; }
     if (a == "ruundo") { draft[w] = null; msg[w] = ""; dep.rerender(true); return true; }
     if (a == "rudefault") { if (armReset != w) { armReset = w; dep.rerender(true); return true; } armReset = ""; draft[w] = DEFAULT_RULES[w]; msg[w] = "Loaded the original rules. Press Save rules to use them."; dep.rerender(true); return true; }
@@ -297,5 +340,5 @@ export function createRulesAdmin(dep) {
     draft[w] = e.target.value; msg[w] = "";
     const btn = document.querySelector(`[data-a="rusave"][data-k="${w}"]`); if (btn) { btn.disabled = false; btn.textContent = "Save rules"; }
   }
-  return { watch, view, act, onEvent };
+  return { watch, view, viewAll, act, onEvent };
 }

@@ -58,7 +58,7 @@ let pick = (() => { try { return localStorage.getItem("rfCmPick") || "" } catch 
 let tab = "day", form = null, found = null, busy = {}, msg = {}, arm = null, upDraft = "";
 
 /* Ringer Series tab's own tabs */
-const STABS = [["stops", "🏁 Stops"], ["requests", "📬 Host requests"], ["agreements", "🤝 Host agreements"], ["photos", "📷 Archer photos"], ["accounts", "👤 Archer accounts"], ["rules", "📜 Rules"]];
+const STABS = [["stops", "🏁 Stops"], ["requests", "📬 Host requests"], ["agreements", "🤝 Host agreements"], ["photos", "📷 Archer photos"], ["accounts", "👤 Archer accounts"]];
 let stab = (() => { try { const v = localStorage.getItem("rfCmSeriesTab"); return STABS.some(t => t[0] == v) ? v : "stops"; } catch { return "stops" } })();
 const remember = () => { try { localStorage.setItem("rfCmSection", section); localStorage.setItem("rfCmPick", pick); localStorage.setItem("rfCmSeriesTab", stab); } catch {} };
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
@@ -176,7 +176,7 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
   return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
@@ -451,12 +451,12 @@ function eventsView() {
   if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : []), ...(cur.type == "event" && (x.kind || "ringer") == "ringer" ? [["rules", "📜 Rules"]] : [])];
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : tab == "rules" ? RU.view("ringer") : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
   return pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -470,7 +470,7 @@ function seriesTabs() {
   try { SA().ensure(); } catch {}   /* keeps the series data loaded on every tab (and fills in archer codes) */
   const n = HA.newRequests();
   const bar = `<div class="cmtabs" role="tablist">${STABS.map(([k, l]) => `<button role="tab" class="${stab == k ? "on" : ""}" aria-selected="${stab == k}" data-a="stab" data-k="${k}">${l}${k == "requests" && n ? ` · ${n}` : ""}${k == "accounts" && ME.newCount() ? ` · ${ME.newCount()}` : ""}</button>`).join("")}</div>`;
-  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : stab == "accounts" ? ME.view() : stab == "rules" ? RU.view("series") : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;
+  const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : stab == "accounts" ? ME.view() : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;
   return bar + (body || `<section class="cmcard"><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`);
 }
 function render(force) {
@@ -480,7 +480,7 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? seriesTabs() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
