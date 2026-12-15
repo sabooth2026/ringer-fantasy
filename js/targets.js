@@ -25,6 +25,9 @@ const orderBody = o => [`I would like to order ${o.qty || 100} ${ASK_FOR}.`, "",
   `Tournament date: ${o.date || ""}`, `Name: ${o.name || ""}`, `Phone: ${o.phone || ""}`,
   ...(o.club ? [`Club or shop: ${o.club}`] : []), ...(o.address ? [`Ship to: ${o.address}`] : []), ...(o.notes ? ["", o.notes] : []), "", "Thank you!"].join("\n");
 const mailOf = (t, o) => `mailto:${String(t.email || "").replace(/[^\w.+@-]/g, "")}?subject=${encodeURIComponent(ASK_FOR)}&body=${encodeURIComponent(orderBody(o || {}))}`;
+/* Backups for people whose computer has no email app set up for email links */
+const gmailOf = (t, o) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(t.email)}&su=${encodeURIComponent(ASK_FOR)}&body=${encodeURIComponent(orderBody(o || {}))}`;
+const outlookOf = (t, o) => `https://outlook.live.com/mail/0/deeplink/compose?to=${encodeURIComponent(t.email)}&subject=${encodeURIComponent(ASK_FOR)}&body=${encodeURIComponent(orderBody(o || {}))}`;
 const fmtDay = v => { const [y, m, d] = String(v || "").split("-").map(Number); return y ? new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : ""; };
 
 export const TARGETS_CSS = `
@@ -54,6 +57,11 @@ export function initTargetOrder(dep) {   /* dep: { getMail: () => url, rerender 
     const b = e.target.closest && e.target.closest("[data-tg]"); if (!b) return;
     e.preventDefault();
     if (b.dataset.tg == "open") { ord.open = !ord.open; ord.err = ""; ord.warn = ""; if (ord.sent) { ord.sent = null; ord.d = { qty: "100" }; } dep.rerender(); return; }
+    if (b.dataset.tg == "copy" && ord.sent) {
+      const tg = ord.t || {}, txt = `To: ${tg.email}\nSubject: ${ASK_FOR}\n\n${orderBody(ord.sent)}`;
+      try { await navigator.clipboard.writeText(txt); ord.copied = true; } catch { ord.copied = false; ord.showText = true; }
+      dep.rerender(); return;
+    }
     if (b.dataset.tg != "send" || ord.busy) return;
     read(); const d = ord.d, t = x => String(x || "").trim();
     const days = d.date ? Math.round((new Date(d.date + "T12:00") - new Date(new Date().toDateString())) / 864e5) : NaN;
@@ -64,7 +72,7 @@ export function initTargetOrder(dep) {   /* dep: { getMail: () => url, rerender 
     const order = { qty: String(Math.round(+d.qty)), date: fmtDay(d.date), name: t(d.name), club: t(d.club), phone: t(d.phone), address: t(d.address), notes: t(d.notes) };
     ord.warn = days < 14 ? `Your tournament is ${days == 0 ? "today" : days == 1 ? "tomorrow" : "in " + days + " days"}. Targets take about 2 weeks, so call ${tg.company || "them"} to check they can make it in time.` : "";
     location.href = mailOf(tg, order);   /* opens the person's own email app with the order filled in */
-    ord.sent = order; ord.open = false;
+    ord.sent = order; ord.open = false; ord.copied = false; ord.showText = false;
     dep.rerender();
   });
 }
@@ -86,11 +94,17 @@ function orderForm(t) {
 /* The box: "🎯 Order the official targets: call or email X and ask for Texas Ringer Targets" */
 export function targetsBox(t, lead) {
   if (!hasTargets(t)) return "";
+  ord.t = t;
   const who = t.company ? esc(t.company) : "the target company";
   const online = !!(t.email && ordDep);
   return `<div class="tgbox"><div class="tgt"><b>🎯 ${lead ? esc(lead) : "Order the official targets"}</b>
       <p>${online ? "Order here, or call or email" : "Call or email"} ${who} and ask for <b>${ASK_FOR}</b>. ${esc(LEAD_TIME)}${t.note && !/2 weeks|two weeks|ask for texas ringer targets/i.test(t.note) ? " " + esc(t.note) : ""}</p>
-      ${ord.sent ? `<p class="ok" style="color:#7be0a0">✉️ Your email app should have opened with your order for ${esc(ord.sent.qty)} ${ASK_FOR}. Press Send there to place it. Didn't open? Email <a href="${esc(mailOf(t, ord.sent))}" style="color:#7be0a0">${esc(t.email)}</a>${t.phone ? ` or call ${esc(t.phone)}` : ""}.</p>` : ""}
+      ${ord.sent ? `<p class="ok" style="color:#7be0a0">✉️ Your email should have opened with your order for ${esc(ord.sent.qty)} ${ASK_FOR}. Press Send there to place it.</p>
+        <p style="color:#cfcfcf;margin-top:8px">Nothing opened? Use one of these:</p>
+        <div class="tgl" style="margin-top:6px"><a class="tgb" href="${esc(gmailOf(t, ord.sent))}" target="_blank" rel="noopener">Open in Gmail</a><a class="tgb" href="${esc(outlookOf(t, ord.sent))}" target="_blank" rel="noopener">Open in Outlook.com</a><button class="tgb" data-tg="copy" style="background:none;border:1px solid #888">${ord.copied ? "✅ Copied" : "📋 Copy the order"}</button></div>
+        ${ord.copied ? `<p style="color:#cfcfcf;font-size:14px">Paste it into a new email to ${esc(t.email)}.</p>` : ""}
+        ${ord.showText ? `<pre style="white-space:pre-wrap;background:#0b0b0d;border:1px solid #444;border-radius:8px;padding:10px;font-size:14px">To: ${esc(t.email)}\nSubject: ${ASK_FOR}\n\n${esc(orderBody(ord.sent))}</pre>` : ""}
+        ${t.phone ? `<p style="color:#cfcfcf;font-size:14px">Or call ${esc(t.company || "them")} at ${esc(t.phone)}.</p>` : ""}` : ""}
       ${ord.warn ? `<p style="color:#ffb35e">⚠️ ${esc(ord.warn)}</p>` : ""}</div>
     <div class="tgl">${online ? `<button class="tgb" data-tg="open">${ord.open ? "Close" : "🛒 Order targets"}</button>` : ""}${t.phone ? `<a class="tgb" href="tel:${esc(telOf(t.phone))}">📞 ${esc(t.phone)}</a>` : ""}${t.email ? `<a class="tgb" href="${esc(mailOf(t))}">✉️ ${esc(t.email)}</a>` : ""}</div>
     ${online && ord.open ? orderForm(t) : ""}</div>`;
