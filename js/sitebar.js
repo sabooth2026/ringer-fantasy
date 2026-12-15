@@ -1,7 +1,7 @@
 /* =====================================================================
    texasringer.live: the slim menu across the top of every page.
    Each page says which section it is with <html data-site="...">:
-   home · live · series · fantasy · ringer · nextgen
+   home · live · series · fantasy · ringer · nextgen · me
    The public pages also get a "Now booking: host a stop" strip on top.
    ===================================================================== */
 const ROOT = new URL("../", import.meta.url).href;
@@ -13,6 +13,7 @@ const LINKS = [
   ["fantasy", "Fantasy", "fantasy/"],
   ["ringer", "Texas Ringer", "ringer/", "Ringer"],
   ["nextgen", "Next Gen", "nextgen/"],
+  ["me", "👤 My Performance", "me/", "👤 Me"],
 ];
 
 const css = `
