@@ -46,6 +46,32 @@ function signups(s, detailed) {
   if (!(s.tid in sgn)) { sgn[s.tid] = null; lineTimes(s.tid).then(L => { sgn[s.tid] = L || []; if (loaded) render(); }); }
   return signupHtml(sgn[s.tid], detailed);
 }
+/* How many archers are in each division at a stop: from the saved or live results, or for an upcoming stop
+   from its Eyes on Score scoreboard (registered archers are listed there before they shoot). Read once per visit. */
+const regs = {};
+function divCounts(s) {
+  const r = resOf(s);
+  if (r) { const D = divsOf(r), o = {}; for (const [c, rows] of Object.entries(D)) if ((s.divs || []).includes(baseDiv(c))) o[c] = (rows || []).filter(x => x && x[0]).length; return { o, done: s.status == "final" }; }
+  if (s.provider != "eos2" || !s.tid) return null;
+  if (!(s.tid in regs)) {
+    regs[s.tid] = null;
+    let c = null; try { c = JSON.parse(sessionStorage.getItem("rfRegs:" + s.tid) || "null"); } catch {}
+    if (c && Date.now() - c.at < 10 * 60e3) regs[s.tid] = c.o;
+    else eos2Event({ tournamentId: s.tid, allowed: s.divs || [], genders: !!CFG.genders }).then(ev => {
+      const o = {}; for (const dv of ev.divisions) o[dv.code] = (o[dv.code] || 0) + dv.qualification.length;
+      regs[s.tid] = o; try { sessionStorage.setItem("rfRegs:" + s.tid, JSON.stringify({ at: Date.now(), o })); } catch {}
+      if (loaded) render();
+    }).catch(() => { regs[s.tid] = {}; });
+  }
+  return regs[s.tid] ? { o: regs[s.tid], done: false } : null;
+}
+function countsHtml(s) {
+  const c = divCounts(s); if (!c) return "";
+  const codes = sortDivs(Object.keys(c.o).filter(k => c.o[k] > 0), s.divs);
+  if (!codes.length) return c.done ? "" : `<div class="dvc meta">No one registered yet.</div>`;
+  const tot = codes.reduce((t, k) => t + c.o[k], 0);
+  return `<div class="dvc"><span class="dvl">${c.done ? "Archers" : "Registered"} · ${tot}:</span> ${codes.map(k => `<span>${esc(DIVISIONS[k]?.short || k)} <b>${c.o[k]}</b></span>`).join("")}</div>`;
+}
 const resOf = s => (liveNow(s) && s.provider == "eos2" && liveRes[s.id]) || results[s.id];
 async function refreshLive() {
   const dd = s => dparts(s.date) ? (dparts(s.date) - new Date(new Date().toDateString())) / 864e5 : 99;
@@ -65,7 +91,8 @@ async function refreshLive() {
   clearTimeout(refreshLive.t); refreshLive.t = setTimeout(() => document.visibilityState == "hidden" ? (refreshLive.t = setTimeout(refreshLive, 60e3)) : refreshLive(), 3 * 60e3);   /* slow, and never while the tab is hidden */
 }
 
-try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS + RULES_CSS; document.head.appendChild(st); } catch {}
+try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS + RULES_CSS + `
+.dvc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:#cfcfcf}.dvc b{color:#fff}.dvc .dvl{color:#9a9aa2}`; document.head.appendChild(st); } catch {}
 let FB = null, PH = {}, TG = null, MAIL = "", RULES = DEFAULT_RULES.series;   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
@@ -197,7 +224,7 @@ function calendarView() {
   const item = s => {
     const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
     return `<li class="stop"><div class="dt"><span>${esc(fmt(s.date, { month: "short" }).toUpperCase())}</span><b>${esc(fmt(s.date, { day: "numeric" }))}</b><span>${esc(fmt(s.date, { weekday: "short" }).toUpperCase())}</span></div>
-      <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div><div class="dv">${(s.divs || []).map(tag).join("")}</div></div>
+      <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${countsHtml(s)}</div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
