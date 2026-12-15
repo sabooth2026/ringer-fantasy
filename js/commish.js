@@ -464,6 +464,7 @@ function rulesNote() {
 
 let pending = false;
 function seriesTabs() {
+  try { SA().ensure(); } catch {}   /* keeps the series data loaded on every tab (and fills in archer codes) */
   const n = HA.newRequests();
   const bar = `<div class="cmtabs" role="tablist">${STABS.map(([k, l]) => `<button role="tab" class="${stab == k ? "on" : ""}" aria-selected="${stab == k}" data-a="stab" data-k="${k}">${l}${k == "requests" && n ? ` · ${n}` : ""}${k == "accounts" && ME.newCount() ? ` · ${ME.newCount()}` : ""}</button>`).join("")}</div>`;
   const body = stab == "requests" ? HA.requestsView() : stab == "agreements" ? HA.seriesView(stops) : stab == "photos" ? PA.view() : stab == "accounts" ? ME.view() : `<section class="cmcard">${SA().view()}</section>${TA.view()}${MA.view()}`;

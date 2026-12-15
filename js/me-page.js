@@ -13,7 +13,7 @@
      meRequests/{auto}     { uid, email, name, key, note, status, at }  created by the user
    ===================================================================== */
 import { SERIES, DIVISIONS, divisionCSS, baseDiv, YOUTH_DIVS } from "./events.js";
-import { ALIAS_DOC, resolveName, nameKey } from "./series-core.js";
+import { ALIAS_DOC, withCodes, canonKey, resolveName, nameKey } from "./series-core.js";
 import { fetchEvent } from "./scoring/eos2.js";
 import { loadAll, archerIndex } from "./archive-data.js";
 import { watchPhotos, photoFor } from "./photos.js";
@@ -39,7 +39,7 @@ let detail = {};          /* tid -> { rows } from the stop's Eyes on Score score
 let hist = null;          /* Texas Ringer / Next Gen archive index */
 let adding = false, q = "", reqNote = "", reqMsg = "", busy = false;
 
-const AL = () => results[ALIAS_DOC] || null;
+const AL = () => withCodes(results, results[ALIAS_DOC]);   /* name merges + automatic joins by Eyes on Score code */
 const keyOf = n => resolveName(n, AL()).k;
 const shown = n => resolveName(n, AL()).name;
 
@@ -189,7 +189,10 @@ function render() {
   if (mode == "error") { el.innerHTML = `<div class="card"><p class="bad">${esc(err)}</p></div>`; return; }
   if (!user) { el.innerHTML = signInView(); return; }
   const S = allScores();
-  const a = mine.find(x => x.key == pick) || mine[0];
+  /* follow name merges and code joins: a linked name may now count under another spelling */
+  const al = AL(); for (const x of mine) { x.orig = x.orig || x.key; x.key = canonKey(x.orig, al); }
+  for (let i = mine.length - 1; i >= 0; i--) if (mine.findIndex(y => y.key == mine[i].key) < i) mine.splice(i, 1);
+  const a = mine.find(x => x.key == pick || x.orig == pick) || mine[0];
   const top = `<div class="signed"><span>Signed in as ${esc(user.email)} · <button class="lnk" data-a="signout">Sign out</button></span><span>${esc(CFG.name || "Ringer Series")} season</span></div><h2>My Performance</h2>`;
   if (!mine.length) {
     el.innerHTML = top + `<div class="card"><p>We didn't find archers registered with <b>${esc(user.email)}</b>.</p><p class="meta">If you registered with a different email, sign out and sign in with that one. Or find your archer below and request access.</p></div>

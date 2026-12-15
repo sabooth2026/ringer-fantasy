@@ -8,6 +8,7 @@
    Firestore: archerEmails/{email}, meApproved/{uid}, meRequests/{id} (rules: firestore-me.rules)
    ===================================================================== */
 import { nameKey } from "./series-core.js";
+import { readXlsx } from "./xlsx-lite.js";
 
 /* Small CSV reader: quotes, commas and new lines inside quotes */
 export function parseCsv(text) {
@@ -81,8 +82,8 @@ export function createMeAdmin(dep) {
       ${reqs.some(r => r.status != "new") ? `<button class="lnk" data-a="meall">${showAll ? "Hide handled requests" : "Show handled requests"}</button>` : ""}
 
       <h4 class="cmh4">Upload registrations</h4>
-      <p class="meta">On Eyes on Score, export a tournament's registrations as a CSV file and upload it here. Every email on it is linked to the archers it registered. Upload each stop's list; it only adds, and never removes, links.</p>
-      <div class="drop"><label class="btn">⬆️ Upload a registration CSV<input type="file" id="mefile" accept=".csv,.tsv,.txt,text/csv" hidden></label></div>
+      <p class="meta">On Eyes on Score, export a tournament's registrations and upload the file here (Excel or CSV). Every email on it is linked to the archers it registered. Upload each stop's list; it only adds, and never removes, links.</p>
+      <div class="drop"><label class="btn">⬆️ Upload registrations (Excel or CSV)<input type="file" id="mefile" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label></div>
       ${preview ? previewView() : ""}${msg ? `<p class="${/saved|linked/i.test(msg) ? "ok" : "bad"}">${esc(msg)}</p>` : ""}
 
       <h4 class="cmh4">Linked emails (${emails.length} emails · ${totalArchers} archers)</h4>
@@ -145,8 +146,12 @@ export function createMeAdmin(dep) {
   async function onEvent(e) {
     if (e.type == "change" && e.target.id == "mefile") {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
-      if (/\.xlsx?$/i.test(f.name)) { msg = "That's an Excel file. In Excel, use File → Save As → CSV, then upload the CSV."; preview = null; dep.rerender(true); return; }
-      const text = await f.text(); preview = { file: f.name, ...linksFromCsv(parseCsv(text)) }; msg = ""; dep.rerender(true);
+      if (/\.xls$/i.test(f.name)) { msg = "That's an old-style Excel file (.xls). In Excel, use File → Save As and pick Excel Workbook (.xlsx) or CSV, then upload that."; preview = null; dep.rerender(true); return; }
+      try {
+        const rows = /\.xlsx$/i.test(f.name) ? await readXlsx(await f.arrayBuffer()) : parseCsv(await f.text());
+        preview = { file: f.name, ...linksFromCsv(rows) }; msg = "";
+      } catch (err) { preview = null; msg = "Couldn't read that file: " + ((err && err.message) || err); }
+      dep.rerender(true);
     }
     if (e.type == "input" && e.target.id == "meq") { q = e.target.value; clearTimeout(onEvent.t); onEvent.t = setTimeout(() => { dep.rerender(true); const n = document.getElementById("meq"); if (n) { n.focus(); n.setSelectionRange(q.length, q.length); } }, 250); }
   }

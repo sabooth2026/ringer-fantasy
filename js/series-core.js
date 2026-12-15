@@ -119,3 +119,58 @@ export function paceRank(rows, g) {
     return Object.assign(o.r, { rk: o.rk, pace: o.pace, shooting: !o.done && o.started, paced: o.paced, started: o.started });
   });
 }
+
+/* ---- Eyes on Score athlete codes (athleteKey) ----
+   Eyes on Score gives each person a permanent 20-character code that stays the same at every event.
+   One email can cover a whole family, so a code alone never decides anything (Eyes on Score's rule):
+   two spellings join automatically only when they share a code, never shot the same stop, and their
+   first names match ("Liz Ginebaugh" / "Liz Ginebaugh-Smith", "Andy Love" / "Andrew Love"). Brothers and
+   sisters on a parent's email have different first names, so they stay apart. The commissioner can undo a
+   join with "Different people" (stored in the alias doc's "no" list).
+   Results rows carry the code as their 7th value: [name, score, x, six, shot, of, code]. */
+export const okCode = c => /^[0-9a-f]{20}$/.test(String(c || ""));
+const firstSame = (a, b) => {
+  const fa = a.split("-")[0], fb = b.split("-")[0];
+  if (!fa || !fb) return false;
+  return fa == fb || nickOf(fa, fb) || (Math.min(fa.length, fb.length) >= 3 && (fa.startsWith(fb) || fb.startsWith(fa)));
+};
+export const codeNamesMatch = (a, b) => a != b && (firstSame(a, b) || looksSame(a, b));
+
+/* Rows of a results doc as { stop division code: rows } */
+const rowsOf = r => { try { return typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {}; } catch { return {}; } };
+
+let memoSig = "", memoOut = null;
+/* The alias doc plus automatic joins by code. Returns { map, names, no, auto: [[from, to], …] }. */
+export function withCodes(results, al) {
+  al = al || { map: {}, names: {}, no: [] };
+  const R = results || {};
+  const sig = JSON.stringify([al.at || 0, Object.keys(al.map || {}).length, (al.no || []).length, Object.entries(R).map(([k, v]) => k + ":" + ((v && v.at) || 0) + ":" + ((v && v.divs && v.divs.length) || 0))]);
+  if (sig == memoSig && memoOut) return memoOut;
+  const byCode = {}, uses = {};
+  for (const [id, r] of Object.entries(R)) {
+    if (id == ALIAS_DOC || !r || !r.divs) continue;
+    for (const rows of Object.values(rowsOf(r))) for (const row of rows || []) {
+      const k = nameKey(row && row[0]); if (!k) continue;
+      (uses[k] = uses[k] || new Set()).add(id);
+      if (!okCode(row[6])) continue;
+      const m = byCode[row[6]] = byCode[row[6]] || {};
+      (m[k] = m[k] || new Set()).add(id);
+    }
+  }
+  const map = { ...(al.map || {}) }, no = new Set(al.no || []), auto = [], A = { map };
+  for (const m of Object.values(byCode)) {
+    const ks = Object.keys(m).sort((a, b) => (uses[b].size - uses[a].size) || a.localeCompare(b));   /* most-used spelling first */
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
+      const a = ks[i], b = ks[j];
+      if ([...m[a]].some(s => m[b].has(s))) continue;                     /* both at one stop: two people on one family email */
+      if (!codeNamesMatch(a, b)) continue;
+      const ca = canonKey(a, A), cb = canonKey(b, A);
+      if (ca == cb) continue;
+      const P = (x, y) => no.has([x, y].sort().join("|"));
+      if (P(ca, cb) || P(a, b) || P(a, cb) || P(ca, b)) continue;
+      map[cb] = ca; auto.push([cb, ca]);
+    }
+  }
+  memoSig = sig; memoOut = { ...al, map, names: al.names || {}, no: al.no || [], auto };
+  return memoOut;
+}

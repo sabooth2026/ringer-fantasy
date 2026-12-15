@@ -13,7 +13,7 @@ import { SERIES, DIVISIONS, matchDivision } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
 import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2, searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
 const PROVIDERS = { eos2: "Eyes on Score (new server)", eos: "Eyes on Score (old server)" };
-import { ALIAS_DOC, nameKey, canonKey, looksSame } from "./series-core.js";
+import { ALIAS_DOC, nameKey, canonKey, looksSame, withCodes, okCode } from "./series-core.js";
 
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
@@ -58,7 +58,9 @@ export function createSeriesAdmin(dep) {
   /* dep: { get: () => ({ fs, db, isAdmin, shared }), esc, rerender, toast, post } */
   let stops = [], priv = {}, results = {}, subs = [], started = "", err = "";
   let draft = null, editId = null, armDel = null, busy = {}, msg = {};
-  let autoOn = (() => { try { return localStorage.getItem("rfSeriesAuto") == "1" } catch { return false } })(), autoT = null, autoLast = 0, autoErr = "";
+  /* Auto-pull is switched off for good (Eyes on Score asked us not to poll). Clears the old "on" setting from this device. */
+  let autoOn = false, autoT = null, autoLast = 0, autoErr = "";
+  try { localStorage.removeItem("rfSeriesAuto"); } catch {}
   let namesOpen = false, nameMsg = "";
   let found = null; /* tournament search in the stop form: { q, list, busy, err } */
   const esc = dep.esc;
@@ -84,10 +86,11 @@ export function createSeriesAdmin(dep) {
       const L = local(); stops = L.stops || []; priv = L.priv || {}; results = L.results || {}; return;
     }
     subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "stops"), s => {
-      stops = s.docs.map(d => ({ id: d.id, ...d.data() })); dep.rerender();
+      stops = s.docs.map(d => ({ id: d.id, ...d.data() })); dep.rerender(); soonFill();
     }, e => { err = e && e.code == "permission-denied" ? "rules" : (e && e.message) || "error"; dep.rerender(); }));
     subs.push(fs.onSnapshot(fs.collection(db, "series", SID, "results"), s => {
       results = {}; s.docs.forEach(d => { results[d.id] = d.data(); }); dep.rerender();
+      soonFill();
     }, () => {}));
     if (isAdmin) subs.push(fs.onSnapshot(fs.collection(db, "seriesPrivate"), s => {
       priv = {}; s.docs.forEach(d => { priv[d.id] = d.data(); }); dep.rerender();
@@ -298,10 +301,10 @@ export function createSeriesAdmin(dep) {
                              cleanName: dep.cleanName, normName: dep.normName });
       const divs = {}; let n = 0, done = 0;
       for (const dv of ev.divisions) {
-        const rows = dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of]);
+        const rows = dv.qualification.map(r => okCode(r.athleteKey) ? [r.name, r.run, r.x, r.six, r.shot, r.of, r.athleteKey] : [r.name, r.run, r.x, r.six, r.shot, r.of]);
         divs[dv.code] = (divs[dv.code] || []).concat(rows); n += rows.length; done += dv.qualification.filter(r => r.of && r.shot >= r.of).length;
       }
-      const doc = { at: Date.now(), tid: s.tid, divs: JSON.stringify(divs), ...(force ? { final: true } : {}) };
+      const doc = { at: Date.now(), tid: s.tid, divs: JSON.stringify(divs), ...(s.provider == "eos2" ? { codes: true } : {}), ...(force ? { final: true } : {}) };
       const { fs, db } = dep.get();
       const same = results[id] && results[id].divs == doc.divs;
       if (same && quiet) { busy[id] = false; return true; } /* nothing new: no write */
@@ -316,6 +319,37 @@ export function createSeriesAdmin(dep) {
     busy[id] = false; dep.rerender();
     return ok;
   }
+  /* Adds Eyes on Score athlete codes to stops saved before codes existed. Runs once per stop on the
+     Commissioner page: reads that stop's scoreboard one time and only adds each archer's code to the
+     saved rows (scores are not changed). Marks the stop codes: true so it's never read again. */
+  const filling = new Set();
+  let fillT = null;
+  const soonFill = () => { clearTimeout(fillT); fillT = setTimeout(() => { if (dep.get().isAdmin) fillCodes(); }, 1500); };
+  async function fillCodes() {
+    const { fs, db } = dep.get(); if (!db || started != "fb") return;
+    for (const s of stops) {
+      const r = results[s.id];
+      if (!r || r.codes || !s.tid || s.provider != "eos2" || filling.has(s.id)) continue;
+      filling.add(s.id);
+      try {
+        const ev = await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName, genders: !!CFG.genders });
+        const code = {};   /* "division|name key" and "|name key" -> code, or "" when two archers with that name differ */
+        const put = (k, c) => { code[k] = code[k] === undefined || code[k] == c ? c : ""; };
+        for (const dv of ev.divisions) for (const q of dv.qualification) {
+          if (!okCode(q.athleteKey)) continue;
+          put(dv.code + "|" + nameKey(q.name), q.athleteKey); put("|" + nameKey(q.name), q.athleteKey);
+        }
+        let D = {}; try { D = typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {}; } catch { continue; }
+        let n = 0;
+        for (const [c, rows] of Object.entries(D)) for (const row of rows) {
+          const k = code[c + "|" + nameKey(row[0])] || code["|" + nameKey(row[0])];
+          if (okCode(k) && !okCode(row[6])) { row.length = 6; row[6] = k; n++; }
+        }
+        await fs.updateDoc(fs.doc(db, "series", SID, "results", s.id), n ? { divs: JSON.stringify(D), codes: true } : { codes: true });
+      } catch (e) { /* try again next time the page opens */ }
+    }
+  }
+
   /* Called when a stop is set to Final (here or on the Commissioner page's Event day) */
   const finalize = (stop) => stop && stop.tid ? pull(stop.id, false, true, { ...stop, status: "final" }) : Promise.resolve(false);
 
@@ -332,19 +366,18 @@ export function createSeriesAdmin(dep) {
     autoT = setTimeout(autoTick, AUTO_MS);
   }
   function setAuto(on) {
+    on = false;   /* polling Eyes on Score is off */
     autoOn = on; try { localStorage.setItem("rfSeriesAuto", on ? "1" : "0") } catch {}
     clearTimeout(autoT); autoT = null; if (on) autoTick(); dep.rerender();
   }
-  function autoView() {
-    const L = liveStops(), ago = autoLast ? Math.max(0, Math.round((Date.now() - autoLast) / 60e3)) : null;
-    return `<div class="srauto${autoOn ? " on" : ""}"><span>${autoOn ? "🟢 <b>Auto-pull on</b>" : "⚪ <b>Auto-pull off</b>"} · pulls Live stops every 2 minutes while this screen is open${autoOn ? ` · ${L.length ? L.length + " Live stop" + (L.length == 1 ? "" : "s") : "no Live stops right now"}${ago != null ? " · last pull " + (ago < 1 ? "just now" : ago + " min ago") : ""}` : ""}</span>
-      <button class="btn ${autoOn ? "ghost " : ""}sm" data-act="srauto">${autoOn ? "Turn off" : "Turn on"}</button>${autoErr ? `<span class="srmsg bad">${esc(autoErr)}</span>` : ""}</div>`;
-  }
+  function autoView() { return ""; }   /* auto-pull removed: Eyes on Score asked us not to poll */
+
 
   /* ---- Archer names: merge spellings of the same archer ---- */
   const AL = () => results[ALIAS_DOC] || { map: {}, names: {}, no: [] };
+  const ALX = () => withCodes(results, results[ALIAS_DOC]);   /* merges plus automatic joins by code */
   function nameIndex() {
-    const al = AL(), byKey = {};
+    const al = ALX(), byKey = {};
     for (const s of stops) {
       const r = results[s.id]; if (!r) continue;
       let D = {}; try { D = typeof r.divs == "string" ? JSON.parse(r.divs) : r.divs || {} } catch {}
@@ -364,7 +397,7 @@ export function createSeriesAdmin(dep) {
     return { byKey, groups };
   }
   function suggestions(groups) {
-    const al = AL(), no = new Set(al.no || []), G = Object.values(groups), out = [];
+    const al = ALX(), no = new Set(al.no || []), G = Object.values(groups), out = [];
     for (let i = 0; i < G.length; i++) for (let j = i + 1; j < G.length; j++) {
       const a = G[i], b = G[j];
       if (![...a.bows].some(x => b.bows.has(x))) continue;            /* same bow style only */
@@ -389,8 +422,8 @@ export function createSeriesAdmin(dep) {
     dep.rerender();
   }
   function namesView() {
-    const { byKey, groups } = nameIndex(), al = AL(), sug = suggestions(groups);
-    const merged = Object.entries(al.map || {}).filter(([a, b]) => a != b);
+    const { byKey, groups } = nameIndex(), al = ALX(), sug = suggestions(groups);
+    const merged = Object.entries(AL().map || {}).filter(([a, b]) => a != b);
     const nm = k => esc((al.names || {})[k] || (byKey[k] && byKey[k].name) || k.replace(/-/g, " "));
     const facts = g => `${[...g.divs].map(c => DIVISIONS[c]?.short || c).join(", ")} · ${g.stops.size} stop${g.stops.size == 1 ? "" : "s"}`;
     const all = Object.values(groups).sort((a, b) => a.name.localeCompare(b.name));
@@ -403,6 +436,7 @@ export function createSeriesAdmin(dep) {
       <h4 style="margin:14px 0 6px">Merge two names yourself</h4>
       <datalist id="srnl">${all.map(g => `<option value="${esc(g.name)}">`).join("")}</datalist>
       <div class="srman"><label>Name as spelled<input id="srmfrom" list="srnl" placeholder="e.g. Jonathan Starks"></label><label>is the same archer as<input id="srmto" list="srnl" placeholder="e.g. Jon Starks"></label><button class="btn sm" data-act="srmanual">Merge</button></div>
+      ${(al.auto || []).length ? `<h4 style="margin:16px 0 4px">Joined by Eyes on Score code</h4><p class="meta">Same Eyes on Score code and the same first name, and never at the same stop, so they're counted as one archer automatically. If they're really two people, tap Different people.</p><ul class="srnames">${al.auto.map(([a, b]) => `<li><span><b>${nm(a)}</b> → counted as <b>${nm(canonKey(b, al))}</b></span><button class="btn ghost sm" data-act="srnosame" data-pk="${esc([a, b].sort().join("|"))}">Different people</button></li>`).join("")}</ul>` : ""}
       ${merged.length ? `<h4 style="margin:16px 0 4px">Merged names</h4><ul class="srnames">${merged.map(([a, b]) => `<li><span><b>${nm(a)}</b> → counted as <b>${nm(canonKey(b, al))}</b></span><button class="btn ghost sm" data-act="srunmerge" data-k="${esc(a)}">Undo</button></li>`).join("")}</ul>` : ""}
     </details>`;
   }

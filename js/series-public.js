@@ -7,7 +7,7 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS, baseDiv, sortDivs } from "./events.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
-import { ALIAS_DOC, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
+import { ALIAS_DOC, withCodes, canonKey, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
@@ -28,7 +28,7 @@ const STATUS = { upcoming: "Upcoming", live: "Live now", final: "Final" };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /* Loose name key so "Jon Starks" and "jon  starks jr." land on the same archer */
-const AL = () => results[ALIAS_DOC] || null;
+const AL = () => withCodes(results, results[ALIAS_DOC]);   /* name merges + automatic joins by Eyes on Score code */
 const key = n => resolveName(n, AL()).k;
 const shown = n => resolveName(n, AL()).name;
 
@@ -61,7 +61,7 @@ async function refreshLive() {
     } catch {}
   }));
   if (L.length && loaded) render();
-  clearTimeout(refreshLive.t); refreshLive.t = setTimeout(refreshLive, 60e3);
+  clearTimeout(refreshLive.t); refreshLive.t = setTimeout(() => document.visibilityState == "hidden" ? (refreshLive.t = setTimeout(refreshLive, 60e3)) : refreshLive(), 3 * 60e3);   /* slow, and never while the tab is hidden */
 }
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS; document.head.appendChild(st); } catch {}
