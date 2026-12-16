@@ -20,6 +20,7 @@ const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
                        divs: CFG.divisions.filter(c => !DIVISIONS[c].gender), status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
+const ALL_DIVS = () => CFG.divisions.filter(c => !DIVISIONS[c].gender);
 const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status", "showBales"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
 const LOCAL_KEY = "rfSeriesLocal";
@@ -103,7 +104,7 @@ export function createSeriesAdmin(dep) {
       if (k == "divs") continue;
       const el = f.querySelector(`[name="${k}"]`); if (el) draft[k] = el.value;
     }
-    draft.divs = [...f.querySelectorAll('input[name="div"]:checked')].map(x => x.value);
+    draft.divs = ALL_DIVS();   /* every stop offers every division (covered in the rules) */
   }
 
   const sorted = () => stops.slice().sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")) || String(a.name).localeCompare(String(b.name)));
@@ -169,7 +170,6 @@ export function createSeriesAdmin(dep) {
         ${findView()}
         <label style="margin-top:12px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url" autocomplete="off"></label>
         <p class="meta" style="margin:6px 0 0">Type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in its Eyes on Score registration page; paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
-      <fieldset><legend>Divisions at this stop</legend><div class="srchk">${CFG.divisions.filter(c => !DIVISIONS[c].gender).map(c => `<label><input type="checkbox" name="div" value="${c}"${d.divs.includes(c) ? " checked" : ""}> ${esc(DIVISIONS[c].name)}</label>`).join("")}</div></fieldset>
       <fieldset class="srpriv"><legend>Host contact · only you can see this</legend><div class="g2">
         ${inp("hname", "Name", 'maxlength="80"')}${inp("hemail", "Email", 'type="email" maxlength="120"')}${inp("hphone", "Phone", 'type="tel" maxlength="30"')}</div>
         <label style="margin-top:10px">Notes<textarea name="notes" rows="2" maxlength="500">${esc(d.notes || "")}</textarea></label></fieldset>
@@ -185,7 +185,6 @@ export function createSeriesAdmin(dep) {
     const canResave = s.tid && s.status == "final";
     return `<li class="srstop"><div class="srh"><div><b>${esc(s.name || "Unnamed stop")}</b><div class="meta">${esc(fmtDate(s.date))}${where(s) ? " · " + esc(where(s)) : ""}</div></div>
       <span class="srst ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}${s.status == "final" ? " 🔒" : ""}</span></div>
-      <div class="srdivs">${(s.divs || []).map(c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`).join("")}</div>
       <div class="meta">${esc(PROVIDERS[s.provider] || PROVIDERS.eos)}: ${s.tid ? `ID <code>${esc(s.tid)}</code>` : s.tname ? `“${esc(s.tname)}” (no ID yet)` : "not linked yet"}${s.regUrl ? ` · <a href="${esc(s.regUrl)}" target="_blank" rel="noopener">Registration link</a>` : " · no registration link"}${host ? ` · Host: ${host}` : ""}</div>
       ${resultSummary(s.id)}${m ? `<p class="srmsg${m.bad ? " bad" : ""}">${esc(m.t)}</p>` : ""}
       <div class="row" style="margin:0;flex-wrap:wrap">
@@ -215,7 +214,6 @@ export function createSeriesAdmin(dep) {
     if (!String(d.name).trim()) return "Give the stop a name.";
     if (!d.date) return "Pick the date.";
     if (d.state && !/^[A-Za-z]{2}$/.test(d.state.trim())) return "Use the 2-letter state code, like TX.";
-    if (!d.divs.length) return "Pick at least one division.";
     if (String(d.regUrl || "").trim()) {
       let u = String(d.regUrl).trim(); if (!/^https?:\/\//i.test(u)) u = "https://" + u;
       try { const x = new URL(u); if (!/^https?:$/.test(x.protocol) || !x.hostname.includes(".")) throw 0; d.regUrl = x.href; } catch { return "The registration link doesn't look like a web address."; }
@@ -229,7 +227,7 @@ export function createSeriesAdmin(dep) {
     if (draft.tid && draft.tlinked) draft.tname = draft.tlinked;
     const v = validate(draft); if (v) { msg.form = v; dep.rerender(); return; }
     msg.form = ""; busy.save = true; dep.rerender();
-    const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? draft.divs : k == "showBales" ? draft.showBales === true : String(draft[k] || "").trim());
+    const pub = {}; PUBLIC_KEYS.forEach(k => pub[k] = k == "divs" ? ALL_DIVS() : k == "showBales" ? draft.showBales === true : String(draft[k] || "").trim());
     pub.state = pub.state.toUpperCase(); pub.at = Date.now();
     const pv = {}; PRIVATE_KEYS.forEach(k => pv[k] = String(draft[k] || "").trim()); pv.series = SID; pv.at = Date.now();
     const wasFinal = editId && (stops.find(x => x.id == editId) || {}).status == "final";
