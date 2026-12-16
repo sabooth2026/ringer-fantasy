@@ -234,7 +234,7 @@ function calendarView() {
 /* Open stops (upcoming and live) first, soonest at the top; finished stops below, most recent first */
 function stopLists(L, item) {
   const done = s => s.status == "final" && !liveNow(s);
-  const open = L.filter(s => !done(s)), past = L.filter(done).slice().reverse();
+  const open = L.filter(s => !done(s)).sort((a, b) => (liveNow(b) ? 1 : 0) - (liveNow(a) ? 1 : 0)), past = L.filter(done).slice().reverse();   /* a stop shooting now goes first */
   return `${open.length ? `<h3 class="stoph">Open for registration</h3><ul class="stops">${open.map(item).join("")}</ul>` : `<p class="meta">No open stops right now. New stops show up here as hosts sign up.</p>`}
     ${past.length ? `<h3 class="stoph" style="margin-top:26px">Completed stops <span class="meta" style="font-size:15px">· ${past.length}</span></h3><ul class="stops done">${past.map(item).join("")}</ul>` : ""}`;
 }
