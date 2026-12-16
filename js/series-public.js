@@ -92,7 +92,7 @@ async function refreshLive() {
 }
 
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS + RULES_CSS + `
-.dvc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:#cfcfcf}.dvc b{color:#fff}.dvc .dvl{color:#9a9aa2}`; document.head.appendChild(st); } catch {}
+.stoph{font-family:Forum,Georgia,serif;font-weight:400;font-size:26px;margin:18px 0 8px}.stops.done .stop{opacity:.82}.dvc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:#cfcfcf}.dvc b{color:#fff}.dvc .dvl{color:#9a9aa2}`; document.head.appendChild(st); } catch {}
 let FB = null, PH = {}, TG = null, MAIL = "", RULES = DEFAULT_RULES.series;   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? youthPhotoFor(PH, name) : photoFor(PH, name);
@@ -229,7 +229,14 @@ function calendarView() {
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
-  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>${targetsBox(TG, "Practice on the official target")}<ul class="stops">${L.map(item).join("")}</ul>`;
+  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>${targetsBox(TG, "Practice on the official target")}${stopLists(L, item)}`;
+}
+/* Open stops (upcoming and live) first, soonest at the top; finished stops below, most recent first */
+function stopLists(L, item) {
+  const done = s => s.status == "final" && !liveNow(s);
+  const open = L.filter(s => !done(s)), past = L.filter(done).slice().reverse();
+  return `${open.length ? `<h3 class="stoph">Open for registration</h3><ul class="stops">${open.map(item).join("")}</ul>` : `<p class="meta">No open stops right now. New stops show up here as hosts sign up.</p>`}
+    ${past.length ? `<h3 class="stoph" style="margin-top:26px">Completed stops <span class="meta" style="font-size:15px">· ${past.length}</span></h3><ul class="stops done">${past.map(item).join("")}</ul>` : ""}`;
 }
 
 function stopView(id) {
