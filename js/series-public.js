@@ -12,7 +12,7 @@ import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
-import { watchTargets, targetsBox, initTargetOrder, TARGETS_CSS } from "./targets.js";
+import { watchTargets, targetsBox, hasTargets, initTargetOrder, TARGETS_CSS } from "./targets.js";
 import { watchRules, rulesHtml, RULES_CSS, DEFAULT_RULES } from "./rules.js";
 import { watchMail } from "./mail.js";
 
@@ -178,7 +178,7 @@ const cardUrl = (stop, name, score) => `../live/#a/${encodeURIComponent(stop.id)
 const chip = r => `<a class="chip ${r.c ? "c" : "x"}" href="${cardUrl(r.stop, r.name, r.score)}" title="${esc(r.stop.name)}: see the scorecard">${r.score}${r.live ? "*" : ""}</a>`;
 
 function nav(v) {
-  const L = [["board", "Leaderboards"], ["calendar", "Register Here!"], ["rules", "Rules"], ["host", "Host a stop"]];
+  const L = [["board", "Leaderboards"], ["calendar", "Register Here!"], ["targets", "Order Ringer Targets"], ["rules", "Rules"], ["host", "Host a stop"]];
   $("#nav").innerHTML = L.map(([h, l]) => `<a href="#${h}" class="${v == h || (h == "board" && v == "archer") || (h == "calendar" && v == "stop") ? "on" : ""}">${l}</a>`).join("")
 ;
 }
@@ -205,7 +205,6 @@ function boardView(div) {
   return `<div class="hero"><div><span class="meta">Stops</span><b>${S.length}</b></div><div><span class="meta">Finished</span><b>${done}</b></div>
       <div><span class="meta">Next stop</span><b>${next ? esc(fmt(next.date, { month: "short", day: "numeric" })) : "TBA"}</b>${next ? `<span class="meta">${esc(next.name)}${place(next) ? " · " + esc(place(next)) : ""}</span>` : ""}</div>
       <div><span class="meta">Format</span><b>Best ${N}</b><span class="meta">scores count · ${ROUND || 60} arrows</span></div></div>
-    ${targetsBox(TG, "Order the official targets")}
     <h2>${esc(DIVISIONS[div].name)}</h2>
     <div class="divpick">${pick("ADULT", shown(ADULT_DIVS))}${pick("YOUTH", shown(YOUTH_DIVS))}</div>
     ${!B.full.length && !B.part.length ? `<p class="empty">No scores in ${esc(DIVISIONS[div].name)} yet. Scores appear here as stops finish.</p>`
@@ -234,7 +233,6 @@ function calendarView() {
   return `<h2>Register for a stop</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>
     ${open.length ? `<ul class="stops">${open.map(item).join("")}</ul>` : `<p class="meta">No open stops right now. New stops show up here as hosts sign up.</p>`}
     <h2 style="margin-top:30px">Calendar</h2>${month}
-    ${targetsBox(TG, "Practice on the official target")}
     ${past.length ? `<h3 class="stoph" style="margin-top:26px">Completed stops <span class="meta" style="font-size:15px">· ${past.length}</span></h3><ul class="stops done">${past.map(item).join("")}</ul>` : ""}`;
 }
 
@@ -316,6 +314,8 @@ function render() {
   if (!loaded) return;
   let html;
   if (v == "host") html = hostRequestView(TG);
+  else if (v == "targets") html = `<h2>Order Ringer Targets</h2><p class="meta" style="margin:-4px 0 14px">Every Ringer Series stop shoots the official Texas Ringer target. Hosts order them for their stop, and archers can order their own to practice on.</p>`
+    + (hasTargets(TG) ? targetsBox(TG, "Order the official targets") : `<p class="meta">Ordering details are coming soon.</p>`) + hostCta();
   else if (v == "rules") html = `<h2>Rules</h2><p class="meta" style="margin:-4px 0 14px">The rules for every Ringer Series stop. Tap a section to open it.</p>` + rulesHtml(RULES, { open: 1 }) + hostCta();
   else if (failed) html = `<div class="note">The series couldn't load right now. Please refresh in a minute.</div>`;
   else if (v == "calendar") html = calendarView() + hostCta();
