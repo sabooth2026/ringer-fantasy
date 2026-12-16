@@ -16,7 +16,7 @@ import { SERIES, DIVISIONS, divisionCSS, baseDiv, YOUTH_DIVS } from "./events.js
 import { ALIAS_DOC, withCodes, canonKey, resolveName, nameKey } from "./series-core.js";
 import { fetchEvent } from "./scoring/eos2.js";
 import { loadAll, archerIndex } from "./archive-data.js";
-import { watchPhotos, photoFor } from "./photos.js";
+import { watchPhotos, photoFor, loadImage, autoCrop, renderCrop, PHOTO_COLL } from "./photos.js";
 
 const SID = Object.keys(SERIES)[0], CFG = SERIES[SID], N = CFG.countBest || 3;
 const ROUND = CFG.round && CFG.round.total ? CFG.round.total : 60;
@@ -38,6 +38,8 @@ let stops = [], results = {}, mine = [], pending = [], pick = "", PH = {};
 let detail = {};          /* tid -> { rows } from the stop's Eyes on Score scoreboard (loaded once, cached this session) */
 let hist = null;          /* Texas Ringer / Next Gen archive index */
 let adding = false, q = "", reqNote = "", reqMsg = "", busy = false, reqRel = "";
+let phBusy = false, phMsg = "", phArm = "";   /* the family's own photo uploads (no approval; a commissioner can remove any photo) */
+try { const st = document.createElement("style"); st.textContent = `.mepic0{display:inline-flex;align-items:center;justify-content:center;background:#1d1d22;color:#fff;font-size:26px;font-family:Forum,Georgia,serif}.mephoto{margin-top:6px;font-size:14px}.mephoto label{cursor:pointer}.mephoto .ok{color:#7be0a0}.mephoto .bad{color:#ff8a8a}`; document.head.appendChild(st); } catch {}
 /* How the person is connected to an archer they ask to add. Saved at the start of the request's note
    ("Parent/Guardian · anything else they typed"), so the commissioner sees it with the request. */
 const RELS = ["Parent/Guardian", "Friend"];
@@ -129,8 +131,11 @@ function archerView(a, S) {
   const divs = [...new Set(my.map(r => r.div))];
   const div = divs.sort((p, q) => my.filter(r => r.div == q).length - my.filter(r => r.div == p).length)[0];
   const kid = div ? youth(div) : false;
-  const pic = kid ? "" : photoFor(PH, a.name);
-  const head = `<div class="mehead">${pic ? `<img class="mepic" src="${esc(pic)}" alt="">` : ""}<div><h3 style="font-size:34px">${esc(a.name)}</h3>${div ? `<span class="div div-${esc(baseDiv(div))}">${esc(divName(div))}</span>` : ""}</div></div>`;
+  const pic = photoFor(PH, a.name), ini = esc(a.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase());
+  const head = `<div class="mehead">${pic ? `<img class="mepic" src="${esc(pic)}" alt="">` : `<span class="mepic mepic0">${ini}</span>`}<div><h3 style="font-size:34px">${esc(a.name)}</h3>${div ? `<span class="div div-${esc(baseDiv(div))}">${esc(divName(div))}</span>` : ""}
+      <div class="mephoto"><label class="lnk">${phBusy ? "Saving photo…" : pic ? "📷 Change photo" : "📷 Add a photo"}<input type="file" id="mephotofile" data-n="${esc(a.name)}" accept="image/*" hidden${phBusy ? " disabled" : ""}></label>${pic && !phBusy ? ` · <button class="lnk" data-a="phrm" data-n="${esc(a.name)}">${phArm == a.name ? "Tap again to remove" : "Remove photo"}</button>` : ""}
+        ${phMsg ? `<span class="${/saved|removed/i.test(phMsg) ? "ok" : "bad"}"> ${esc(phMsg)}</span>` : ""}
+        ${kid ? `<div class="meta" style="font-size:13px">Youth photos show only here, not on the public leaderboards.</div>` : ""}</div></div></div>`;
   const ringer = hist && hist[a.key] ? hist[a.key].results.slice().sort((x, y) => String(y.date).localeCompare(String(x.date))) : [];
   const ringerCard = ringer.length ? `<div class="card"><h3>Texas Ringer history</h3><div class="meta">From the Eyes on Score archive</div><div class="tw"><table class="st"><tbody>
       ${ringer.map(r => `<tr><td>${esc(r.eventName)}</td><td>${esc(r.label)}</td><td class="n">${r.total}</td><td class="n hm">${r.x ?? ""} 7s</td><td class="n">${r.place ? `Qualified #${r.place} of ${r.of}` : ""}${r.finalPlace ? ` · finished ${esc(String(r.finalPlace))}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : "";
@@ -205,7 +210,7 @@ function render() {
       ${pending.length ? `<div class="card"><h3>Waiting for approval</h3>${pending.map(p => `<p>${esc(p.name)} <span class="tag">Requested</span></p>`).join("")}</div>` : ""}` + addView(S);
     return;
   }
-  el.innerHTML = top + `<div class="who">${mine.map(x => { const kid = S.some(r => r.k == x.key && youth(r.div)); const pic = kid ? "" : photoFor(PH, x.name); const d = S.find(r => r.k == x.key);
+  el.innerHTML = top + `<div class="who">${mine.map(x => { const pic = photoFor(PH, x.name); const d = S.find(r => r.k == x.key);
       return `<button class="${x.key == a.key ? "on" : ""}" data-a="pick" data-k="${esc(x.key)}"><span class="av">${pic ? `<img src="${esc(pic)}" alt="">` : esc(x.name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase())}</span><span><b>${esc(x.name)}</b><small>${d ? esc(divName(d.div)) : "No series scores yet"}</small></span></button>`; }).join("")}
       ${pending.map(p => `<span class="pendchip">${esc(p.name)} · waiting for approval</span>`).join("")}
       <button class="add" data-a="addopen">＋ Add an archer</button></div>
@@ -245,7 +250,13 @@ document.addEventListener("click", async e => {
   const a = b.dataset.a;
   if (a == "google") { err = ""; const gp = new fa.GoogleAuthProvider(); gp.setCustomParameters({ prompt: "select_account" }); try { await fa.signInWithPopup(auth, gp); } catch (x) { err = x && x.code == "auth/popup-closed-by-user" ? "" : "Couldn't sign in. Try again."; render(); } return; }
   if (a == "signout") { await fa.signOut(auth); return; }
-  if (a == "pick") { pick = b.dataset.k; adding = false; render(); scrollTo(0, 0); return; }
+  if (a == "pick") { pick = b.dataset.k; adding = false; phMsg = ""; phArm = ""; render(); scrollTo(0, 0); return; }
+  if (a == "phrm") {
+    const n = b.dataset.n; if (phArm != n) { phArm = n; render(); return; }
+    phArm = ""; phBusy = true; render();
+    try { await fs.deleteDoc(fs.doc(db, PHOTO_COLL, nameKey(n))); phMsg = "Photo removed."; } catch (x) { phMsg = x && x.code == "permission-denied" ? "You can only change photos for your own archers." : "Couldn't remove the photo."; }
+    phBusy = false; render(); return;
+  }
   if (a == "addopen") { adding = true; reqMsg = ""; render(); const i = $("#meq"); if (i) i.focus(); return; }
   if (a == "addclose") { adding = false; render(); return; }
   if (a == "rel") { reqRel = b.dataset.v; reqMsg = ""; render(); return; }
@@ -259,6 +270,17 @@ document.addEventListener("click", async e => {
     } catch (x) { reqMsg = x && x.code == "permission-denied" ? "The request couldn't be sent. Please try again later." : "Couldn't send the request."; }
     busy = false; render();
   }
+});
+document.addEventListener("change", async e => {
+  if (e.target.id != "mephotofile") return;
+  const f = e.target.files && e.target.files[0], n = e.target.dataset.n; e.target.value = ""; if (!f || !n || phBusy) return;
+  phBusy = true; phMsg = ""; render();
+  try {
+    const im = await loadImage(f), img = renderCrop(im, await autoCrop(im));   /* square, centered on the face */
+    await fs.setDoc(fs.doc(db, PHOTO_COLL, nameKey(n)), { name: n, img, at: fs.serverTimestamp(), by: String(user.email || "").toLowerCase() });
+    phMsg = "Photo saved.";
+  } catch (x) { phMsg = x && x.code == "permission-denied" ? "Couldn't save: you can only add photos for archers linked to your account." : (x && x.message) || "Couldn't save the photo."; }
+  phBusy = false; render();
 });
 document.addEventListener("input", e => {
   if (e.target.id == "meq") { q = e.target.value; clearTimeout(render.t); render.t = setTimeout(() => { render(); const i = $("#meq"); if (i) { i.focus(); i.setSelectionRange(q.length, q.length); } }, 200); }

@@ -50,7 +50,7 @@ export function createPhotoAdmin(dep) {
 
   function view() {
     const { mode } = dep.get();
-    const head = `<h3>📷 Archer photos</h3><p class="meta">Photos show next to archers' names on the Ringer Series leaderboards, their archer pages and their scorecards on the Live page. Name each file with the archer's name, like <b>Scott Booth.jpg</b>, and upload as many as you like at once. Photos never show in youth divisions.</p>`;
+    const head = `<h3>📷 Archer photos</h3><p class="meta">Photos show next to archers' names on the Ringer Series leaderboards, their archer pages and their scorecards on the Live page. Name each file with the archer's name, like <b>Scott Booth.jpg</b>, and upload as many as you like at once. Families can also add their own archers' photos on My Performance; remove any that aren't appropriate. Photos never show in youth divisions.</p>`;
     if (mode != "fb") return `<section class="cmcard">${head}<p class="meta">Photos need the live database, so they don't work in practice mode.</p></section>`;
     if (denied) return `<section class="cmcard">${head}<p class="bad">The database won't open archer photos yet. Publish the archerPhotos rules in the Firebase console, then refresh.</p></section>`;
     const S = q ? saved.filter(p => String(p.name).toLowerCase().includes(q.toLowerCase())) : saved;
@@ -65,7 +65,7 @@ export function createPhotoAdmin(dep) {
         <div class="row"><button class="btn" data-a="phsave"${busy ? " disabled" : ""}>${busy ? "Saving…" : `Save ${pending.length} photo${pending.length == 1 ? "" : "s"}`}</button><button class="btn ghost" data-a="phclear">Cancel</button></div>` : ""}
       <h4 class="cmh4">Photos on the site (${saved.length})</h4>
       ${saved.length > 12 ? `<input class="cmsearch" id="phq" placeholder="Search names" value="${esc(q)}" style="margin-top:6px">` : ""}
-      ${S.length ? `<div class="phgrid">${S.map(p => `<div class="phtile"><img src="${esc(p.img)}" alt="" loading="lazy"><b>${esc(p.name)}</b>${youth[p.id] ? `<span class="phst warn">Youth: won't show</span>` : ""}
+      ${S.length ? `<div class="phgrid">${S.map(p => `<div class="phtile"><img src="${esc(p.img)}" alt="" loading="lazy"><b>${esc(p.name)}</b>${youth[p.id] ? `<span class="phst warn">Youth: won't show</span>` : ""}${p.by ? `<span class="meta" style="font-size:12px;overflow-wrap:anywhere">Added by ${esc(p.by)}</span>` : ""}
         ${arm == p.id ? `<div class="row" style="margin:0;justify-content:center"><button class="btn ghost sm" data-a="pharm">Keep</button><button class="btn danger sm" data-a="phdel" data-k="${esc(p.id)}">Remove</button></div>` : `<button class="btn ghost sm" data-a="phdel" data-k="${esc(p.id)}">Remove photo</button>`}</div>`).join("")}</div>`
         : `<p class="meta">${saved.length ? "No photos match that search." : "No photos yet."}</p>`}
     </section>`;

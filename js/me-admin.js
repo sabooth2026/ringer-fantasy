@@ -53,6 +53,10 @@ export function splitNote(note) {
   return RELS.includes(head) ? { rel: head, note: i < 0 ? "" : t.slice(i + 3) } : { rel: "", note: t };
 }
 
+/* Every key an archer link can go by, saved as "keys" so the database rules can check, without reading the
+   archer list, that a family is linked to an archer before they upload that archer's photo */
+export const keysOf = L => [...new Set((L || []).flatMap(a => [a.key, nameKey(a.name)]).filter(Boolean))];
+
 export function createMeAdmin(dep) {
   /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender } */
   const esc = dep.esc;
@@ -67,9 +71,20 @@ export function createMeAdmin(dep) {
   function watch(subs) {
     const { fs, db, mode } = dep.get(); if (mode != "fb") return;
     const fail = e => { if (e && e.code == "permission-denied") { denied = true; dep.rerender(); } };
-    subs.push(fs.onSnapshot(fs.collection(db, "archerEmails"), s => { emails = s.docs.map(d => ({ email: d.id, archers: (d.data().archers || []) })).sort((a, b) => a.email.localeCompare(b.email)); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "archerEmails"), s => { emails = s.docs.map(d => ({ email: d.id, archers: (d.data().archers || []), keys: d.data().keys })).sort((a, b) => a.email.localeCompare(b.email)); fillKeys("archerEmails", emails.map(e => [e.email, e.archers, e.keys])); dep.rerender(); }, fail));
     subs.push(fs.onSnapshot(fs.collection(db, "meRequests"), s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.at && b.at.toMillis ? b.at.toMillis() : 0) - (a.at && a.at.toMillis ? a.at.toMillis() : 0)); dep.rerender(); }, fail));
-    subs.push(fs.onSnapshot(fs.collection(db, "meApproved"), s => { approved = {}; s.docs.forEach(d => approved[d.id] = d.data().archers || []); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "meApproved"), s => { approved = {}; s.docs.forEach(d => approved[d.id] = d.data().archers || []); fillKeys("meApproved", s.docs.map(d => [d.id, d.data().archers || [], d.data().keys])); dep.rerender(); }, fail));
+  }
+  /* Links saved before photo uploads existed have no "keys": add them (once, quietly) */
+  const filled = new Set();
+  async function fillKeys(coll, rows) {
+    const { fs, db } = dep.get();
+    for (const [id, archers, keys] of rows) {
+      const want = keysOf(archers), tag = coll + "/" + id;
+      if (filled.has(tag) || (Array.isArray(keys) && want.every(k => keys.includes(k)))) continue;
+      filled.add(tag);
+      try { await fs.updateDoc(fs.doc(db, coll, id), { keys: want }); } catch {}
+    }
   }
   const newCount = () => reqs.filter(r => r.status == "new").length;
   /* Archers this person can already see: from registrations on their email, and earlier approvals */
@@ -123,7 +138,7 @@ export function createMeAdmin(dep) {
     const { fs, db } = dep.get(), ref = fs.doc(db, "archerEmails", email);
     const cur = emails.find(e => e.email == email), L = (cur ? cur.archers : []).slice();
     for (const n of names) { const k = nameKey(n); if (k && !L.some(x => x.key == k)) L.push({ name: n, key: k }); }
-    await fs.setDoc(ref, { archers: L, at: Date.now() });
+    await fs.setDoc(ref, { archers: L, keys: keysOf(L), at: Date.now() });
   }
 
   async function act(a, b) {
@@ -146,13 +161,13 @@ export function createMeAdmin(dep) {
       const id = k + "|" + b.dataset.n; if (arm != id) { arm = id; dep.toast("Tap × again to remove this archer from that email."); return true; }
       arm = null; const cur = emails.find(e => e.email == k); if (!cur) return true;
       const L = cur.archers.filter(x => x.key != b.dataset.n);
-      try { if (L.length) await fs.setDoc(fs.doc(db, "archerEmails", k), { archers: L, at: Date.now() }); else await fs.deleteDoc(fs.doc(db, "archerEmails", k)); dep.toast("Removed"); } catch { dep.toast("Couldn't remove it."); }
+      try { if (L.length) await fs.setDoc(fs.doc(db, "archerEmails", k), { archers: L, keys: keysOf(L), at: Date.now() }); else await fs.deleteDoc(fs.doc(db, "archerEmails", k)); dep.toast("Removed"); } catch { dep.toast("Couldn't remove it."); }
       return true;
     }
     if (a == "meok" || a == "meno") {
       const r = reqs.find(x => x.id == k); if (!r) return true;
       try {
-        if (a == "meok") { const L = (approved[r.uid] || []).slice(); if (!L.some(x => x.key == r.key)) L.push({ name: r.name, key: r.key, ...(splitNote(r.note).rel ? { rel: splitNote(r.note).rel } : {}) }); await fs.setDoc(fs.doc(db, "meApproved", r.uid), { archers: L, at: Date.now() }); }
+        if (a == "meok") { const L = (approved[r.uid] || []).slice(); if (!L.some(x => x.key == r.key)) L.push({ name: r.name, key: r.key, ...(splitNote(r.note).rel ? { rel: splitNote(r.note).rel } : {}) }); await fs.setDoc(fs.doc(db, "meApproved", r.uid), { archers: L, keys: keysOf(L), at: Date.now() }); }
         await fs.updateDoc(fs.doc(db, "meRequests", k), { status: a == "meok" ? "approved" : "denied" });
         dep.toast(a == "meok" ? `Approved: ${r.email} can see ${r.name}` : "Denied");
       } catch { dep.toast("Couldn't save. Check the My Performance rules."); }
