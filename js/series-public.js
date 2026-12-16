@@ -219,7 +219,7 @@ function calendarView() {
   const L = byDate(visible());
   if (!L.length) return `<h2>Calendar</h2><p class="empty">Stops will be listed here as hosts sign up.</p>`;
   const I = L.map(s => ({ name: s.name, date: s.date, href: liveNow(s) || s.status == "upcoming" || !resOf(s) ? "../live/#stop/" + s.id : "#stop/" + s.id, kind: "series",
-    status: s.status || "upcoming", live: liveNow(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }));
+    status: s.status || "upcoming", live: liveNow(s), sub: [s.club, place(s)].filter(Boolean).join(" · "), reg: canRegister(s) ? regLink(s) : "" }));
   const month = monthHtml(I, calMonth || (calMonth = startMonth(I)));
   const item = s => {
     const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
@@ -229,13 +229,12 @@ function calendarView() {
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
   };
-  return `<h2>Calendar</h2>${month}<h2 style="margin-top:28px">All stops</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>${targetsBox(TG, "Practice on the official target")}${stopLists(L, item)}`;
-}
-/* Open stops (upcoming and live) first, soonest at the top; finished stops below, most recent first */
-function stopLists(L, item) {
   const done = s => s.status == "final" && !liveNow(s);
   const open = L.filter(s => !done(s)).sort((a, b) => (liveNow(b) ? 1 : 0) - (liveNow(a) ? 1 : 0)), past = L.filter(done).slice().reverse();   /* a stop shooting now goes first */
-  return `${open.length ? `<h3 class="stoph">Open for registration</h3><ul class="stops">${open.map(item).join("")}</ul>` : `<p class="meta">No open stops right now. New stops show up here as hosts sign up.</p>`}
+  return `<h2>Register for a stop</h2><p class="meta" style="margin-top:-6px">Every stop shoots the same round: 12 ends of 5 arrows (60 arrows), with adult and youth divisions on the same day. Shoot as many stops as you like: your best 3 scores make your total. If you shoot the same stop more than once, only your best score there counts.</p>
+    ${open.length ? `<ul class="stops">${open.map(item).join("")}</ul>` : `<p class="meta">No open stops right now. New stops show up here as hosts sign up.</p>`}
+    <h2 style="margin-top:30px">Calendar</h2>${month}
+    ${targetsBox(TG, "Practice on the official target")}
     ${past.length ? `<h3 class="stoph" style="margin-top:26px">Completed stops <span class="meta" style="font-size:15px">· ${past.length}</span></h3><ul class="stops done">${past.map(item).join("")}</ul>` : ""}`;
 }
 

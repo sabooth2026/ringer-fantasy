@@ -50,6 +50,7 @@ function css() {
 .ce:hover{filter:brightness(1.25)}
 .ce.k-series{background:#1d3466;border-left-color:#5b84e0}.ce.k-ringer{background:#5c0d10;border-left-color:#e70000}
 .ce.k-nextgen{background:#4a3a0a;border-left-color:#ffc72c}.ce.k-event{background:#2c2c33;border-left-color:#9a9aa2}
+.creg{display:block;margin:3px 0 0;padding:4px 7px;border-radius:6px;background:#e70000;color:#fff;font-size:12px;font-weight:700;text-align:center;text-decoration:none}.creg:hover{background:#b80000}
 .ce.cfin{opacity:.55}.ce.clive{box-shadow:0 0 0 1px #e70000 inset}
 .ce .clv{display:inline-block;width:7px;height:7px;border-radius:50%;background:#e70000;margin-right:5px;vertical-align:1px}
 .calk .k-series{background:#5b84e0}.calk .k-ringer{background:#e70000}.calk .k-nextgen{background:#ffc72c}.calk .k-event{background:#9a9aa2}
@@ -61,6 +62,8 @@ function css() {
   .cald .ce .clv{display:none}
   .cald .ce.k-series{background:#5b84e0}.cald .ce.k-ringer{background:#e70000}.cald .ce.k-nextgen{background:#ffc72c}.cald .ce.k-event{background:#9a9aa2}
   .cald .ces{display:flex;gap:3px;flex-wrap:wrap;justify-content:center}
+  .cald .creg{display:none}
+  .cala .creg{display:inline-block;margin:-2px 14px 10px;padding:10px 16px;font-size:14px;min-height:44px;box-sizing:border-box}
   .cala{display:block;border-top:1px solid #2a2a30}
   .cala h4{margin:0;padding:10px 14px 4px;font-size:13px;letter-spacing:1px;color:#ffc72c;font-weight:600}
   .cala .ce{display:block;font-size:15px;margin:4px 14px 8px;padding:8px 10px;white-space:normal}
@@ -131,7 +134,9 @@ export function monthHtml(items, ym) {
   const chip = (i, long) => {
     const cls = `ce k-${KIND[i.kind] ? i.kind : "event"}${i.live ? " clive" : i.status == "final" || (i.end || i.date) < today ? " cfin" : ""}`;
     const tip = [i.name, KIND[i.kind] || "", i.sub || "", i.live ? "Live now" : ""].filter(Boolean).join(" · ");
-    return `<a class="${cls}" href="${esc(i.href)}" title="${esc(tip)}">${i.live ? `<span class="clv"></span>` : ""}${esc(long ? i.name : short(i))}${long && i.sub ? `<small>${esc(i.sub)}</small>` : ""}</a>`;
+    /* i.reg: a registration link, shown as a red Register button under an open event */
+    const reg = i.reg && !i.live && i.status != "final" && (i.end || i.date) >= today ? `<a class="creg" href="${esc(i.reg)}" target="_blank" rel="noopener" aria-label="Register for ${esc(i.name)}">📝 Register</a>` : "";
+    return `<a class="${cls}" href="${esc(i.href)}" title="${esc(tip)}">${i.live ? `<span class="clv"></span>` : ""}${esc(long ? i.name : short(i))}${long && i.sub ? `<small>${esc(i.sub)}</small>` : ""}</a>${reg}`;
   };
   let grid = "";
   for (let k = 0; k < cells; k++) {
