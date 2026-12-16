@@ -11,7 +11,7 @@ import { ALIAS_DOC, withCodes, canonKey, nameKey, resolveName, bestPerArcher, pa
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
 import { lineTimes, signupHtml } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
-import { watchPhotos, photoFor } from "./photos.js";
+import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
 import { watchTargets, targetsBox, initTargetOrder, TARGETS_CSS } from "./targets.js";
 import { watchRules, rulesHtml, RULES_CSS, DEFAULT_RULES } from "./rules.js";
 import { watchMail } from "./mail.js";
@@ -95,7 +95,7 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 .dvc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:#cfcfcf}.dvc b{color:#fff}.dvc .dvl{color:#9a9aa2}`; document.head.appendChild(st); } catch {}
 let FB = null, PH = {}, TG = null, MAIL = "", RULES = DEFAULT_RULES.series;   /* TG: who to order the official targets from */
 /* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
-const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? "" : photoFor(PH, name);
+const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? youthPhotoFor(PH, name) : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
 
 /* ---------- data ---------- */

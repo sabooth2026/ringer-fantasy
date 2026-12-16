@@ -17,7 +17,7 @@ import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, na
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
-import { watchPhotos, photoFor } from "./photos.js";
+import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -40,7 +40,10 @@ function infoView(s) {
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const SID = Object.keys(SERIES)[0];
-const POLL_MS = 15e3, HUB_MS = 30e3;
+/* Eyes on Score asked us not to poll: a stop page gets scores pushed over one websocket (no long-polling),
+   and only re-asks on a slow timer if that connection is down. Nothing is fetched while the tab is hidden. */
+const POLL_MS = 3 * 60e3, POLL_NOSOCK_MS = 60e3, HUB_MS = 3 * 60e3;
+const visible = () => document.visibilityState != "hidden";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
@@ -99,8 +102,8 @@ let socket = null, joined = null, sockTimer = null;
 function liveSocket(tid) {
   if (!window.io || !tid) return;
   if (!socket) {
-    try { socket = window.io(EOS2_API, { path: "/socket.io", transports: ["websocket", "polling"], reconnection: true }); } catch { socket = null; return; }
-    const ping = () => { clearTimeout(sockTimer); sockTimer = setTimeout(() => { const r = route(); if (r.id) refreshStop(r.id); }, 800); };
+    try { socket = window.io(EOS2_API, { path: "/socket.io", transports: ["websocket"], upgrade: false, reconnection: true, reconnectionDelay: 5e3, reconnectionDelayMax: 60e3 }); } catch { socket = null; return; }
+    const ping = () => { clearTimeout(sockTimer); sockTimer = setTimeout(() => { const r = route(); if (r.id && visible()) refreshStop(r.id); }, 2500); };
     ["score:updated", "ranking:updated", "slot:status"].forEach(ev => socket.on(ev, ping));
     socket.on("connect", () => { if (joined) socket.emit("join:tournament", { tournamentId: Number(joined) || joined }); });
   }
@@ -349,7 +352,7 @@ function archerView(id, sid) {
   const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
   /* Photo from Eyes on Score, for adults only: never youth divisions or Next Gen events */
   /* their photo, uploaded on the Commissioner page (never youth divisions or Next Gen) */
-  const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? "" : photoFor(PH, r.nm);
+  const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? youthPhotoFor(PH, r.nm) : photoFor(PH, r.nm);
   return `${back}
     <div class="ap">
       <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>
@@ -439,8 +442,9 @@ function schedule() {
   if (r.id) {
     const s = stops.find(x => x.id == r.id);
     if (s && s.provider == "eos2") liveSocket(s.tid);
-    pollT = setTimeout(async () => { await refreshStop(r.id); schedule(); }, POLL_MS);
-  } else pollT = setTimeout(async () => { await refreshHub(); schedule(); }, HUB_MS);
+    const ms = socket && socket.connected ? POLL_MS : POLL_NOSOCK_MS;
+    pollT = setTimeout(async () => { if (visible()) await refreshStop(r.id); schedule(); }, ms);
+  } else pollT = setTimeout(async () => { if (visible()) await refreshHub(); schedule(); }, HUB_MS);
 }
 async function go() {
   { const h = location.hash.slice(1); if (["results", "scoreboard", "bales"].includes(h)) { location.replace("ringer/#" + h); return; } }

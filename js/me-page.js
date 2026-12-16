@@ -39,7 +39,7 @@ let detail = {};          /* tid -> { rows } from the stop's Eyes on Score score
 let hist = null;          /* Texas Ringer / Next Gen archive index */
 let adding = false, q = "", reqNote = "", reqMsg = "", busy = false, reqRel = "";
 let phBusy = false, phMsg = "", phArm = "";   /* the family's own photo uploads (no approval; a commissioner can remove any photo) */
-try { const st = document.createElement("style"); st.textContent = `.mepic0{display:inline-flex;align-items:center;justify-content:center;background:#1d1d22;color:#fff;font-size:26px;font-family:Forum,Georgia,serif}.mephoto{margin-top:6px;font-size:14px}.mephoto label{cursor:pointer}.mephoto .ok{color:#7be0a0}.mephoto .bad{color:#ff8a8a}`; document.head.appendChild(st); } catch {}
+try { const st = document.createElement("style"); st.textContent = `.mepic0{display:inline-flex;align-items:center;justify-content:center;background:#1d1d22;color:#fff;font-size:26px;font-family:Forum,Georgia,serif}.mephoto{margin-top:6px;font-size:14px}.mephoto label{cursor:pointer}.mephoto .ok{color:#7be0a0}.mepub{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:14px;cursor:pointer}.mepub input{width:18px;height:18px}.mephoto .bad{color:#ff8a8a}`; document.head.appendChild(st); } catch {}
 /* How the person is connected to an archer they ask to add. Saved at the start of the request's note
    ("Parent/Guardian · anything else they typed"), so the commissioner sees it with the request. */
 const RELS = ["Parent/Guardian", "Friend"];
@@ -135,7 +135,8 @@ function archerView(a, S) {
   const head = `<div class="mehead">${pic ? `<img class="mepic" src="${esc(pic)}" alt="">` : `<span class="mepic mepic0">${ini}</span>`}<div><h3 style="font-size:34px">${esc(a.name)}</h3>${div ? `<span class="div div-${esc(baseDiv(div))}">${esc(divName(div))}</span>` : ""}
       <div class="mephoto"><label class="lnk">${phBusy ? "Saving photo…" : pic ? "📷 Change photo" : "📷 Add a photo"}<input type="file" id="mephotofile" data-n="${esc(a.name)}" accept="image/*" hidden${phBusy ? " disabled" : ""}></label>${pic && !phBusy ? ` · <button class="lnk" data-a="phrm" data-n="${esc(a.name)}">${phArm == a.name ? "Tap again to remove" : "Remove photo"}</button>` : ""}
         ${phMsg ? `<span class="${/saved|removed/i.test(phMsg) ? "ok" : "bad"}"> ${esc(phMsg)}</span>` : ""}
-        ${kid ? `<div class="meta" style="font-size:13px">Youth photos show only here, not on the public leaderboards.</div>` : ""}</div></div></div>`;
+        ${kid && pic ? `<label class="mepub"><input type="checkbox" id="mepub" data-n="${esc(a.name)}"${PH["pub:" + nameKey(a.name)] ? " checked" : ""}${phBusy ? " disabled" : ""}> Show this photo next to their name on the public site</label>`
+          : kid ? `<div class="meta" style="font-size:13px">Youth photos show only to you unless you choose to show them on the public site.</div>` : ""}</div></div></div>`;
   const ringer = hist && hist[a.key] ? hist[a.key].results.slice().sort((x, y) => String(y.date).localeCompare(String(x.date))) : [];
   const ringerCard = ringer.length ? `<div class="card"><h3>Texas Ringer history</h3><div class="meta">From the Eyes on Score archive</div><div class="tw"><table class="st"><tbody>
       ${ringer.map(r => `<tr><td>${esc(r.eventName)}</td><td>${esc(r.label)}</td><td class="n">${r.total}</td><td class="n hm">${r.x ?? ""} 7s</td><td class="n">${r.place ? `Qualified #${r.place} of ${r.of}` : ""}${r.finalPlace ? ` · finished ${esc(String(r.finalPlace))}` : ""}</td></tr>`).join("")}</tbody></table></div></div>` : "";
@@ -272,12 +273,19 @@ document.addEventListener("click", async e => {
   }
 });
 document.addEventListener("change", async e => {
+  if (e.target.id == "mepub") {   /* a parent shows or hides their youth archer's photo on the public site */
+    const n = e.target.dataset.n, k = nameKey(n), on = e.target.checked; if (!PH[k] || phBusy) return;
+    phBusy = true; phMsg = ""; render();
+    try { await fs.setDoc(fs.doc(db, PHOTO_COLL, k), { name: n, img: PH[k], at: fs.serverTimestamp(), by: String(user.email || "").toLowerCase(), public: on }); phMsg = on ? "Photo saved: it now shows on the public site." : "Photo saved: it now shows only to you."; }
+    catch (x) { phMsg = x && x.code == "permission-denied" ? "Couldn't change that: you can only change photos for your own archers." : "Couldn't save that change."; }
+    phBusy = false; render(); return;
+  }
   if (e.target.id != "mephotofile") return;
   const f = e.target.files && e.target.files[0], n = e.target.dataset.n; e.target.value = ""; if (!f || !n || phBusy) return;
   phBusy = true; phMsg = ""; render();
   try {
     const im = await loadImage(f), img = renderCrop(im, await autoCrop(im));   /* square, centered on the face */
-    await fs.setDoc(fs.doc(db, PHOTO_COLL, nameKey(n)), { name: n, img, at: fs.serverTimestamp(), by: String(user.email || "").toLowerCase() });
+    await fs.setDoc(fs.doc(db, PHOTO_COLL, nameKey(n)), { name: n, img, at: fs.serverTimestamp(), by: String(user.email || "").toLowerCase(), public: !!PH["pub:" + nameKey(n)] });
     phMsg = "Photo saved.";
   } catch (x) { phMsg = x && x.code == "permission-denied" ? "Couldn't save: you can only add photos for archers linked to your account." : (x && x.message) || "Couldn't save the photo."; }
   phBusy = false; render();

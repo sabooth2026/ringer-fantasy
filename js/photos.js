@@ -3,7 +3,8 @@
    (Ringer Series tab → 📷 Archer photos).
    Firestore archerPhotos/{name key}: { name, img (small JPEG data URL), at, by }.
    Matched to archers by name, so one photo shows for all of an archer's entries.
-   Pages never show photos in youth divisions or Next Gen events.
+   Pages show photos in youth divisions and Next Gen events only when a parent turned on
+   "show on the public site" for that photo on My Performance (public: true).
    (Photos uploaded on Eyes on Score are not used.)
    ===================================================================== */
 import { nameKey } from "./series-core.js";
@@ -14,12 +15,14 @@ const okImg = s => typeof s == "string" && /^data:image\/(jpeg|png|webp);base64,
 /* Calls onChange(map) with { nameKey: dataUrl } now and whenever photos change */
 export function watchPhotos(fs, db, onChange) {
   return fs.onSnapshot(fs.collection(db, PHOTO_COLL), s => {
-    const m = {}; s.docs.forEach(d => { const v = d.data(); if (okImg(v.img)) m[d.id] = v.img; });
+    const m = {}; s.docs.forEach(d => { const v = d.data(); if (okImg(v.img)) { m[d.id] = v.img; if (v.public === true) m["pub:" + d.id] = true; } });
     onChange(m);
   }, () => onChange({}));
 }
 
 export const photoFor = (map, name) => (map && map[nameKey(name)]) || "";
+/* Youth archers' photos show on public pages only when a parent chose to show them (public: true) */
+export const youthPhotoFor = (map, name) => (map && map["pub:" + nameKey(name)] && map[nameKey(name)]) || "";
 
 /* File name → archer name: "Scott_Booth (2).jpg" → "Scott Booth" */
 export const nameFromFile = f => String(f || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/\s*\(\d+\)$/, "").replace(/[_.-]+/g, " ").replace(/\s+/g, " ").trim();
