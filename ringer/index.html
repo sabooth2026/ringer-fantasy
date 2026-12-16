@@ -25,6 +25,7 @@
   <div class="wrap">
     <div class="brand"><img class="logo" src="../img/ringer-logo.png" alt="Texas Ringer logo" width="360" height="326">
       <div><h1>Texas <span>Ringer</span></h1><div class="tl"><span id="evsub">Results, champions and national records</span></div></div></div>
+    <nav class="ptabs" aria-label="Texas Ringer"><a href="#results">Results</a><a href="#records">Records</a><a href="#rules">📜 Rules</a><span class="sep"></span><a class="red" href="../live/">Live scoring</a><a href="../fantasy/#awards">Fantasy</a><a href="../archers/">Find an archer</a></nav>
     <div id="live"></div>
   </div>
 </header>
@@ -36,15 +37,15 @@ import { mountHistory, mountRecords } from "../js/history.js";
 import { mountNextEvent } from "../js/event-card.js";
 import { mountRules } from "../js/rules.js";
 document.getElementById("view").innerHTML = `<section><h2>Next Texas Ringer</h2><div id="nextev"></div></section>
-  <section class="sec"><div id="hist"></div><div class="btns"><a class="btn red" href="../live/">Live scoring</a><a class="btn" href="../fantasy/#awards">Fantasy results</a><a class="btn" href="#rules">📜 Rules</a></div></section>
-  <section class="sec"><h2>All-time records</h2><div id="recs"></div><div class="btns"><a class="btn" href="../archers/">Find an archer</a></div></section>
+  <section class="sec" id="results"><div id="hist"></div></section>
+  <section class="sec" id="records"><h2>All-time records</h2><div id="recs"></div><div class="btns"><a class="btn" href="../archers/">Find an archer</a></div></section>
   <section class="sec" id="rules"><h2>Rules</h2><p class="meta" style="margin:-4px 0 14px">Tap a section to open it.</p><div id="rulesbox"></div></section>
   <p class="meta sec">Results from the Eyes on Score archive.</p>`;
 mountHistory(document.getElementById("hist"), "ringer");
 mountRecords(document.getElementById("recs"), "ringer");
 mountRules(document.getElementById("rulesbox"), "ringer");
-const toRules = () => { if (location.hash == "#rules") setTimeout(() => document.getElementById("rules").scrollIntoView({ behavior: "smooth" }), 300); };
-toRules(); addEventListener("hashchange", toRules);
+const jump = () => { const id = location.hash.slice(1); const el = id && document.getElementById(id); if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth" }), 350); };
+jump(); addEventListener("hashchange", jump);
 mountNextEvent(document.getElementById("nextev"), "ringer", `<p class="empty">Dates for the next Texas Ringer will be posted here. Until then, shoot <a href="../series/">The Ringer Series</a>.</p>`);
 </script>
 <script type="module" src="../js/sitebar.js"></script>
