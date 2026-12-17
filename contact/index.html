@@ -27,12 +27,13 @@
       <div><h1>Contact <span>us</span></h1><div class="tl">The Texas Ringer · Next Gen · The Ringer Series</div></div></div>
   </div>
 </header>
-<main class="band"><div class="wrap" id="view"><section><div id="contact"></div></section></div></main>
+<main class="band"><div class="wrap" id="view"><section><div id="contact"></div><div id="join"></div></section></div></main>
 <footer class="band" style="padding-top:0"><div class="wrap ft"><span>texasringer.live · Home of the Texas Ringer, Texas Ringer Next Gen and The Ringer Series</span><a class="cmlogin" href="../commish/">Commissioner sign-in</a></div></footer>
 <script src="../config.js"></script>
 <script type="module">
 import { mountContact } from "../js/contact.js";
-mountContact(document.getElementById("contact"));
+mountContact(document.getElementById("contact"), document.getElementById("join"));
+if (location.hash == "#join") setTimeout(() => document.getElementById("join").scrollIntoView({ behavior: "smooth" }), 400);
 </script>
 <script type="module" src="../js/sitebar.js"></script>
 </body>
