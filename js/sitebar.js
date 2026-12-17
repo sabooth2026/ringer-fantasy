@@ -14,6 +14,7 @@ const LINKS = [
   ["ringer", "Texas Ringer", "ringer/", "Ringer"],
   ["nextgen", "Next Gen", "nextgen/"],
   ["me", "👤 My Performance", "me/", "👤 Me"],
+  ["contact", "Contact", "contact/"],
 ];
 
 const css = `
