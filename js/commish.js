@@ -179,7 +179,7 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ["contact", "📇 Contact us"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ["contact", "📇 Contact us" + (CT.newCount() ? ` · 📬 ${CT.newCount()}` : "")], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
   return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
