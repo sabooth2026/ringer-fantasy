@@ -1,0 +1,179 @@
+/* =====================================================================
+   Archer clubs (the team or club an archer shoots for)
+   Saved in eventInfo/archer-clubs = { clubs: { <name key>: { c, n, s, at } } }
+     c: the club ("" = the commissioner chose no club)   n: the archer's name as shown
+     s: "eos" (the first club they entered in Eyes on Score) or "cm" (set by a commissioner)
+   The first club an archer enters in Eyes on Score is saved and stays, even if they enter
+   a different one later. A commissioner can add or change any archer's club, and that wins.
+   Saving needs a commissioner, so it happens from the Commissioner page. Until a club is
+   saved, public pages show the one Eyes on Score has right now.
+   ===================================================================== */
+import { nameKey, canonKey } from "./series-core.js";
+import { EOS2_API } from "./scoring/eos2.js";
+
+export const CLUB_KEY = "archer-clubs";
+const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const cleanClub = s => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+
+/* Style C: Ringer red, next to the name (its own line on phones, or when asked with blk) */
+export const CLUB_CSS = `.club{color:#ff6b6b;font-size:.82em;font-weight:500;margin-left:6px;font-style:normal}.club.blk{display:block;margin:2px 0 0}
+@media(max-width:640px){.club{display:block;margin:2px 0 0}}.clubh{display:block;color:#ff6b6b;font-size:18px;margin-top:4px;font-family:inherit}`;
+let cssDone = false;
+export function addClubCss() { if (cssDone) return; cssDone = true; try { const st = document.createElement("style"); st.textContent = CLUB_CSS; document.head.appendChild(st); } catch {} }
+
+/* The club to show for an archer: saved first (commissioner's or the first one), then what Eyes on Score has now */
+export function clubFor(map, name, al, live) {
+  const k = nameKey(name); if (!k) return "";
+  const ck = al ? canonKey(k, al) : k, M = map || {}, L = live || {};
+  const e = M[ck] || M[k];
+  if (e) return cleanClub(e.c);
+  return cleanClub(L[ck] || L[k]);
+}
+export const clubHtml = (c, blk) => c ? `<span class="club${blk ? " blk" : ""}">${esc(c)}</span>` : "";
+
+export function watchClubs(fs, db, cb) {
+  return fs.onSnapshot(fs.doc(db, "eventInfo", CLUB_KEY), s => cb((s.exists() && s.data().clubs) || {}), () => cb({}));
+}
+
+/* For pages that don't load Firebase themselves (Texas Ringer, Next Gen, Find an archer) */
+let shared = null, sharedCbs = [];
+export function onClubs(cb) {
+  addClubCss();
+  sharedCbs.push(cb); if (shared) { cb(shared); return; }
+  if (onClubs.started) return; onClubs.started = true;
+  const fc = (window.RINGER_CONFIG || {}).firebaseConfig || {};
+  if (!fc.apiKey || /PASTE/.test(fc.apiKey)) return;
+  (async () => {
+    try {
+      const app = await import(SDK + "firebase-app.js"), fs = await import(SDK + "firebase-firestore.js");
+      const a = app.getApps().length ? app.getApp() : app.initializeApp(fc);
+      watchClubs(fs, fs.getFirestore(a), m => { shared = m; sharedCbs.forEach(f => { try { f(m); } catch {} }); });
+    } catch {}
+  })();
+}
+
+/* Every archer on an Eyes on Score scoreboard, with the club they entered: [{ k, n, c }] */
+export async function scoreboardClubs(tid) {
+  const r = await fetch(`${EOS2_API}/tournaments/${encodeURIComponent(tid)}/scoreboard`, { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json(), out = [];
+  (function walk(o) {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o == "object") {
+      if ("athleteKey" in o || ("firstName" in o && "lastName" in o)) {
+        const n = [o.firstName, o.lastName].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(), k = nameKey(n);
+        if (k) out.push({ k, n, c: cleanClub(o.club) });
+      } else Object.values(o).forEach(walk);
+    }
+  })(d && d.data ? d.data : d);
+  return out;
+}
+
+/* ---------- Commissioner: 🏹 Clubs ---------- */
+export function createClubsAdmin(dep) {
+  /* dep: { get: () => ({ fs, db, mode }), tids: () => [tid, …] oldest first, esc, toast, rerender } */
+  const E = dep.esc;
+  let map = null, seen = {}, q = "", filt = "all", busy = false, last = null, msg = "", armDel = "", added = 0;
+  addClubCss();
+  try { const st = document.createElement("style"); st.textContent = `
+.clt{width:100%;border-collapse:collapse;margin-top:10px}.clt td,.clt th{padding:8px 6px;border-top:1px solid #2a2a2d;text-align:left;vertical-align:middle}.clt th{color:#a9a9b0;font-weight:400;font-size:13px;border-top:0}
+.clt input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit}
+.clt .src{font-size:12px;color:#a9a9b0;white-space:nowrap}.clt .src.cm{color:#ff6b6b}.clt .acts{white-space:nowrap;text-align:right}
+.clbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.clbar input{flex:1 1 220px;padding:9px 12px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit}
+.cladd{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}.cladd input{flex:1 1 200px;padding:9px 12px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit}
+@media(max-width:640px){.clt .src{display:none}}`; document.head.appendChild(st); } catch {}
+
+  function watch(subs) {
+    const { fs, db, mode } = dep.get(); if (mode != "fb") return;
+    subs.push(watchClubs(fs, db, m => { const first = map == null; map = m; dep.rerender(); if (first) setTimeout(() => scan(false), 3000); }));
+  }
+  async function write(data) {
+    const { fs, db } = dep.get();
+    await fs.setDoc(fs.doc(db, "eventInfo", CLUB_KEY), { clubs: data, at: Date.now() }, { merge: true });
+  }
+  /* Read every linked tournament on Eyes on Score and save the first club of anyone who has none saved */
+  async function scan(force) {
+    const { mode } = dep.get(); if (mode != "fb" || map == null || busy) return;
+    let lastAt = 0; try { lastAt = +localStorage.getItem("rfClubScan") || 0; } catch {}
+    if (!force && Date.now() - lastAt < 10 * 60e3 && Object.keys(seen).length) return;
+    busy = true; msg = ""; if (force) dep.rerender(true);
+    const tids = [...new Set((dep.tids() || []).map(String).filter(Boolean))], found = {};
+    let ok = 0;
+    for (const tid of tids) {   /* oldest first, so an archer's first club wins */
+      try { for (const a of await scoreboardClubs(tid)) { if (!seen[a.k]) seen[a.k] = { n: a.n, c: "" }; if (a.c && !seen[a.k].c) seen[a.k].c = a.c; if (a.c && !found[a.k]) found[a.k] = a; } ok++; } catch {}
+    }
+    const add = {};
+    for (const [k, a] of Object.entries(found)) if (!map[k]) add[k] = { c: a.c, n: a.n, s: "eos", at: Date.now() };
+    added = Object.keys(add).length;
+    try { if (added) await write(add); last = Date.now(); try { localStorage.setItem("rfClubScan", String(last)); } catch {} }
+    catch (e) { msg = e && e.code == "permission-denied" ? "The database refused to save clubs." : "Couldn't save clubs: " + ((e && e.message) || e); }
+    if (!ok && tids.length) msg = msg || "Couldn't reach Eyes on Score. Try again in a minute.";
+    busy = false; dep.rerender();
+    if (force && !msg) dep.toast(added ? `Saved ${added} new club${added == 1 ? "" : "s"}` : "No new clubs");
+  }
+
+  function list() {
+    const L = {};
+    for (const [k, v] of Object.entries(seen)) L[k] = { k, n: v.n, live: v.c, e: null };
+    for (const [k, e] of Object.entries(map || {})) L[k] = { ...(L[k] || { k, live: "" }), n: e.n || (L[k] && L[k].n) || k, e };
+    return Object.values(L).sort((a, b) => String(a.n).localeCompare(String(b.n)));
+  }
+  function view() {
+    const { mode } = dep.get();
+    if (mode != "fb") return `<section class="cmcard"><h2>🏹 Archer clubs</h2><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`;
+    if (map == null) return `<section class="cmcard"><h2>🏹 Archer clubs</h2><p class="meta">Loading…</p></section>`;
+    const all = list(), qq = q.trim().toLowerCase();
+    const has = r => r.e ? !!cleanClub(r.e.c) : !!r.live;
+    const L = all.filter(r => (!qq || String(r.n).toLowerCase().includes(qq) || String(r.e ? r.e.c : r.live).toLowerCase().includes(qq))
+      && (filt == "all" || (filt == "none" && !has(r)) || (filt == "cm" && r.e && r.e.s == "cm")));
+    const none = all.filter(r => !has(r)).length;
+    const src = r => r.e ? (r.e.s == "cm" ? `<span class="src cm">Set by you</span>` : `<span class="src">First club from Eyes on Score</span>`) : r.live ? `<span class="src">Not saved yet</span>` : `<span class="src">No club</span>`;
+    const row = r => `<tr><td>${E(r.n)}</td><td><input data-clin="${E(r.k)}" value="${E(r.e ? r.e.c : r.live)}" placeholder="Add a club" maxlength="60" aria-label="Club for ${E(r.n)}"></td><td>${src(r)}</td>
+      <td class="acts"><button class="btn sm" data-a="clsave" data-k="${E(r.k)}">Save</button>${r.e ? ` <button class="btn ghost sm" data-a="cldel" data-k="${E(r.k)}">${armDel == r.k ? "Tap again to reset" : "Reset"}</button>` : ""}</td></tr>`;
+    const shownL = L.slice(0, 150);
+    const fb = (k, l) => `<button class="btn ${filt == k ? "" : "ghost "}sm" data-a="clfilt" data-k="${k}">${l}</button>`;
+    return `<section class="cmcard"><h2>🏹 Archer clubs</h2>
+      <p class="meta">The club shows in red next to each archer's name on the player card, live scoring and results. The first club an archer enters in Eyes on Score is saved here and stays. Anything you type here wins over Eyes on Score. <b>Reset</b> forgets a club, so the next one they enter in Eyes on Score is saved.</p>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost sm" data-a="clscan"${busy ? " disabled" : ""}>${busy ? "Checking Eyes on Score…" : "Check Eyes on Score now"}</button>
+        <span class="meta">${last ? `Checked ${E(new Date(last).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))}${added ? ` · ${added} new saved` : ""}` : "Checks every linked tournament and stop when this page opens."}</span></div>
+      ${msg ? `<p class="bad">${E(msg)}</p>` : ""}
+      <div class="cladd"><input id="cladn" placeholder="Archer's full name" maxlength="60" aria-label="Archer's name"><input id="cladc" placeholder="Club" maxlength="60" aria-label="Club"><button class="btn sm" data-a="cladd">Add</button></div>
+      <div class="clbar"><input id="clq" type="search" placeholder="Search archers or clubs" value="${E(q)}" aria-label="Search archers or clubs">${fb("all", `All · ${all.length}`)}${fb("none", `No club · ${none}`)}${fb("cm", "Set by you")}</div>
+      ${shownL.length ? `<table class="clt"><thead><tr><th>Archer</th><th>Club</th><th>From</th><th></th></tr></thead><tbody>${shownL.map(row).join("")}</tbody></table>${L.length > shownL.length ? `<p class="meta">Showing ${shownL.length} of ${L.length}. Search to find others.</p>` : ""}`
+        : `<p class="meta">${all.length ? "No archers match." : "No archers yet. They show up here once they register for a linked tournament or stop."}</p>`}
+    </section>`;
+  }
+  function onEvent(e) {
+    if (e.target.id == "clq") { q = e.target.value; clearTimeout(onEvent.t); onEvent.t = setTimeout(() => dep.rerender(true), 250); }
+  }
+  async function save(k, n, c) {
+    c = cleanClub(c);
+    try { await write({ [k]: { c, n: n || k, s: "cm", at: Date.now() } }); dep.toast(c ? "Club saved" : "Saved: no club for this archer"); }
+    catch (e) { dep.toast(e && e.code == "permission-denied" ? "The database refused." : "Couldn't save."); }
+  }
+  async function act(a, b) {
+    const k = b && b.dataset.k;
+    if (a == "clscan") { scan(true); return true; }
+    if (a == "clfilt") { filt = k; dep.rerender(true); return true; }
+    if (a == "clsave") {
+      const inp = [...document.querySelectorAll("[data-clin]")].find(x => x.dataset.clin == k);
+      const r = list().find(x => x.k == k); await save(k, r && r.n, inp ? inp.value : ""); armDel = ""; return true;
+    }
+    if (a == "cladd") {
+      const n = cleanClub((document.getElementById("cladn") || {}).value), c = cleanClub((document.getElementById("cladc") || {}).value), key = nameKey(n);
+      if (!key || n.split(" ").length < 2) { dep.toast("Type the archer's first and last name"); return true; }
+      if (!c) { dep.toast("Type the club"); return true; }
+      await save(key, n, c); return true;
+    }
+    if (a == "cldel") {
+      if (armDel != k) { armDel = k; dep.rerender(true); return true; }
+      armDel = "";
+      try { const { fs, db } = dep.get(); await fs.updateDoc(fs.doc(db, "eventInfo", CLUB_KEY), { ["clubs." + k]: fs.deleteField() }); dep.toast("Reset"); }
+      catch { dep.toast("Couldn't reset."); }
+      return true;
+    }
+    return false;
+  }
+  return { watch, view, onEvent, act, scan };
+}

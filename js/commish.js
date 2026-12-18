@@ -30,6 +30,7 @@ import { createMailAdmin } from "./mail-admin.js";
 import { createMeAdmin } from "./me-admin.js";
 import { createRulesAdmin } from "./rules.js";
 import { createContactAdmin } from "./contact.js";
+import { createClubsAdmin } from "./clubs.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG = window.RINGER_CONFIG || {};
@@ -114,6 +115,7 @@ function watch() {
   ME.watch(subs);
   RU.watch(subs);
   CT.watch(subs);
+  CL.watch(subs);
   subs.push(fs.onSnapshot(fs.collection(db, "eventInfo"), s => { infos = {}; s.docs.forEach(d => infos[d.id] = cleanInfo(d.data())); render(); }, () => {}));
 }
 function loadLocal() {
@@ -160,6 +162,9 @@ const MA = createMailAdmin({ get: () => ({ fs, db, mode }), esc, toast, root: RO
 const ME = createMeAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, rerender: f => render(f) });
 const RU = createRulesAdmin({ get: () => ({ fs, db, mode }), esc, toast, rerender: f => render(f) });
 const CT = createContactAdmin({ get: () => ({ fs, db, mode }), esc, toast, rerender: f => render(f) });
+/* Linked Eyes on Score tournaments, oldest first, so an archer's first club is the one saved */
+const clubTids = () => [...stops.filter(s => s.provider == "eos2" && s.tid).map(s => [String(s.date || ""), s.tid]), ...events.filter(e => e.tid).map(e => [String(e.start || ""), e.tid])].sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
+const CL = createClubsAdmin({ get: () => ({ fs, db, mode }), tids: clubTids, esc, toast, rerender: f => render(f) });
 const TA = createTargetsAdmin({ get: () => ({ fs, db, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const PA = createPhotoAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, seriesId: SID, rerender: f => render(f) });
 const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared: shared() }), esc, toast, owner: OWNER, configEmails: CONFIG_EMAILS, rerender: () => { if (section == "admins") render(); } }));
@@ -179,7 +184,7 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ["contact", "📇 Contact us" + (CT.newCount() ? ` · 📬 ${CT.newCount()}` : "")], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
+  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ["contact", "📇 Contact us" + (CT.newCount() ? ` · 📬 ${CT.newCount()}` : "")], ["clubs", "🏹 Clubs"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
   return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
     <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
@@ -483,9 +488,9 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "contact" ? CT.view() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "contact" ? CT.view() : section == "clubs" ? CL.view() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
-  const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+  const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail|clq)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + rulesNote() + body;
   if (keep) { const n = document.getElementById(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
 }
@@ -528,14 +533,14 @@ async function save() {
 }
 
 document.addEventListener("input", e => {
-  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e); CT.onEvent(e);
+  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e); CT.onEvent(e); CL.onEvent(e);
   if (e.target.id == "aq") { aq = e.target.value; clearTimeout(act.aqT); act.aqT = setTimeout(() => render(true), 250); return; }
   if (e.target.id == "uptext") { upDraft = e.target.value; const c = $("#upcount"); if (c) c.textContent = `${upDraft.length}/${UPDATE_LEN}`; }
   else if (form && e.target.closest && e.target.closest("#evform")) readForm();
   else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
 });
 document.addEventListener("change", e => {
-  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e); CT.onEvent(e);
+  HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e); CT.onEvent(e); CL.onEvent(e);
   if (form && e.target.closest && e.target.closest("#evform")) readForm();
   if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) {
     setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value);
@@ -570,6 +575,7 @@ async function act(a, b) {
   if (a.startsWith("me") && await ME.act(a, b)) return;
   if (a.startsWith("ru") && await RU.act(a, b)) return;
   if (a.startsWith("ct") && await CT.act(a, b)) return;
+  if (a.startsWith("cl") && await CL.act(a, b)) return;
   if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
   if (a == "stab" || a == "stabgo") { section = "series"; stab = k; arm = null; remember(); render(true); if (a == "stabgo") scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }

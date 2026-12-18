@@ -5,6 +5,8 @@
    ===================================================================== */
 import { DIVISIONS, divisionCSS } from "./events.js";
 import { loadAll, archerIndex, records } from "./archive-data.js";
+import { onClubs, clubFor } from "./clubs.js";
+let CLM = {};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -48,7 +50,7 @@ function archerView(key) {
   const pb = {}; for (const r of R) { const k = r.bow + "|" + r.age; if (!pb[k] || r.total > pb[k].total) pb[k] = r; }
   const held = recs.filter(x => x.holders.some(h => h.key == key));
   return `<a class="back" href="#">← All archers</a>
-    <h2 style="margin-bottom:6px">${esc(a.name)}</h2>
+    <h2 style="margin-bottom:6px">${esc(a.name)}</h2>${clubFor(CLM, a.name) ? `<span class="clubh" style="margin:-2px 0 6px">${esc(clubFor(CLM, a.name))}</span>` : ""}
     <div class="stats" style="margin:14px 0 22px">
       <div class="stat"><span class="meta">Events</span><b>${R.length}</b><span class="meta">${[...new Set(R.map(r => r.year))].sort().join(", ")}</span></div>
       <div class="stat"><span class="meta">Medals</span><b>${medals.some(Boolean) ? medals.map((n, i) => n ? MEDAL[i] + "×" + n : "").filter(Boolean).join(" ") : "–"}</b></div>
@@ -77,6 +79,7 @@ document.addEventListener("input", e => {
 });
 addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
 
+onClubs(m => { CLM = m; if (A && location.hash.length > 1) render(); });
 render();
 loadAll(["ringer", "nextgen"]).then(all => {
   A = archerIndex(all);
