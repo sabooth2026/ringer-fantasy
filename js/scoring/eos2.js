@@ -120,7 +120,7 @@ export function mapGroup(divisionName, bowClassName, allowed) {
     : /compound|freestyle/.test(both) ? "FC"
     : /recurve/.test(both) ? "RC" : null;
   if (!bow) return null;
-  const age = /\b13\s*u\b|\bu\s*-?\s*13\b/.test(both) ? "13" : /\b17\s*u\b|\bu\s*-?\s*17\b/.test(both) ? "17" : null;
+  const age = /\b10\s*u\b|\bu\s*-?\s*10\b/.test(both) ? "10" : /\b13\s*u\b|\bu\s*-?\s*13\b/.test(both) ? "13" : /\b17\s*u\b|\bu\s*-?\s*17\b/.test(both) ? "17" : null;
   let code;
   if (age) code = bow + age;
   else if (!a.trim() || /\b(adult|senior|open|men|women|male|female)\b/.test(a) && !/\d\d\+|\bu\s*\d|\d+\s*u\b|youth|junior|young|silver|golden|master|veteran|super|cub/.test(a)) code = bow;
