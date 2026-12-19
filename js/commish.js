@@ -17,7 +17,7 @@ import { eosPost } from "./scoring/eos.js";
 import { createSeriesAdmin } from "./series-admin.js";
 import { createCommishAdmin } from "./commish-admin.js";
 import { fixCase } from "./archive-data.js";
-import { DIVISIONS, baseDiv } from "./events.js";
+import { DIVISIONS, baseDiv, stopDivs } from "./events.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
@@ -263,7 +263,7 @@ function dayView(cur) {
 
 /* ---------- Event info tab ---------- */
 const keyOf = cur => cur.type == "stop" ? updateKey("stop", cur.s.id) : updateKey("event", cur.e.id);
-const divsOf = cur => cur.type == "stop" ? (cur.s.divs || []) : (EVENT_KINDS[cur.e.kind] || EVENT_KINDS.ringer).divs;
+const divsOf = cur => cur.type == "stop" ? stopDivs(cur.s) : (EVENT_KINDS[cur.e.kind] || EVENT_KINDS.ringer).divs;
 function daysOf(cur) {
   const a = cur.type == "stop" ? cur.s.date : cur.e.start, b = cur.type == "stop" ? cur.s.date : (cur.e.end || cur.e.start);
   const out = [], A = dparts(a), B = dparts(b) || A; if (!A) return out;

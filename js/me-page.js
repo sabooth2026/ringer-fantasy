@@ -12,7 +12,7 @@
      meApproved/{uid}      { archers: [{ name, key }] }   readable only by that user
      meRequests/{auto}     { uid, email, name, key, note, status, at }  created by the user
    ===================================================================== */
-import { SERIES, DIVISIONS, divisionCSS, baseDiv, YOUTH_DIVS } from "./events.js";
+import { SERIES, DIVISIONS, divisionCSS, baseDiv, YOUTH_DIVS, stopDivs } from "./events.js";
 import { ALIAS_DOC, withCodes, canonKey, resolveName, nameKey } from "./series-core.js";
 import { fetchEvent } from "./scoring/eos2.js";
 import { loadAll, archerIndex } from "./archive-data.js";
@@ -57,7 +57,7 @@ function allScores() {
     const r = results[s.id]; if (!r) continue;
     const best = {};
     for (const [div, rows] of Object.entries(divsOf(r))) {
-      if (!(s.divs || []).includes(baseDiv(div))) continue;
+      if (!stopDivs(s).includes(baseDiv(div))) continue;
       for (const [name, score, x, six, shot, of] of rows) {
         if (!name || !(of > 0) || shot < of || (ROUND && of != ROUND)) continue;
         const e = { div, name: shown(name), raw: name, k: keyOf(name), score: +score || 0, x: +x || 0, six: +six || 0, stop: s };
@@ -88,7 +88,7 @@ async function loadDetail(s) {
   try { const c = JSON.parse(sessionStorage.getItem(ck) || "null"); if (c) { detail[s.tid] = c; return; } } catch {}
   detail[s.tid] = { loading: true };
   try {
-    const ev = await fetchEvent({ tournamentId: s.tid, allowed: s.divs || [], genders: !!CFG.genders });
+    const ev = await fetchEvent({ tournamentId: s.tid, allowed: stopDivs(s), genders: !!CFG.genders });
     const rows = [];
     for (const dv of ev.divisions) for (const r of dv.qualification) rows.push({ k: keyOf(r.name), score: r.run, ends: r.ends || [], sid: r.sid || "", div: dv.code });
     detail[s.tid] = { rows };

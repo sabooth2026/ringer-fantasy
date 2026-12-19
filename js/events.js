@@ -7,7 +7,7 @@
 
 /* ---- Divisions ----------------------------------------------------
    One entry per division code. Adult codes are the bow style (BB, TR...).
-   Youth codes add the age class (BB13 = 13U Barebow, BB17 = 17U Barebow).
+   Youth codes add the age class (BB10 = 10U Barebow, BB13 = 13U Barebow, BB17 = 17U Barebow).
    A division is one field for men and women unless Eyes on Score splits it
    by gender at a Ringer Series stop: then it becomes "BBM"/"BBW" (below). */
 const BOW = {
@@ -20,7 +20,7 @@ const BOW = {
 
 export const DIVISIONS = {};
 for (const [b, v] of Object.entries(BOW)) DIVISIONS[b] = { ...v, bow: b, age: "adult" };
-for (const b of ["FC", "BH", "RC", "BB"]) for (const age of ["13", "17"]) {
+for (const b of ["FC", "BH", "RC", "BB"]) for (const age of ["10", "13", "17"]) {
   const v = BOW[b];
   DIVISIONS[b + age] = { name: `${age}U ${v.name}`, short: `${age}U ${v.short}`, tick: `${age}U ${v.tick}`,
                          color: v.color, bow: b, age: age + "U" };
@@ -42,7 +42,13 @@ export const divRank = divs => c => { const i = divs.indexOf(baseDiv(c)); return
 export const sortDivs = (codes, divs) => { const r = divRank(divs || []); return [...codes].sort((a, b) => r(a) - r(b)); };
 
 export const ADULT_DIVS = ["BB", "TR", "FC", "BH", "RC"];
-export const YOUTH_DIVS = ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"];
+/* Every youth division (10U is Ringer Series only; Texas Ringer Next Gen runs 13U and 17U) */
+export const YOUTH_DIVS = ["FC10", "BH10", "RC10", "BB10", "FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"];
+export const NEXTGEN_DIVS = ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"];
+/* Every Ringer Series stop runs every division, so a stop's saved list only adds to this
+   (stops saved before a division existed still show it). Events keep their own list. */
+export const SERIES_DIVS = [...ADULT_DIVS, ...YOUTH_DIVS];
+export const stopDivs = s => s && s.type == "event" ? (s.divs || []) : [...new Set([...SERIES_DIVS, ...((s && s.divs) || [])])];
 
 /* Works out a division code from a scoring-system group name, e.g.
    "Barebow Adult Open" -> "BB", "Recurve 13U" -> "RC13". Returns null when
@@ -55,7 +61,7 @@ export function matchDivision(groupName, allowed = Object.keys(DIVISIONS)) {
     : k.includes("barebow") ? "BB"
     : k.includes("recurve") ? "RC" : null;
   if (!bow) return null;
-  const age = /\b13\s*u\b|\bu\s*-?\s*13\b/.test(k) ? "13" : /\b17\s*u\b|\bu\s*-?\s*17\b/.test(k) ? "17" : null;
+  const age = /\b10\s*u\b|\bu\s*-?\s*10\b/.test(k) ? "10" : /\b13\s*u\b|\bu\s*-?\s*13\b/.test(k) ? "13" : /\b17\s*u\b|\bu\s*-?\s*17\b/.test(k) ? "17" : null;
   if (!age && /youth|junior|cub|\b1\d\s*u\b|\bu\s*-?\s*1\d\b/.test(k)) return null; /* some other youth class */
   const code = age ? bow + age : bow;
   return allowed.includes(code) ? code : null;
@@ -96,7 +102,7 @@ export const EVENTS = {
   },
   /* Texas Ringer Next Gen: add the next one here once its dates are set, e.g.
   "nextgen-2027": { name: "2027 Texas Ringer Next Gen", kind: "nextgen", season: "2027",
-                    dates: { start: "", end: "" }, divisions: YOUTH_DIVS, pay: {}, elimAt: {},
+                    dates: { start: "", end: "" }, divisions: NEXTGEN_DIVS, pay: {}, elimAt: {},
                     scoring: { provider: "eos", name: "", tournamentId: "" } }, */
 };
 

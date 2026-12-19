@@ -9,11 +9,11 @@
      updates/{key}  { items: [ { id, text, at } ] }   key: "e-<event id>" or "s-<series stop id>"
    Practice mode (no Firebase settings yet) keeps both in this browser.
    ===================================================================== */
-import { ADULT_DIVS, YOUTH_DIVS } from "./events.js";
+import { ADULT_DIVS, NEXTGEN_DIVS } from "./events.js";
 
 export const EVENT_KINDS = {
   ringer: { label: "Texas Ringer", divs: ADULT_DIVS, page: "ringer/" },
-  nextgen: { label: "Texas Ringer Next Gen", divs: YOUTH_DIVS, page: "nextgen/" },
+  nextgen: { label: "Texas Ringer Next Gen", divs: NEXTGEN_DIVS, page: "nextgen/" },
 };
 export const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 export const LOCAL_EVENTS = "rfEventsLocal", LOCAL_UPDATES = "rfUpdatesLocal";

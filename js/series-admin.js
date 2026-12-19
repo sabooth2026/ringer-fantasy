@@ -9,7 +9,7 @@
    With no Firebase connection (local preview or test mode) everything is
    kept on this device instead.
    ===================================================================== */
-import { SERIES, DIVISIONS, matchDivision } from "./events.js";
+import { SERIES, DIVISIONS, matchDivision, stopDivs } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
 import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2, searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
 const PROVIDERS = { eos2: "Eyes on Score (new server)", eos: "Eyes on Score (old server)" };
@@ -294,8 +294,8 @@ export function createSeriesAdmin(dep) {
     let ok = false;
     try {
       const ev = s.provider == "eos2"
-        ? await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName, genders: !!CFG.genders })
-        : await fetchEvent({ tournamentId: s.tid, post: dep.post, mapDivision: g => matchDivision(g, s.divs || []),
+        ? await fetchEvent2({ tournamentId: s.tid, allowed: stopDivs(s), cleanName: dep.cleanName, genders: !!CFG.genders })
+        : await fetchEvent({ tournamentId: s.tid, post: dep.post, mapDivision: g => matchDivision(g, stopDivs(s)),
                              cleanName: dep.cleanName, normName: dep.normName });
       const divs = {}; let n = 0, done = 0;
       for (const dv of ev.divisions) {
@@ -330,7 +330,7 @@ export function createSeriesAdmin(dep) {
       if (!r || r.codes || !s.tid || s.provider != "eos2" || filling.has(s.id)) continue;
       filling.add(s.id);
       try {
-        const ev = await fetchEvent2({ tournamentId: s.tid, allowed: s.divs || [], cleanName: dep.cleanName, genders: !!CFG.genders });
+        const ev = await fetchEvent2({ tournamentId: s.tid, allowed: stopDivs(s), cleanName: dep.cleanName, genders: !!CFG.genders });
         const code = {};   /* "division|name key" and "|name key" -> code, or "" when two archers with that name differ */
         const put = (k, c) => { code[k] = code[k] === undefined || code[k] == c ? c : ""; };
         for (const dv of ev.divisions) for (const q of dv.qualification) {
