@@ -6,10 +6,11 @@
    ===================================================================== */
 import { EVENTS, DIVISIONS, divisionCSS } from "./events.js";
 import { archiveList, loadEvent, loadAll, records, fixCase, nameKey, groupInfo } from "./archive-data.js";
-import { onClubs, clubFor, clubHtml } from "./clubs.js";
+import { onClubs, clubFor, clubHtml, stateFor, flagHtml } from "./clubs.js";
 /* Archer clubs (saved on the Commissioner page), shown in red next to names */
 let CLM = {};
 const clubOf = e => clubFor(CLM, e.name, null, { [nameKey(e.name)]: e.club || "" });
+const flagOf = e => flagHtml(stateFor(CLM, e.name, null, { [nameKey(e.name)]: e.state || "" }));
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = n => "$" + Number(n).toLocaleString("en-US");
@@ -46,9 +47,9 @@ export function mountHistory(el, kind) {
     const M = ["GOLD", "SILVER", "BRONZE", "4TH"], C = ["g", "s", "b", ""];
     const places = pod.map((e, i) => {
       const k = elim ? e.finalPlace - 1 : i;
-      return `<div class="pl ${C[k] || ""}"><span class="m">${elim ? M[k] : ["1ST", "2ND", "3RD"][k]}</span><b><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a></b>${clubHtml(clubOf(e), true)}${pay && pay[k] ? `<span class="pay">${money(pay[k])}</span>` : `<span class="pay" style="color:#fff">${e.total || ""}</span>`}<span class="meta">${elim ? `Qualified #${e.place || "?"} · ${e.total || 0}` : `${(e.tieCounts || [])[0] ?? 0} 7s`}</span></div>`;
+      return `<div class="pl ${C[k] || ""}"><span class="m">${elim ? M[k] : ["1ST", "2ND", "3RD"][k]}</span><b><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a></b>${flagOf(e)}${clubHtml(clubOf(e), true)}${pay && pay[k] ? `<span class="pay">${money(pay[k])}</span>` : `<span class="pay" style="color:#fff">${e.total || ""}</span>`}<span class="meta">${elim ? `Qualified #${e.place || "?"} · ${e.total || 0}` : `${(e.tieCounts || [])[0] ?? 0} 7s`}</span></div>`;
     }).join("");
-    const rows = byQual.map(e => `<tr><td class="n">${e.place || ""}</td><td><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a>${clubHtml(clubOf(e))}</td><td class="n">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td class="n">${e.finalPlace ? (e.finalPlace <= 4 ? ["🥇", "🥈", "🥉", "4th"][e.finalPlace - 1] : e.finalPlace) : ""}</td>` : ""}</tr>`).join("");
+    const rows = byQual.map(e => `<tr><td class="n">${e.place || ""}</td><td><a class="an" href="../archers/#${esc(nameKey(e.name))}">${esc(fixCase(e.name))}</a>${flagOf(e)}${clubHtml(clubOf(e))}</td><td class="n">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td class="n">${e.finalPlace ? (e.finalPlace <= 4 ? ["🥇", "🥈", "🥉", "4th"][e.finalPlace - 1] : e.finalPlace) : ""}</td>` : ""}</tr>`).join("");
     return `<div class="pod"><div class="hd"><span class="tag t-${bow || "BB"}">${esc(DIVISIONS[bow]?.short || g.bow || "")}</span><h3>${esc(cleanLabel(g.label))}</h3><span class="meta" style="margin-left:auto">${E.length} archer${E.length == 1 ? "" : "s"}</span></div>
       ${top ? `<p class="meta" style="margin:-4px 0 10px">Top qualifier: <a class="an" href="../archers/#${esc(nameKey(top.name))}"><b style="color:#fff">${esc(fixCase(top.name))}</b></a> ${top.total} (${(top.tieCounts || [])[0] ?? 0} 7s)${elim ? "" : " · qualification only, no eliminations"}</p>` : ""}
       <div class="places">${places}</div>
@@ -72,7 +73,7 @@ export function mountHistory(el, kind) {
     const fin = p => p ? (p <= 4 ? ["🥇 Gold", "🥈 Silver", "🥉 Bronze", "4th"][p - 1] : ordinal(p)) : "";
     const chips = `<div class="dchips" role="tablist">${G.map(x => `<button role="tab" data-gk="${esc(x.key)}" aria-selected="${x.key == g.key}" class="${x.key == g.key ? "on" : ""}"><span class="tag t-${bowOf(x) || "BB"}">${esc(shortLabel(x))}</span> <span class="meta">${x.entries.length}</span></button>`).join("")}</div>`;
     const qual = `<h3 class="fsec">Qualification</h3><div class="tblw"><table class="ftbl"><thead><tr><th class="n">#</th><th>Archer</th><th class="n">Score</th><th class="n">7s</th><th class="n hidem">6s</th>${elim ? `<th>Final</th>` : ""}</tr></thead><tbody>
-      ${quals.map(e => `<tr><td class="n">${e.place || ""}</td><td>${nm(e)}${clubHtml(clubOf(e))}</td><td class="n tot">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td>${esc(fin(e.finalPlace))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+      ${quals.map(e => `<tr><td class="n">${e.place || ""}</td><td>${nm(e)}${flagOf(e)}${clubHtml(clubOf(e))}</td><td class="n tot">${e.total}</td><td class="n">${(e.tieCounts || [])[0] ?? ""}</td><td class="n hidem">${(e.tieCounts || [])[1] ?? ""}</td>${elim ? `<td>${esc(fin(e.finalPlace))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
       ${E.length > quals.length ? `<p class="meta">${E.length - quals.length} registered archer${E.length - quals.length == 1 ? "" : "s"} with no score.</p>` : ""}`;
     const M = (ev.matches || []).filter(m => m.groupKey == g.key);
     let br = "";

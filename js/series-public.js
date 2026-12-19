@@ -15,7 +15,7 @@ import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
 import { watchTargets, targetsBox, hasTargets, initTargetOrder, TARGETS_CSS } from "./targets.js";
 import { watchRules, rulesHtml, RULES_CSS, DEFAULT_RULES } from "./rules.js";
 import { watchMail } from "./mail.js";
-import { watchClubs, clubFor, clubHtml, CLUB_CSS } from "./clubs.js";
+import { watchClubs, clubFor, clubHtml, CLUB_CSS, stateFor, flagHtml } from "./clubs.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -37,6 +37,7 @@ const shown = n => resolveName(n, AL()).name;
 let CL = {}; const LIVEC = {};
 const noteClub = (n, c) => { if (c) LIVEC[nameKey(n)] = c; };
 const clubOf = n => clubFor(CL, n, AL(), LIVEC);
+const flagOf = (n, big) => flagHtml(stateFor(CL, n, AL()), big);
 
 let stops = [], results = {}, loaded = false, failed = "";
 /* Live stops on the new Eyes on Score server are read straight from Eyes on Score (unofficial until the stop is Final) */
@@ -204,7 +205,7 @@ function boardView(div) {
   const row = a => {
     a.cnt.forEach(r => r.c = 1); a.drop.forEach(r => r.c = 0);
     const empties = Array.from({ length: Math.max(0, N - a.cnt.length) }, () => `<span class="chip e">–</span>`).join("");
-    return `<tr><td class="rk">${a.rk}</td><td class="nm"><a href="#archer/${div}/${a.k}">${avatar(picOf(div, a.name), "sav")}${esc(a.name)}</a>${clubHtml(clubOf(a.name), true)}</td>
+    return `<tr><td class="rk">${a.rk}</td><td class="nm"><a href="#archer/${div}/${a.k}">${avatar(picOf(div, a.name), "sav")}${esc(a.name)}${flagOf(a.name)}</a>${clubHtml(clubOf(a.name), true)}</td>
       <td><div class="chips">${a.cnt.map(chip).join("")}${empties}${a.drop.map(chip).join("")}</div></td>
       <td class="n hidem">${a.xs}</td><td class="n tot">${a.total}</td></tr>`;
   };
@@ -254,7 +255,7 @@ function stopView(id) {
     paceRank(rows, { score: r => r.score, x: r => r.x, shot: r => r.shot, of: r => r.of, name: r => r.name })   /* finished by score, shooters by pace */
       .forEach((r, i) => rows[i] = r);
     return `<h3 style="font-size:28px;margin:22px 0 6px">${tag(c)} ${esc(DIVISIONS[c].name)}</h3><table><thead><tr><th>#</th><th>Archer</th><th class="n hidem">6s</th><th class="n">7s</th><th class="n">Score</th></tr></thead><tbody>
-      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${clubHtml(clubOf(r.name))}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot"><a class="sclink" href="${cardUrl(s, r.name, r.score)}" title="See the scorecard">${r.score}</a>${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${rows.map(r => `<tr${r.shooting ? ' class="shoot"' : ""}><td class="rk">${r.rk ?? ""}</td><td class="nm"><a href="#archer/${c}/${key(r.name)}">${esc(r.name)}</a>${flagOf(r.name)}${clubHtml(clubOf(r.name))}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.done ? "" : ` <span class="meta">(${r.shot ? `${r.shot}/${r.of} arrows` : "not started"})</span>`}${r.time ? `<div class="tm">${esc(r.time)}</div>` : ""}</td><td class="n hidem">${r.six}</td><td class="n">${r.x}</td><td class="n tot"><a class="sclink" href="${cardUrl(s, r.name, r.score)}" title="See the scorecard">${r.score}</a>${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`).join("")}</tbody></table>
       ${rows.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting, placed where their pace (average so far over 60 arrows) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""}`;
   };
   const here = Object.keys(D).filter(c => (s.divs || []).includes(baseDiv(c)));
@@ -276,7 +277,7 @@ function archerView(div, k) {
   const goal = a.full ? `Beat <b>${low}</b> at a stop to raise the total` : `Every finished round adds to the total until there are ${N}`;
   const rows = a.all.slice().sort((p, q) => String(p.stop.date).localeCompare(String(q.stop.date)));
   return `<a class="back" href="#board/${div}">← ${esc(DIVISIONS[div].name)} leaderboard</a>
-    <div class="sapn">${avatar(picOf(div, a.name), "sapic")}<div><h2>${esc(a.name)}</h2>${clubOf(a.name) ? `<span class="clubh">${esc(clubOf(a.name))}</span>` : ""}</div></div><div>${tag(div)}${other.map(d => ` <a href="#archer/${d}/${k}" style="text-decoration:none">${tag(d)}</a>`).join("")}</div>
+    <div class="sapn">${avatar(picOf(div, a.name), "sapic")}<div><h2>${esc(a.name)}${flagOf(a.name, true)}</h2>${clubOf(a.name) ? `<span class="clubh">${esc(clubOf(a.name))}</span>` : ""}</div></div><div>${tag(div)}${other.map(d => ` <a href="#archer/${d}/${k}" style="text-decoration:none">${tag(d)}</a>`).join("")}</div>
     <div class="ap"><div><span class="meta">Rank</span><b>${a.full ? "#" + a.rk : "–"}</b><span class="meta">${a.full ? "of " + B.full.length + " with " + N + " scores" : a.cnt.length + " of " + N + " scores"}</span></div>
       <div><span class="meta">Series total</span><b>${a.total}</b><span class="meta">best ${Math.min(N, a.cnt.length)}</span></div>
       <div><span class="meta">7s in counted scores</span><b>${a.xs}</b></div>

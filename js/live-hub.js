@@ -18,7 +18,7 @@ import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
-import { watchClubs, clubFor, clubHtml, CLUB_CSS } from "./clubs.js";
+import { watchClubs, clubFor, clubHtml, CLUB_CSS, stateFor, flagHtml } from "./clubs.js";
 
 /* A stop's registration link, only if it is a real web address */
 const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
@@ -117,6 +117,7 @@ const name = n => resolveName(n, aliases).name;
 /* An archer's club: saved (first club, or the commissioner's), else what Eyes on Score has for them now */
 let CL = {};
 const clubOf = r => clubFor(CL, r.nm || r.name, aliases, { [nameKey(r.nm || r.name)]: r.club || "" });
+const flagOf = (r, big) => flagHtml(stateFor(CL, r.nm || r.name, aliases, { [nameKey(r.nm || r.name)]: r.state || "" }), big);
 const rowsOf = dv => dv.qualification.filter(r => r.name).map(r => ({ ...r, nm: name(r.name) }))
   .sort((p, q) => (q.run || 0) - (p.run || 0) || (q.x || 0) - (p.x || 0) || p.nm.localeCompare(q.nm))
   .map((r, i, L) => r);
@@ -214,7 +215,7 @@ function stopView(id) {
   const fol = divs.flatMap(d => rank(rowsOf(d)).filter(r => fset.has(d.code + "|" + r.nm)).map(r => ({ ...r, code: d.code })));
   const row = (r, code, showDiv) => { const k = code + "|" + r.nm, f = fset.has(k), pct = r.of ? Math.min(100, Math.round(100 * (r.shot || 0) / r.of)) : 0;
     return `<tr class="${[f ? "fol" : "", r.shooting ? "shoot" : ""].join(" ").trim()}"><td class="rk">${r.rk ?? "–"}</td><td><button class="star${f ? " on" : ""}" data-fol="${esc(k)}" aria-label="${f ? "Unfollow" : "Follow"} ${esc(r.nm)}">${f ? "★" : "☆"}</button></td>
-      <td class="nm">${r.sid ? `<a class="anm" href="#a/${esc(s.id)}/${esc(r.sid)}">${esc(r.nm)}</a>` : esc(r.nm)}${clubHtml(clubOf(r))}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
+      <td class="nm">${r.sid ? `<a class="anm" href="#a/${esc(s.id)}/${esc(r.sid)}">${esc(r.nm)}</a>` : esc(r.nm)}${flagOf(r)}${clubHtml(clubOf(r))}${showDiv ? " " + tagOf(code) : ""}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}${r.of && r.shot < r.of ? ` <span class="meta showm">· ${r.shot}/${r.of}</span>` : ""}${r.time || r.bale ? `<div class="tm">${[r.time, r.bale ? "Bale " + r.bale : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
       <td class="pr hidem">${r.of ? `<div class="pb sm"><i style="width:${pct}%"></i></div><span class="meta">${r.shot >= r.of ? "Finished" : !r.shot ? "Not started" : `${r.shot}/${r.of}`}</span>` : ""}</td>
       <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
@@ -360,7 +361,7 @@ function archerView(id, sid) {
   return `${back}
     <div class="ap">
       <div class="aph"><div class="meta" style="letter-spacing:2px;color:#ffc72c">${esc([fmt(s.date, { weekday: "short", month: "short", day: "numeric" }), s.club].filter(Boolean).join(" · ").toUpperCase())}</div>
-        <div class="apnm">${pic ? `<img class="apic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}<div><h2>${esc(r.nm)}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}</h2>${clubOf(r) ? `<span class="clubh">${esc(clubOf(r))}</span>` : ""}</div></div>
+        <div class="apnm">${pic ? `<img class="apic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ""}<div><h2>${esc(r.nm)}${flagOf(r, true)}${r.again ? ` <span class="again">${tryLabel(r.try || 2)}</span>` : ""}</h2>${clubOf(r) ? `<span class="clubh">${esc(clubOf(r))}</span>` : ""}</div></div>
         <div class="apc">${tagOf(d.code)}${r.bale ? `<span class="apt">Bale ${esc(r.bale)}</span>` : ""}${r.time ? `<span class="apt">${esc(r.time)}</span>` : ""}</div></div>
       <section class="apt1"><div class="apr"><div><div class="meta">TOTAL</div><div class="apn">${r.run ?? 0}</div></div><div class="aps">${esc(statusOf(r))}${r.paced ? `<br><span style="color:#9fc9ab">pace ${r.pace}</span>` : ""}</div></div>
         <div class="apg"><div><b>${s7 ?? 0}</b><span>7s</span></div><div><b>${s6 ?? 0}</b><span>6s</span></div><div><b>${per}</b><span>PER ARROW</span></div><div><b>${r.shot || 0}/${r.of || "–"}</b><span>ARROWS</span></div></div></section>
