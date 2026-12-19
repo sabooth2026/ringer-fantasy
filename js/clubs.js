@@ -74,7 +74,12 @@ export async function scoreboardClubs(tid) {
 export function createClubsAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), tids: () => [tid, …] oldest first, esc, toast, rerender } */
   const E = dep.esc;
-  let map = null, seen = {}, q = "", filt = "all", busy = false, last = null, msg = "", armDel = "", added = 0;
+  let map = null, seen = {}, q = "", filt = "all", busy = false, last = null, msg = "", armDel = "", added = 0, saving = false;
+  /* Edits not saved yet, by archer: several can be changed, then saved together */
+  let drafts = {};
+  const orig = k => map && map[k] ? cleanClub(map[k].c) : cleanClub(seen[k] && seen[k].c);
+  const nDraft = () => Object.keys(drafts).length;
+  addEventListener("beforeunload", e => { if (nDraft()) { e.preventDefault(); e.returnValue = ""; } });
   addClubCss();
   try { const st = document.createElement("style"); st.textContent = `
 .clt{width:100%;border-collapse:collapse;margin-top:10px}.clt td,.clt th{padding:8px 6px;border-top:1px solid #2a2a2d;text-align:left;vertical-align:middle}.clt th{color:#a9a9b0;font-weight:400;font-size:13px;border-top:0}
@@ -82,6 +87,8 @@ export function createClubsAdmin(dep) {
 .clt .src{font-size:12px;color:#a9a9b0;white-space:nowrap}.clt .src.cm{color:#ff6b6b}.clt .acts{white-space:nowrap;text-align:right}
 .clbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.clbar input{flex:1 1 220px;padding:9px 12px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit}
 .cladd{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}.cladd input{flex:1 1 200px;padding:9px 12px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit}
+.clt tr.chg td{background:rgba(255,107,107,.08)}.clt tr.chg input{border-color:#ff6b6b}
+.clsavebar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:12px;margin:12px -4px 0;background:#18181b;border:1px solid #ff6b6b;border-radius:12px}.clsavebar[hidden]{display:none}.clsavebar span{flex:1 1 auto;color:#fff}
 @media(max-width:640px){.clt .src{display:none}}`; document.head.appendChild(st); } catch {}
 
   function watch(subs) {
@@ -129,8 +136,8 @@ export function createClubsAdmin(dep) {
       && (filt == "all" || (filt == "none" && !has(r)) || (filt == "cm" && r.e && r.e.s == "cm")));
     const none = all.filter(r => !has(r)).length;
     const src = r => r.e ? (r.e.s == "cm" ? `<span class="src cm">Set by you</span>` : `<span class="src">First club from Eyes on Score</span>`) : r.live ? `<span class="src">Not saved yet</span>` : `<span class="src">No club</span>`;
-    const row = r => `<tr><td>${E(r.n)}</td><td><input data-clin="${E(r.k)}" value="${E(r.e ? r.e.c : r.live)}" placeholder="Add a club" maxlength="60" aria-label="Club for ${E(r.n)}"></td><td>${src(r)}</td>
-      <td class="acts"><button class="btn sm" data-a="clsave" data-k="${E(r.k)}">Save</button>${r.e ? ` <button class="btn ghost sm" data-a="cldel" data-k="${E(r.k)}">${armDel == r.k ? "Tap again to reset" : "Reset"}</button>` : ""}</td></tr>`;
+    const row = r => `<tr data-clrow="${E(r.k)}"${r.k in drafts ? ' class="chg"' : ""}><td>${E(r.n)}</td><td><input data-clin="${E(r.k)}" value="${E(r.k in drafts ? drafts[r.k] : (r.e ? r.e.c : r.live))}" placeholder="Add a club" maxlength="60" aria-label="Club for ${E(r.n)}"></td><td>${src(r)}</td>
+      <td class="acts">${r.e ? `<button class="btn ghost sm" data-a="cldel" data-k="${E(r.k)}">${armDel == r.k ? "Tap again to reset" : "Reset"}</button>` : ""}</td></tr>`;
     const shownL = L.slice(0, 150);
     const fb = (k, l) => `<button class="btn ${filt == k ? "" : "ghost "}sm" data-a="clfilt" data-k="${k}">${l}</button>`;
     return `<section class="cmcard"><h2>🏹 Archer clubs</h2>
@@ -142,9 +149,24 @@ export function createClubsAdmin(dep) {
       <div class="clbar"><input id="clq" type="search" placeholder="Search archers or clubs" value="${E(q)}" aria-label="Search archers or clubs">${fb("all", `All · ${all.length}`)}${fb("none", `No club · ${none}`)}${fb("cm", "Set by you")}</div>
       ${shownL.length ? `<table class="clt"><thead><tr><th>Archer</th><th>Club</th><th>From</th><th></th></tr></thead><tbody>${shownL.map(row).join("")}</tbody></table>${L.length > shownL.length ? `<p class="meta">Showing ${shownL.length} of ${L.length}. Search to find others.</p>` : ""}`
         : `<p class="meta">${all.length ? "No archers match." : "No archers yet. They show up here once they register for a linked tournament or stop."}</p>`}
+      ${saveBar()}
     </section>`;
   }
+  const barText = n => n == 1 ? "1 club changed, not saved yet" : `${n} clubs changed, not saved yet`;
+  function saveBar() {
+    const n = nDraft();
+    return `<div class="clsavebar" data-clbar${n ? "" : " hidden"}><span data-clbarn>${barText(n)}</span><button class="btn ghost sm" data-a="clundo">Undo changes</button><button class="btn sm" data-a="clsaveall"${saving ? " disabled" : ""}>${saving ? "Saving…" : "Save all changes"}</button></div>`;
+  }
+  /* Typing in a club box: remember it and update the save bar without redrawing the list */
+  function noteDraft(inp) {
+    const k = inp.dataset.clin, v = inp.value;
+    if (cleanClub(v) == orig(k)) delete drafts[k]; else drafts[k] = v;
+    const tr = inp.closest("tr"); if (tr) tr.classList.toggle("chg", k in drafts);
+    const n = nDraft();
+    document.querySelectorAll("[data-clbar]").forEach(b => { b.hidden = !n; const t = b.querySelector("[data-clbarn]"); if (t) t.textContent = barText(n); });
+  }
   function onEvent(e) {
+    if (e.target.dataset && e.target.dataset.clin != null) { noteDraft(e.target); return; }
     if (e.target.id == "clq") { q = e.target.value; clearTimeout(onEvent.t); onEvent.t = setTimeout(() => dep.rerender(true), 250); }
   }
   async function save(k, n, c) {
@@ -156,10 +178,16 @@ export function createClubsAdmin(dep) {
     const k = b && b.dataset.k;
     if (a == "clscan") { scan(true); return true; }
     if (a == "clfilt") { filt = k; dep.rerender(true); return true; }
-    if (a == "clsave") {
-      const inp = [...document.querySelectorAll("[data-clin]")].find(x => x.dataset.clin == k);
-      const r = list().find(x => x.k == k); await save(k, r && r.n, inp ? inp.value : ""); armDel = ""; return true;
+    if (a == "clsaveall") {
+      const ks = Object.keys(drafts); if (!ks.length || saving) return true;
+      const names = Object.fromEntries(list().map(r => [r.k, r.n])), data = {};
+      for (const key of ks) data[key] = { c: cleanClub(drafts[key]), n: names[key] || key, s: "cm", at: Date.now() };
+      saving = true; dep.rerender(true);
+      try { await write(data); drafts = {}; dep.toast(ks.length == 1 ? "1 club saved" : `${ks.length} clubs saved`); }
+      catch (e) { dep.toast(e && e.code == "permission-denied" ? "The database refused. Nothing was saved." : "Couldn't save. Your changes are still here."); }
+      saving = false; armDel = ""; dep.rerender(true); return true;
     }
+    if (a == "clundo") { drafts = {}; dep.rerender(true); return true; }
     if (a == "cladd") {
       const n = cleanClub((document.getElementById("cladn") || {}).value), c = cleanClub((document.getElementById("cladc") || {}).value), key = nameKey(n);
       if (!key || n.split(" ").length < 2) { dep.toast("Type the archer's first and last name"); return true; }
@@ -168,7 +196,7 @@ export function createClubsAdmin(dep) {
     }
     if (a == "cldel") {
       if (armDel != k) { armDel = k; dep.rerender(true); return true; }
-      armDel = "";
+      armDel = ""; delete drafts[k];
       try { const { fs, db } = dep.get(); await fs.updateDoc(fs.doc(db, "eventInfo", CLUB_KEY), { ["clubs." + k]: fs.deleteField() }); dep.toast("Reset"); }
       catch { dep.toast("Couldn't reset."); }
       return true;
