@@ -199,7 +199,7 @@ The Ringer Series is a season of stops at clubs and shops. Every stop shoots the
 **Male and female archers are ranked in separate divisions** (Boys and Girls for youth).
 
 - Adult: Barebow, Traditional, Freestyle Compound, Bowhunter and Recurve.
-- 13U and 17U: Barebow, Freestyle Compound, Bowhunter and Recurve.
+- 10U, 13U and 17U: Barebow, Freestyle Compound, Bowhunter and Recurve.
 - A score counts in the age class you shot it in.
 
 # Standings
