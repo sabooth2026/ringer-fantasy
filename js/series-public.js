@@ -340,7 +340,31 @@ document.addEventListener("click", e => {
   if (e.target.closest("[data-tvfs]")) { const el = document.documentElement; (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen()).catch?.(() => {}); return; }
   const d = e.target.closest("[data-div]"); if (d) { location.hash = "board/" + d.dataset.div; }
 });
-addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
+/* Scrolling when the page changes:
+   - switching division or tab: stay where you are
+   - opening an archer, a stop or the TV board: go to the start of it (just under the header), only if you're below that
+   - going back to a page you were on (Back button or a "← back" link): return to the exact spot you left */
+try { history.scrollRestoration = "manual"; } catch {}
+const spotOf = {}, trail = [location.hash];
+const viewKind = h => String(h || "").replace(/^#/, "").split("/")[0] || "board";
+addEventListener("hashchange", e => {
+  let oldH = ""; try { oldH = new URL(e.oldURL).hash; } catch {}
+  const newH = location.hash;
+  spotOf[oldH] = scrollY;
+  /* Back (the browser's button or a "← back" link) to a page from earlier on this visit */
+  const i = trail.lastIndexOf(newH, trail.length - 2), back = i >= 0;
+  if (back) trail.length = i + 1; else trail.push(newH);
+  if (trail.length > 60) trail.splice(0, trail.length - 60);
+  render();
+  requestAnimationFrame(() => {
+    if (back && spotOf[newH] != null) { scrollTo(0, spotOf[newH]); return; }
+    if (["archer", "stop", "tv"].includes(viewKind(newH))) {
+      const v = $("#view"); if (!v) return;
+      const top = Math.max(0, v.getBoundingClientRect().top + scrollY - 12);
+      if (scrollY > top) scrollTo(0, top);
+    }
+  });
+});
 initHostRequest({ getDb: () => FB, getMail: () => MAIL, rerender: () => render() });
 initTargetOrder({ getMail: () => MAIL, rerender: () => render() });
 nav(route().v);
