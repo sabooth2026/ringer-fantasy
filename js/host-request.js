@@ -66,7 +66,7 @@ export function hostRequestView(tg) {
         <label><span>Website or Facebook <i>(optional)</i></span><input name="web" value="${esc(d.web)}" maxlength="200"></label></div>
       ${d.kind == "info" ? "" : `<h3>Your range</h3>
       <div class="g2"><label>Number of bales<input name="bales" type="number" min="1" max="200" inputmode="numeric" value="${esc(d.bales)}"></label>
-        <label>Archers per bale<select name="perBale">${["", "2", "3", "4", "5+"].map(v => `<option value="${v}"${d.perBale == v ? " selected" : ""}>${v || "Choose"}</option>`).join("")}</select></label>
+        <label>Archers per bale<select name="perBale">${["", "1", "2", "3", "4"].map(v => `<option value="${v}"${d.perBale == v ? " selected" : ""}>${v || "Choose"}</option>`).join("")}</select></label>
         <label><span>Requested dates <i>(optional)</i></span><input name="dates" value="${esc(d.dates)}" maxlength="200" placeholder="e.g. a Saturday in March"></label>
         <label><span>Shooting lines you could run in a day <i>(optional)</i></span><input name="lines" value="${esc(d.lines)}" maxlength="120" placeholder="e.g. 10am, 1pm, 4pm"></label></div>
       <div class="g2"><div><div style="font-size:14px;color:#c9c9c9;margin-bottom:6px">Indoor range that can shoot 18 meters?</div><div class="opts">${opt("indoor", "yes", "Yes", d.indoor)}${opt("indoor", "no", "No", d.indoor)}${opt("indoor", "unsure", "Not sure", d.indoor)}</div></div>
