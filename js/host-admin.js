@@ -27,6 +27,7 @@ export function createHostAdmin(dep) {
 .hadoc.box{max-height:560px;overflow:auto;border:1px solid #2c2c33;border-radius:10px;padding:10px 16px;margin-top:10px}
 .hreq{border:1px solid #2c2c33;border-radius:12px;padding:10px 14px;margin-top:8px}.hreq.new{border-color:var(--gold,#ffc72c)}
 .hreq dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:8px 0 0;font-size:14px}.hreq dt{color:#9a9aa2}.hreq dd{margin:0;white-space:pre-wrap}
+.hareqag{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:10px;padding:8px 10px;border:1px solid #2c2c33;border-radius:10px;background:#111116}.hareqag.ok{border-color:#2f9e5b}
 .hablank{border:1px solid #6b5300;background:#1d1806;border-radius:10px;padding:8px 12px;margin-top:10px;font-size:14px}`; document.head.appendChild(st); } catch {}
 
   const latest = () => versions.length ? versions[versions.length - 1] : null;
@@ -48,9 +49,9 @@ export function createHostAdmin(dep) {
     const { fs, db, mode } = dep.get(); if (mode != "fb") return;
     const fail = e => { if (e && e.code == "permission-denied") { denied = true; dep.rerender(); } };
     subs.push(fs.onSnapshot(fs.collection(db, "hostAgreement"), s => { versions = s.docs.map(d => d.data()).filter(v => typeof v.version == "number").sort((a, b) => a.version - b.version); loaded = true; dep.rerender(); }, fail));
-    subs.push(fs.onSnapshot(fs.collection(db, "hostInvites"), s => { invites = s.docs.map(d => ({ id: d.id, ...d.data() })); dep.rerender(); }, fail));
-    subs.push(fs.onSnapshot(fs.collection(db, "hostSignatures"), s => { sigs = {}; s.docs.forEach(d => sigs[d.id] = d.data()); dep.rerender(); }, fail));
-    subs.push(fs.onSnapshot(fs.collection(db, "hostRequests"), s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.at) - ms(a.at)); reqDenied = false; dep.rerender(); }, e => { if (e && e.code == "permission-denied") { reqDenied = true; dep.rerender(); } }));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostInvites"), s => { invites = s.docs.map(d => ({ id: d.id, ...d.data() })); autoHandle(); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostSignatures"), s => { sigs = {}; s.docs.forEach(d => sigs[d.id] = d.data()); autoHandle(); dep.rerender(); }, fail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostRequests"), s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.at) - ms(a.at)); reqDenied = false; autoHandle(); dep.rerender(); }, e => { if (e && e.code == "permission-denied") { reqDenied = true; dep.rerender(); } }));
     subs.push(fs.onSnapshot(fs.collection(db, "seriesPrivate"), s => { priv = {}; s.docs.forEach(d => priv[d.id] = d.data()); dep.rerender(); }, () => {}));
   }
 
@@ -88,6 +89,46 @@ export function createHostAdmin(dep) {
 
   /* ---------- "Want to host a stop?" requests from the series page ---------- */
   const YN = { yes: "Yes", no: "No", unsure: "Not sure" };
+  /* A request's own signing link (made from the request, before there's a stop) */
+  const reqInvite = rid => invites.filter(x => x.request == rid).sort((a, b) => ms(b.createdAt) - ms(a.createdAt)).find((x, i, L) => sigs[x.id] || i == 0) || null;
+  const reqSigned = rid => { const L = invites.filter(x => x.request == rid); const iv = L.find(x => sigs[x.id]); return iv ? { iv, s: sigs[iv.id] } : null; };
+  const fillForReq = r => ({ "STOP NAME": "Ringer Series stop" + (r.club ? " at " + r.club : ""), "STOP DATE": r.dates || "To be set", "CLUB NAME": r.club || "",
+    "CLUB LOCATION": r.city || "", "HOST NAME": r.name || "", "HOST EMAIL": String(r.email || "").toLowerCase(), "HOST PHONE": r.phone || "" });
+  function mailtoReq(r, token, again) {
+    const u = dep.get().user || {}, first = String(r.name || "").split(/\s+/)[0] || "there";
+    const body = again
+      ? `Hi ${first},\n\nJust a reminder about the Ringer Series host agreement${r.club ? " for " + r.club : ""}. When you have a minute, please read and sign it here:\n\n${linkOf(token)}\n\nThis link is just for you, so please don't share it. Let us know if you have any questions.\n\nThanks,\n${u.displayName || "The Ringer Series"}`
+      : `Hi ${first},\n\nThanks for wanting to host a Ringer Series stop${r.club ? " at " + r.club : ""}! The next step is the host agreement. Please read and sign it here:\n\n${linkOf(token)}\n\nIt takes about a minute. This link is just for you, so please don't share it. Once you sign, we'll be in touch to set the date and get your stop on the calendar.\n\nThanks,\n${u.displayName || "The Ringer Series"}`;
+    return `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent((again ? "Reminder: " : "") + "Ringer Series host agreement" + (r.club ? " for " + r.club : ""))}&body=${encodeURIComponent(body)}`;
+  }
+  /* Where a request's agreement stands, with its buttons */
+  function reqAgreementHtml(r) {
+    if (r.kind == "info") return "";
+    const done = reqSigned(r.id);
+    if (done) {
+      const h = done.s.host || {};
+      return `<div class="hareqag ok"><span class="hs done">✅ Agreed</span><span>${esc(h.name || r.name)} signed the host agreement ${esc(fmtWhen(done.s.signedAt))}.</span>
+        <a class="btn ghost sm" href="${esc(linkOf(done.iv.id))}" target="_blank" rel="noopener">📄 Open the signed copy</a></div>`;
+    }
+    const v = latest(), iv = reqInvite(r.id);
+    if (!v) return `<div class="hareqag"><span class="meta">To send the host agreement, first publish it under Ringer Series → 🤝 Agreements.</span></div>`;
+    if (!iv) return `<div class="hareqag"><button class="btn sm" data-a="hareqsend" data-k="${esc(r.id)}">📄 Send host agreement</button><span class="meta">Opens an email to ${esc(r.email)} with their own signing link.</span></div>`;
+    const n = iv.sends || (iv.sentAt ? 1 : 0);
+    return `<div class="hareqag"><span class="hs sent">Agreement sent${iv.sentAt ? " " + esc(fmtWhen(iv.sentAt).replace(/,? \d+:\d+.*$/, "")) : ""}${n > 1 ? ` · ${n} times` : ""}</span><span class="meta">Waiting for ${esc(String(r.name || "them").split(/\s+/)[0])} to sign.</span>
+      <button class="btn sm" data-a="hareqresend" data-k="${esc(r.id)}">✉️ Resend agreement</button><button class="btn ghost sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button></div>`;
+  }
+  /* When a host signs from a request, mark the request handled (once) */
+  let autoBusy = {};
+  function autoHandle() {
+    const { fs, db, mode } = dep.get(); if (mode != "fb") return;
+    for (const r of reqs) {
+      if (r.kind == "info" || r.agreedAt || autoBusy[r.id]) continue;
+      const done = reqSigned(r.id); if (!done) continue;
+      autoBusy[r.id] = 1;
+      fs.updateDoc(fs.doc(db, "hostRequests", r.id), { status: "done", agreedAt: done.s.signedAt || fs.serverTimestamp(), agreement: done.iv.id })
+        .then(() => dep.toast(`${r.name} signed the host agreement · marked handled`)).catch(() => { delete autoBusy[r.id]; });
+    }
+  }
   function requestsView() {
     const { mode } = dep.get(); if (mode != "fb") return "";
     if (reqDenied) return `<section class="cmcard"><h3>📬 Host requests</h3><p class="bad">The database won't open host requests yet. Publish the hostRequests rules in the Firebase console, then refresh.</p></section>`;
@@ -102,6 +143,7 @@ export function createHostAdmin(dep) {
       const reply = `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent(r.kind == "info" ? "The Ringer Series" : "Hosting a Ringer Series stop")}&body=${encodeURIComponent(`Hi ${String(r.name || "").split(/\s+/)[0]},\n\nThanks for reaching out about The Ringer Series`+(r.club ? ` and ${r.club}` : "")+`.\n\n`)}`;
       return `<div class="hreq ${r.status != "done" ? "new" : ""}"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
           <b>${esc(r.name)}</b><span class="hs ${r.kind == "info" ? "ready" : "sent"}">${r.kind == "info" ? "Question" : "Wants to host"}</span>${r.status == "done" ? `<span class="hs done">Handled</span>` : ""}<span class="meta">${esc(fmtWhen(r.at))}</span></div>
+        ${reqAgreementHtml(r)}
         <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k == "Email" ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : k == "Phone" ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : esc(v)}</dd>`).join("")}</dl>
         <div class="row"><a class="btn sm" href="${esc(reply)}">✉️ Reply</a><button class="btn ghost sm" data-a="hareq" data-k="${esc(r.id)}">${r.status == "done" ? "Mark as new" : "✓ Mark handled"}</button>
           ${arm == "rq:" + r.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="hareqdel" data-k="${esc(r.id)}">Yes, delete it</button>` : `<button class="btn ghost sm" data-a="hareqdel" data-k="${esc(r.id)}">Delete</button>`}</div></div>`;
@@ -197,6 +239,20 @@ export function createHostAdmin(dep) {
       try { await fs.setDoc(fs.doc(db, "hostAgreement", "v" + n), { version: n, text, at: fs.serverTimestamp(), by: (user && user.email || "").toLowerCase() }); edit = null; preview = false; dep.toast(`Version ${n} published`); }
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
+    }
+    if (a == "hareqsend" || a == "hareqresend") {
+      const r = reqs.find(x => x.id == k), v = latest(); if (!r || !v) return true;
+      let iv = reqInvite(k), token = iv ? iv.id : newToken();
+      /* open the email first, while the click still counts, then save */
+      location.href = mailtoReq(r, token, a == "hareqresend");
+      try {
+        if (!iv) await fs.setDoc(fs.doc(db, "hostInvites", token), { stop: "req:" + k, request: k, series: dep.seriesId, version: v.version, fill: fillForReq(r),
+          createdAt: fs.serverTimestamp(), sentAt: fs.serverTimestamp(), sends: 1, by: (user && user.email || "").toLowerCase() });
+        else await fs.updateDoc(fs.doc(db, "hostInvites", token), { sentAt: fs.serverTimestamp(), sends: (iv.sends || 1) + 1 });
+        if (r.status != "done" && !iv) dep.toast("Agreement email opened. Send it from your email app.");
+        else if (iv) dep.toast("Reminder email opened. Send it from your email app.");
+      } catch (e) { dep.toast(iv ? errText(e) : "The signing link wasn't saved, so don't send that email. " + errText(e)); }
+      return true;
     }
     if (a == "hareqshow") { showDone = !showDone; dep.rerender(true); return true; }
     if (a == "hareq") { const r = reqs.find(x => x.id == k); if (!r) return true; try { await fs.updateDoc(fs.doc(db, "hostRequests", k), { status: r.status == "done" ? "new" : "done" }); } catch (e) { dep.toast(errText(e)); } return true; }
