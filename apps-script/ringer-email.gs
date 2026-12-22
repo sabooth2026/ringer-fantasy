@@ -26,7 +26,9 @@
    - test, hostRequest, hostSigned  → only you (SITE_EMAIL)
    - targetOrder                    → only the target company email saved on the Commissioner page
                                       (series settings), with Reply-To set to the customer; you get a copy
-   - hostInvite, hostCountersigned  → only the host email stored with that stop's agreement link
+   - hostInvite, hostCountersigned  → only the host email stored with that agreement link
+                                      (a stop's, or a host request's)
+   - hostInsurance                  → only the host email stored with that insurance upload link
    Each kind is limited per hour, so a flood of requests can't use up your Gmail.
 
    If you change this code later: Deploy → Manage deployments → ✏️ → Version: New version → Deploy
@@ -38,7 +40,7 @@ const PROJECT = "ringer-fantasy";
 const SERIES = "ringer-series-2027";
 const FROM_NAME = "The Ringer Series";
 const SITE_EMAIL = "scott@texasringer.com";   // alerts and copies go here; replies come back here
-const LIMITS = { test: 10, hostRequest: 20, hostSigned: 30, targetOrder: 20, hostInvite: 40, hostCountersigned: 40 };   // per hour
+const LIMITS = { test: 10, hostRequest: 20, hostSigned: 30, targetOrder: 20, hostInvite: 40, hostCountersigned: 40, hostInsurance: 40 };   // per hour
 
 function doPost(e) {
   let out;
@@ -101,11 +103,14 @@ const HANDLERS = {
     const F = iv.fill || {}, to = F["HOST EMAIL"];
     if (!okEmail_(to)) throw new Error("This stop has no host email");
     if (!once_("inv:" + t, 5)) throw new Error("This link was already emailed several times today");
-    const first = String(F["HOST NAME"] || "").split(/\s+/)[0] || "there", link = SITE + "host/#" + t;
+    const first = String(F["HOST NAME"] || "").split(/\s+/)[0] || "there", link = SITE + "host/#" + t, again = !!d.again;
+    const fromRequest = !!iv.request;   /* made from a host request, before the stop is set up */
     send_({ to: to, bcc: admin_(), replyTo: admin_(),
-      subject: "Ringer Series host agreement: " + clip_(F["STOP NAME"] || "your stop", 100),
+      subject: (again ? "Reminder: " : "") + "Ringer Series host agreement: " + clip_(F["STOP NAME"] || "your stop", 100),
       html: p_("Hi " + esc_(first) + ",") +
-        p_("Thanks for hosting <b>" + esc_(F["STOP NAME"] || "a Ringer Series stop") + "</b>" + (F["STOP DATE"] ? " on " + esc_(F["STOP DATE"]) : "") + ". Please read and sign the Ringer Series host agreement here:") +
+        (again ? p_("Just a reminder about the Ringer Series host agreement for <b>" + esc_(F["STOP NAME"] || "your stop") + "</b>. When you have a minute, please read and sign it here:")
+          : fromRequest ? p_("Thanks for wanting to host <b>" + esc_(F["STOP NAME"] || "a Ringer Series stop") + "</b>! The next step is the Ringer Series host agreement. Please read and sign it here:")
+          : p_("Thanks for hosting <b>" + esc_(F["STOP NAME"] || "a Ringer Series stop") + "</b>" + (F["STOP DATE"] ? " on " + esc_(F["STOP DATE"]) : "") + ". Please read and sign the Ringer Series host agreement here:")) +
         button_(link, "Read and sign the agreement") +
         p_("It takes about a minute. This link is just for " + esc_(F["CLUB NAME"] || "your club") + ", so please don't share it. Once you sign, we'll countersign, and you can print or save the signed copy from the same link.") +
         p_("Thanks,<br>The Ringer Series") });
@@ -123,6 +128,25 @@ const HANDLERS = {
       html: p_("Hi " + esc_(first) + ",") +
         p_("Your host agreement for <b>" + esc_(F["STOP NAME"] || "your stop") + "</b> is fully signed by you and The Ringer Series. Print it or save it as a PDF for your records:") +
         button_(SITE + "host/#" + t, "Open the signed agreement") + p_("Thanks for hosting!<br>The Ringer Series") });
+  },
+
+  /* Commissioner asks a host for their certificate of insurance → the host on that upload link */
+  hostInsurance: function (d) {
+    const t = token_(d.token), ir = fsGet_("hostInsurance/" + t);
+    if (!ir) throw new Error("That insurance link doesn't exist");
+    const to = ir.email;
+    if (!okEmail_(to)) throw new Error("There's no email for this host");
+    if (!once_("ins:" + t, 5)) throw new Error("This link was already emailed several times today");
+    const first = String(ir.name || "").split(/\s+/)[0] || "there", again = !!d.again;
+    send_({ to: to, bcc: admin_(), replyTo: admin_(),
+      subject: (again ? "Reminder: " : "") + "Certificate of insurance" + (ir.club ? " for " + clip_(ir.club, 80) : "") + " · Ringer Series",
+      html: p_("Hi " + esc_(first) + ",") +
+        p_(again ? "Just a reminder: we still need a copy of your certificate of insurance before your Ringer Series stop."
+          : "Thanks for wanting to host a Ringer Series stop" + (ir.club ? " at <b>" + esc_(ir.club) + "</b>" : "") + "! We need a copy of your certificate of insurance before the stop.") +
+        p_("You can send it here. A PDF or a clear photo of the certificate is fine:") +
+        button_(SITE + "insurance/#" + t, "Send my certificate") +
+        p_("This link is just for you, so please don't share it. Only the Ringer Series commissioners can see what you send.") +
+        p_("Thanks,<br>The Ringer Series") });
   },
 
   /* Order form → the target company saved on the Commissioner page (you get a copy) */
