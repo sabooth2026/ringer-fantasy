@@ -5,11 +5,39 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isCommish() {
+        // ---- Commissioners ----
+    // The owner can never be locked out. Put YOUR email below, all lowercase,
+    // the same email you sign in with.
+    function isOwner() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['scott.booth@gmail.com'];
+        && request.auth.token.email.lower() == 'scott.booth@gmail.com';
     }
+
+    // A commissioner is the owner, or anyone the owner added on the
+    // Commissioner screen (saved in commissioners/<their email>).
+    function isCommish() {
+      return isOwner() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/commissioners/$(request.auth.token.email.lower())));
+    }
+
+    // The commissioner list: only the owner sees the whole list and changes it.
+    // Each person may check their own entry, so the site knows to show them the Commissioner tab.
+    match /commissioners/{email} {
+      allow get: if isOwner() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == email);
+      allow list: if isOwner();
+      allow create, update: if isOwner()
+        && email == email.lower()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'addedAt'])
+        && request.resource.data.email == email
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.addedAt is number;
+      allow delete: if isOwner();
+    }
+
 
     // 'auto' locks at the first flight: Fri Dec 4 2026, 2:00 PM Central (20:00 UTC).
     function lockSetting() {
@@ -82,6 +110,315 @@ service cloud.firestore {
         && request.resource.data.kind in ['b', 'o'];
       allow delete: if isCommish()
         || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+   match /checkin/{docId} {
+      allow read, write: if isCommish();
+    }
+        // ---- The Ringer Series ----
+    // Stops and pulled scores: everyone can read; only the commissioner can add or change them.
+    match /series/{seriesId}/stops/{stopId} {
+      allow read: if true;
+      allow write: if isCommish();
+    }
+    match /series/{seriesId}/results/{stopId} {
+      allow read: if true;
+      allow write: if isCommish();
+    }
+    // Host contact details for each stop: ONLY the commissioner can read or write.
+    match /seriesPrivate/{stopId} {
+      allow read, write: if isCommish();
+    }
+        // ---- Ringer Fantasy Games: leagues made on the Commissioner screen ----
+    // leagues/<id> holds the league's settings (lockAt, teamSize ...); its teams, posts and
+    // reactions live underneath it. The 2026 league keeps using the original rules above.
+    match /leagues/{lid} {
+      function lg() { return get(/databases/$(database)/documents/leagues/$(lid)).data; }
+      function lgLock() {
+        return exists(/databases/$(database)/documents/leagues/$(lid)/league/state)
+          ? get(/databases/$(database)/documents/leagues/$(lid)/league/state).data.get('lock', 'auto')
+          : 'auto';
+      }
+      function lgOpen() {
+        return lgLock() == 'open' || (lgLock() == 'auto' && request.time < lg().lockAt);
+      }
+
+      allow read: if true;
+      allow write: if isCommish();
+
+      // Scores, settings and the archer list: everyone reads, only the commissioner writes.
+      match /league/{docId} {
+        allow read: if true;
+        allow write: if isCommish();
+      }
+
+      // Teams: each player writes only their own, only before this league's lock, with this league's number of picks.
+      match /teams/{uid} {
+        allow read: if true;
+        allow create, update: if request.auth != null && request.auth.uid == uid && lgOpen()
+          && request.resource.data.keys().hasOnly(['name', 'picks', 'cap', 'owner', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 40
+          && request.resource.data.owner is string && request.resource.data.owner.size() <= 60
+          && request.resource.data.picks is list && request.resource.data.picks.size() == lg().teamSize;
+        allow delete: if isCommish();
+      }
+
+      // Trash talk and reactions: same rules as the 2026 league.
+      match /posts/{postId} {
+        allow read: if true;
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'team', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 280
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.team is string && request.resource.data.team.size() <= 40
+          && request.resource.data.at == request.time;
+        allow delete: if isCommish() || (request.auth != null && resource.data.uid == request.auth.uid);
+      }
+      match /reacts/{reactId} {
+        allow read: if true;
+        allow create, update: if request.auth != null
+          && request.resource.data.keys().hasOnly(['uid', 'post', 'kind'])
+          && request.resource.data.uid == request.auth.uid
+          && reactId == request.resource.data.post + '_' + request.auth.uid
+          && request.resource.data.kind in ['b', 'o'];
+        allow delete: if isCommish() || (request.auth != null && resource.data.uid == request.auth.uid);
+      }
+
+      // Private: player emails (each player saves their own) and check-in. Only the commissioner reads them.
+      match /contacts/{uid} {
+        allow read: if isCommish();
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['email', 'name', 'team', 'at'])
+          && request.resource.data.email == request.auth.token.email;
+        allow delete: if isCommish() || (request.auth != null && request.auth.uid == uid);
+      }
+      match /private/{docId} {
+        allow read, write: if isCommish();
+      }
+      match /seriesPrivate/{stopId} {
+      allow read, write: if isCommish();
+    }
+    }
+        // ---- Tournaments and updates (Commissioner page) ----
+    // Everyone can read them (they show on the public pages); only commissioners can change them.
+    match /events/{eventId} {
+      allow read: if true;
+      allow write: if isCommish();
+    }
+    match /eventInfo/{key} {
+      allow read: if true;
+      allow write: if isCommish();
+      // Event helpers can change only the schedule items (not payouts or sponsors)
+      allow create: if isHelper(key) && request.resource.data.keys().hasOnly(['items', 'at']);
+      allow update: if isHelper(key) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'at']);
+    }
+        // ---- Check-in for each event (Commissioner page and texasringer.live/checkin/) ----
+    // Private. Commissioners, plus the helpers added on that event's Check-in tab.
+    function isHelper(key) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/eventStaff/$(key))
+        && request.auth.token.email.lower() in get(/databases/$(database)/documents/eventStaff/$(key)).data.emails;
+    }
+    match /eventCheckin/{key} {
+      allow read, write: if isCommish() || isHelper(key);
+    }
+    // Who the helpers are, by event: commissioners only.
+    match /eventStaff/{key} {
+      allow read, write: if isCommish();
+    }
+    // Each helper's own list of events, so the check-in page can find theirs.
+    match /staffBy/{email} {
+      allow get: if isCommish() || (request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == email);
+      allow list, write: if isCommish();
+    }
+        // ---- Ringer Series host agreements (Commissioner page and texasringer.live/host/) ----
+    // Each published version of the agreement text. Anyone can read it; commissioners publish
+    // new versions; a published version is never changed or deleted.
+    match /hostAgreement/{ver} {
+      allow read: if true;
+      allow create: if isCommish()
+        && request.resource.data.keys().hasOnly(['version', 'text', 'at', 'by'])
+        && request.resource.data.version is int && request.resource.data.version > 0
+        && ver == 'v' + string(request.resource.data.version)
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 60000
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
+    }
+    // One private signing link per stop. The document ID is the secret in the link, so only
+    // someone with the link can open it. Commissioners make, update and turn off links;
+    // a link that has been signed can't be deleted.
+    match /hostInvites/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create, update: if isCommish() && token.size() >= 20;
+      allow delete: if isCommish()
+        && !exists(/databases/$(database)/documents/hostSignatures/$(token));
+    }
+    // The signed agreement. The host creates it once, through a real link, with the exact
+    // published text and the link's stop details. A commissioner adds the series signature once.
+    // Nobody can change the host's signature or delete the record.
+    function hostInvite(token) {
+      return get(/databases/$(database)/documents/hostInvites/$(token)).data;
+    }
+    function okText(s, min, max) {
+      return s is string && s.size() >= min && s.size() <= max;
+    }
+    function validHostSignature(token) {
+      let d = request.resource.data;
+      let inv = hostInvite(token);
+      return d.keys().hasOnly(['stop', 'version', 'text', 'fill', 'host', 'signedAt'])
+        && d.stop == inv.stop
+        && d.version == inv.version
+        && d.fill == inv.fill
+        && d.text == get(/databases/$(database)/documents/hostAgreement/$('v' + string(inv.version))).data.text
+        && d.host.keys().hasOnly(['name', 'title', 'email', 'phone', 'sig', 'agree'])
+        && okText(d.host.name, 2, 80) && okText(d.host.title, 0, 80)
+        && okText(d.host.email, 5, 120) && d.host.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && okText(d.host.phone, 0, 30) && okText(d.host.sig, 2, 80)
+        && d.host.agree == true
+        && d.signedAt == request.time;
+    }
+    match /hostSignatures/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create: if exists(/databases/$(database)/documents/hostInvites/$(token))
+        && validHostSignature(token);
+      allow update: if isCommish()
+        && !('series' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['series'])
+        && request.resource.data.series.keys().hasOnly(['name', 'title', 'email', 'sig', 'agree', 'signedAt'])
+        && okText(request.resource.data.series.name, 2, 80)
+        && okText(request.resource.data.series.title, 0, 80)
+        && okText(request.resource.data.series.sig, 2, 80)
+        && request.resource.data.series.agree == true
+        && request.resource.data.series.email == request.auth.token.email.lower()
+        && request.resource.data.series.signedAt == request.time;
+      allow delete: if false;
+    }
+        // "Want to host a stop?" requests from the Ringer Series page. Anyone can send one;
+    // only commissioners can read, update or delete them.
+    match /hostRequests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'name', 'club', 'email', 'phone', 'city', 'web',
+          'bales', 'perBale', 'dates', 'lines', 'indoor', 'hosted', 'insured', 'notes', 'status', 'at'])
+        && request.resource.data.kind in ['host', 'info']
+        && request.resource.data.status == 'new'
+        && request.resource.data.at == request.time
+        && okText(request.resource.data.name, 2, 80) && okText(request.resource.data.club, 0, 100)
+        && okText(request.resource.data.email, 5, 120) && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && okText(request.resource.data.phone, 7, 30) && okText(request.resource.data.city, 0, 80)
+        && okText(request.resource.data.web, 0, 200)
+        && request.resource.data.bales is int && request.resource.data.bales >= 0 && request.resource.data.bales <= 200
+        && okText(request.resource.data.perBale, 0, 4) && okText(request.resource.data.dates, 0, 200)
+        && okText(request.resource.data.lines, 0, 120)
+        && request.resource.data.indoor in ['', 'yes', 'no', 'unsure']
+        && request.resource.data.hosted in ['', 'yes', 'no']
+        && request.resource.data.insured in ['', 'yes', 'no', 'unsure']
+        && okText(request.resource.data.notes, 0, 2000);
+      allow read, update, delete: if isCommish();
+    }
+    // ---- Host insurance certificates (Commissioner page → Host requests, and texasringer.live/insurance/) ----
+    // A private upload link per host request. The document ID is the secret in the link.
+    // Commissioners make and resend links; anyone with the link can see who it's for.
+    match /hostInsurance/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create, update: if isCommish() && token.size() >= 20;
+      allow delete: if isCommish();
+    }
+    // What was received (name, size, when). The link holder can see it, to know it arrived.
+    match /hostInsuranceMeta/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create, update: if exists(/databases/$(database)/documents/hostInsurance/$(token))
+        && request.resource.data.keys().hasOnly(['fname', 'type', 'size', 'uploadedAt'])
+        && okText(request.resource.data.fname, 1, 120)
+        && request.resource.data.type in ['application/pdf', 'image/jpeg', 'image/png']
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 716800
+        && request.resource.data.uploadedAt == request.time;
+      allow delete: if isCommish();
+    }
+    // The certificate itself. Only commissioners can open it. The host can replace it with a new one.
+    match /hostInsuranceFiles/{token} {
+      allow get, list: if isCommish();
+      allow create, update: if exists(/databases/$(database)/documents/hostInsurance/$(token))
+        && request.resource.data.keys().hasOnly(['fname', 'type', 'size', 'data', 'uploadedAt'])
+        && okText(request.resource.data.fname, 1, 120)
+        && request.resource.data.type in ['application/pdf', 'image/jpeg', 'image/png']
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 716800
+        && request.resource.data.data is string && request.resource.data.data.size() <= 980000
+        && request.resource.data.uploadedAt == request.time;
+      allow delete: if isCommish();
+    }
+        // Archer photos uploaded on the Commissioner page (Ringer Series tab → 📷 Archer photos).
+    // Everyone can see them; only commissioners add, replace or remove them.
+    match /archerPhotos/{key} {
+      // Families may add, change or remove the photo of an archer linked to their own sign-in
+      // (by registration email, or approved by a commissioner). Commissioners can do any photo.
+      function linked(k) {
+        return request.auth != null && request.auth.token.email_verified == true && (
+          (exists(/databases/$(database)/documents/archerEmails/$(request.auth.token.email.lower()))
+            && k in get(/databases/$(database)/documents/archerEmails/$(request.auth.token.email.lower())).data.get('keys', []))
+          || (exists(/databases/$(database)/documents/meApproved/$(request.auth.uid))
+            && k in get(/databases/$(database)/documents/meApproved/$(request.auth.uid)).data.get('keys', [])));
+      }
+      allow read: if true;
+      allow create, update: if (isCommish() || (linked(key) && request.resource.data.by == request.auth.token.email.lower()))
+        && request.resource.data.keys().hasOnly(['name', 'img', 'at', 'by', 'public'])
+        && (!('public' in request.resource.data) || request.resource.data.public is bool)
+        && okText(request.resource.data.name, 2, 80)
+        && request.resource.data.img is string && request.resource.data.img.size() < 300000
+        && request.resource.data.img.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')
+        && request.resource.data.at == request.time;
+      allow delete: if isCommish() || linked(key);
+    }
+        // Series settings, e.g. who to order the official targets from. Everyone reads; commissioners change.
+    match /series/{seriesId}/settings/{doc} {
+      allow read: if true;
+      allow write: if isCommish();
+    }
+    // ---- My Performance (texasringer.live/me/) ----
+    // Which archers each registration email can see. A signed-in person can read only the
+    // record for their own verified email. Commissioners fill these from registration exports.
+    match /archerEmails/{email} {
+      allow get: if request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == email;
+      allow list, write: if isCommish();
+    }
+    // Archers a commissioner approved for one person (by their sign-in).
+    match /meApproved/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if isCommish();
+    }
+    // "Let me see this archer" requests. A signed-in person can send one and see their own.
+    match /meRequests/{id} {
+      allow create: if request.auth != null && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'key', 'note', 'status', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.status == 'new'
+        && request.resource.data.at == request.time
+        && okText(request.resource.data.name, 2, 80) && okText(request.resource.data.key, 2, 80)
+        && okText(request.resource.data.note, 0, 200);
+      allow read: if request.auth != null && (resource.data.uid == request.auth.uid || isCommish());
+      allow update, delete: if isCommish();
+    }
+    // ---- Mailing list (Contact us page) ----
+    // Anyone can add themselves (once: the document id is their email). Only commissioners can read,
+    // download or remove sign-ups. Nobody can change a sign-up after it's made.
+    match /mailingList/{email} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+        && request.resource.data.email == email
+        && email == email.lower()
+        && email.size() <= 120
+        && email.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
+        && okText(request.resource.data.name, 2, 80)
+        && request.resource.data.at == request.time;
+      allow read, delete: if isCommish();
     }
   }
 }
