@@ -9,7 +9,7 @@ import { SERIES, DIVISIONS, ADULT_DIVS, YOUTH_DIVS, divisionCSS, baseDiv, sortDi
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 import { ALIAS_DOC, withCodes, canonKey, nameKey, resolveName, bestPerArcher, paceRank, PACE_MIN, tryLabel } from "./series-core.js";
 import { fetchEvent as eos2Event, liveTournaments } from "./scoring/eos2.js";
-import { lineTimes, signupHtml } from "./event-info.js";
+import { lineTimes, signupHtml, shootDays, daysLabel } from "./event-info.js";
 import { hostCta, hostRequestView, initHostRequest, HOST_REQ_CSS } from "./host-request.js";
 import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
 import { watchTargets, targetsBox, hasTargets, initTargetOrder, TARGETS_CSS } from "./targets.js";
@@ -51,6 +51,11 @@ function signups(s, detailed) {
   if (s.status != "upcoming" || liveNow(s) || s.provider != "eos2" || !s.tid) return "";
   if (!(s.tid in sgn)) { sgn[s.tid] = null; lineTimes(s.tid).then(L => { sgn[s.tid] = L || []; if (loaded) render(); }); }
   return signupHtml(sgn[s.tid], detailed);
+}
+/* The days a stop actually shoots, from its Eyes on Score shooting times (read once per visit) */
+function daysOf(s) {
+  if (s.provider == "eos2" && s.tid && !(s.tid in sgn)) { sgn[s.tid] = null; lineTimes(s.tid).then(L => { sgn[s.tid] = L || []; if (loaded) render(); }); }
+  return shootDays(s.provider == "eos2" && s.tid ? sgn[s.tid] : null, s.date);
 }
 /* How many archers are in each division at a stop: from the saved or live results, or for an upcoming stop
    from its Eyes on Score scoreboard (registered archers are listed there before they shoot). Read once per visit. */
@@ -225,12 +230,13 @@ let calMonth = null;
 function calendarView() {
   const L = byDate(visible());
   if (!L.length) return `<h2>Calendar</h2><p class="empty">Stops will be listed here as hosts sign up.</p>`;
-  const I = L.map(s => ({ name: s.name, date: s.date, href: liveNow(s) || s.status == "upcoming" || !resOf(s) ? "../live/#stop/" + s.id : "#stop/" + s.id, kind: "series",
-    status: s.status || "upcoming", live: liveNow(s), sub: [s.club, place(s)].filter(Boolean).join(" · "), reg: canRegister(s) ? regLink(s) : "" }));
+  const I = L.map(s => { const D = daysOf(s); return { name: s.name, date: D[0] || s.date, end: D[D.length - 1] || s.date, days: D, href: liveNow(s) || s.status == "upcoming" || !resOf(s) ? "../live/#stop/" + s.id : "#stop/" + s.id, kind: "series",
+    status: s.status || "upcoming", live: liveNow(s), sub: [s.club, place(s)].filter(Boolean).join(" · "), reg: canRegister(s) ? regLink(s) : "" }; });
   const month = monthHtml(I, calMonth || (calMonth = startMonth(I)));
   const item = s => {
     const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
-    return `<li class="stop"><div class="dt"><span>${esc(fmt(s.date, { month: "short" }).toUpperCase())}</span><b>${esc(fmt(s.date, { day: "numeric" }))}</b><span>${esc(fmt(s.date, { weekday: "short" }).toUpperCase())}</span></div>
+    const D = daysOf(s), d0 = D[0] || s.date, two = D.length > 1;
+    return `<li class="stop"><div class="dt"><span>${esc(fmt(d0, { month: "short" }).toUpperCase())}</span><b${two ? ' style="font-size:22px"' : ""}>${esc(D.length > 2 ? fmt(d0, { day: "numeric" }) + "–" + fmt(D[D.length - 1], { day: "numeric" }) : D.map(d => fmt(d, { day: "numeric" })).join(" & ") || fmt(s.date, { day: "numeric" }))}</b><span>${esc((D.length > 2 ? [D[0], D[D.length - 1]] : D.length ? D : [s.date]).map(d => fmt(d, { weekday: "short" }).toUpperCase()).join(D.length > 2 ? "–" : " & "))}</span></div>
       <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${countsHtml(s)}</div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
@@ -261,7 +267,7 @@ function stopView(id) {
   const here = Object.keys(D).filter(c => stopDivs(s).includes(baseDiv(c)));
   const body = (here.length ? sortDivs(here, stopDivs(s)) : stopDivs(s)).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
-    <p class="meta" style="margin-top:-6px">${esc(fmt(s.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
+    <p class="meta" style="margin-top:-6px">${esc(daysLabel(daysOf(s), { weekday: "long", month: "long", day: "numeric" }, fmt) + ", " + fmt(daysOf(s).slice(-1)[0] || s.date, { year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
     ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Live scoring TV</a></p>
     ${liveNow(s) ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
     ${body || `<p class="empty">No scores for this stop yet.</p>`}`;

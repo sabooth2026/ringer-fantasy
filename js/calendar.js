@@ -100,6 +100,7 @@ function printList() {
   const L = printItems.filter(i => (i.end || i.date) >= today).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   const when = i => { const a = parse(i.date), b = i.end && i.end != i.date ? parse(i.end) : null;
     const f = d => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    if (Array.isArray(i.days) && i.days.length > 1 && i.days.length < (b ? Math.round((b - a) / 864e5) + 1 : 1)) return i.days.map(d => f(parse(d))).join(" & ");
     return b ? `${f(a)} – ${b.getMonth() == a.getMonth() ? b.getDate() : f(b)}` : f(a); };
   const months = []; for (const i of L) { const m = i.date.slice(0, 7), g = months.find(x => x[0] == m); g ? g[1].push(i) : months.push([m, [i]]); }
   const logo = location.origin + "/img/ringer-logo.png";
@@ -130,7 +131,7 @@ export function monthHtml(items, ym) {
   const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
   const cells = Math.ceil((first.getDay() + last.getDate()) / 7) * 7;
   /* events on a given day, in date then name order; a multi-day event appears on each day */
-  const on = day => items.filter(i => i.date <= day && (i.end || i.date) >= day).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  const on = day => items.filter(i => Array.isArray(i.days) && i.days.length ? i.days.includes(day) : i.date <= day && (i.end || i.date) >= day).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
   const chip = (i, long) => {
     const cls = `ce k-${KIND[i.kind] ? i.kind : "event"}${i.live ? " clive" : i.status == "final" || (i.end || i.date) < today ? " cfin" : ""}`;
     const tip = [i.name, KIND[i.kind] || "", i.sub || "", i.live ? "Live now" : ""].filter(Boolean).join(" · ");

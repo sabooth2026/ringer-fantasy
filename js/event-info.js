@@ -39,6 +39,21 @@ export function minutes(t) {
 }
 
 const ltCache = {};
+/* The days archers actually shoot, from the shooting times ("2027-01-21", "2027-01-23"), in order.
+   A tournament's start date can be a day nobody shoots (a Thursday practice line and Saturday lines,
+   with the tournament dated Friday). Without shooting times, the stop's own date. */
+export function shootDays(lines, date) {
+  const D = [...new Set((Array.isArray(lines) ? lines : []).map(l => l.date).filter(d => /^\d{4}-\d\d-\d\d$/.test(d || "")))].sort();
+  return D.length ? D : date ? [date] : [];
+}
+/* "Thursday, January 21 & Saturday, January 23" style label for those days */
+export function daysLabel(days, o, fmt) {
+  if (!days.length) return "";
+  if (days.length == 1) return fmt(days[0], o);
+  const next = (a, b) => { const x = new Date(a + "T12:00:00"); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10) == b; };
+  const run = days.every((d, i) => !i || next(days[i - 1], d));
+  return run ? fmt(days[0], o) + " – " + fmt(days[days.length - 1], o) : days.length == 2 ? fmt(days[0], o) + " & " + fmt(days[1], o) : days.slice(0, -1).map(d => fmt(d, o)).join(", ") + " & " + fmt(days[days.length - 1], o);
+}
 /* Shooting times from Eyes on Score, cached for 10 minutes */
 export async function lineTimes(tid) {
   if (!tid) return [];

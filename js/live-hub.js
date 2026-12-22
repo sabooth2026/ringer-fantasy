@@ -15,7 +15,7 @@ import { EVENTS, SERIES, DIVISIONS, YOUTH_DIVS, baseDiv, divisionCSS, divRank, s
 import { EOS2_API, eos2Get, fetchEvent, liveTournaments } from "./scoring/eos2.js";
 import { resolveName, ALIAS_DOC, bestPerArcher, paceRank, PACE_MIN, tryLabel, nameKey } from "./series-core.js";
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet, balesShown } from "./event-registry.js";
-import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml } from "./event-info.js";
+import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, payoutsHtml, sponsorsHtml, signupHtml, shootDays, daysLabel } from "./event-info.js";
 import { monthHtml, startMonth, shiftMonth, thisMonth } from "./calendar.js";
 import { watchPhotos, photoFor, youthPhotoFor } from "./photos.js";
 import { watchClubs, clubFor, clubHtml, CLUB_CSS, stateFor, flagHtml } from "./clubs.js";
@@ -167,9 +167,17 @@ const searchBox = () => `<div class="hsearch"><input id="hq" type="search" value
 
 /* Calendar: every event and Ringer Series stop on the day it runs, plus the Texas Ringer and Next Gen pages */
 let calMonth = null, calJumped = false;   /* #calendar opens the hub scrolled to the calendar */
+/* A series stop's real shooting days, from its Eyes on Score shooting times (tournaments keep their own dates) */
+function stopDays(s) {
+  if (s.type == "event" || s.provider != "eos2" || !s.tid) return null;
+  if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); }
+  const D = shootDays(lines[s.tid], ""); return D.length ? D : null;
+}
+const whenLine = s => { const D = stopDays(s), o = { weekday: "long", month: "long", day: "numeric" };
+  return D ? daysLabel(D, o, fmt) : fmt(s.date, o) + (s.end && s.end != s.date ? " – " + fmt(s.end, o) : ""); };
 function calItems(L, R) {
-  const I = L.map(s => ({ name: s.name, date: s.date, end: s.end || "", href: "#stop/" + s.id, kind: s.type == "event" ? (s.kind == "nextgen" ? "nextgen" : "ringer") : "series",
-    status: s.status || "upcoming", live: isLive(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }));
+  const I = L.map(s => { const D = stopDays(s); return { name: s.name, date: D ? D[0] : s.date, end: D ? D[D.length - 1] : s.end || "", days: D || undefined, href: "#stop/" + s.id, kind: s.type == "event" ? (s.kind == "nextgen" ? "nextgen" : "ringer") : "series",
+    status: s.status || "upcoming", live: isLive(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }; });
   if (R && R.dates && R.dates.start && !L.some(s => s.type == "event" && s.kind == "ringer" && s.date == R.dates.start))
     I.push({ name: R.name, date: R.dates.start, end: R.dates.end || "", href: "ringer/", kind: "ringer", status: ringerLive() ? "live" : "final", live: ringerLive(), sub: "Results and brackets" });
   if (!L.some(s => s.type == "event" && s.kind == "nextgen" && s.date == NG_PAST.date))
@@ -233,7 +241,7 @@ function stopView(id) {
       <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.filter(r => r.name).length}</span></button>`).join("")}</div>
       ${d ? `<table class="lt"><thead><tr><th>Archer</th><th>Shooting time</th>${showB ? `<th>Bale</th>` : ""}</tr></thead><tbody>${whoRows(d).map(r => `<tr><td class="nm">${esc(r.nm)}</td><td>${esc(r.time)}</td>${showB ? `<td><b>${esc(r.bale || "–")}</b></td>` : ""}</tr>`).join("")}</tbody></table>` : ""}`;
     return `<a class="back" href="#">← All live events</a>
-    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er"><span class="fin" style="background:#2a2a33">UPCOMING</span></div></div>
     <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
@@ -242,7 +250,7 @@ function stopView(id) {
   }
   const at = b && b.at ? new Date(b.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
   return `<a class="back" href="#">← All live events</a>
-    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[fmt(s.date, { weekday: "long", month: "long", day: "numeric" }) + (s.end && s.end != s.date ? " – " + fmt(s.end, { weekday: "long", month: "long", day: "numeric" }) : ""), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
     <div class="btns">${canRegister(s) && !live ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Live scoring</a>${balesShown({ ...s, status: live ? "live" : s.status }) ? `<a class="btn" href="#bales/${esc(id)}">🎯 Bale assignments</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${(s.status || "upcoming") == "upcoming" && !live && s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
