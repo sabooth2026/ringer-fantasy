@@ -12,6 +12,7 @@ import { DEFAULT_TEXT, FILL_KEYS, fillText, blanksIn, mdToHtml, sigBlock, newTok
 export function createHostAdmin(dep) {
   /* dep: { get: () => ({ fs, db, user, mode }), esc, toast, rerender, root, fmtDate, seriesId } */
   const esc = dep.esc;
+  let insReqs = [], insMeta = {}, insDenied = false;
   let versions = [], invites = [], sigs = {}, priv = {}, loaded = false, denied = false, reqs = [], reqDenied = false, showDone = false;
   let edit = null, preview = false, busy = {}, msg = {}, arm = null, cs = null, contactEdit = false;
   try { const st = document.createElement("style"); st.textContent = AGREEMENT_CSS + `
@@ -52,6 +53,10 @@ export function createHostAdmin(dep) {
     subs.push(fs.onSnapshot(fs.collection(db, "hostInvites"), s => { invites = s.docs.map(d => ({ id: d.id, ...d.data() })); autoHandle(); dep.rerender(); }, fail));
     subs.push(fs.onSnapshot(fs.collection(db, "hostSignatures"), s => { sigs = {}; s.docs.forEach(d => sigs[d.id] = d.data()); autoHandle(); dep.rerender(); }, fail));
     subs.push(fs.onSnapshot(fs.collection(db, "hostRequests"), s => { reqs = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms(b.at) - ms(a.at)); reqDenied = false; autoHandle(); dep.rerender(); }, e => { if (e && e.code == "permission-denied") { reqDenied = true; dep.rerender(); } }));
+    /* insurance certificates: the private upload links, and what's been received (the files themselves load only when opened) */
+    const insFail = e => { if (e && e.code == "permission-denied") { insDenied = true; dep.rerender(); } };
+    subs.push(fs.onSnapshot(fs.collection(db, "hostInsurance"), s => { insReqs = s.docs.map(d => ({ id: d.id, ...d.data() })); insDenied = false; dep.rerender(); }, insFail));
+    subs.push(fs.onSnapshot(fs.collection(db, "hostInsuranceMeta"), s => { insMeta = {}; s.docs.forEach(d => insMeta[d.id] = d.data()); dep.rerender(); }, insFail));
     subs.push(fs.onSnapshot(fs.collection(db, "seriesPrivate"), s => { priv = {}; s.docs.forEach(d => priv[d.id] = d.data()); dep.rerender(); }, () => {}));
   }
 
@@ -121,6 +126,36 @@ export function createHostAdmin(dep) {
     return `<div class="hareqag"><span class="hs sent">Agreement sent${iv.sentAt ? " " + esc(fmtWhen(iv.sentAt).replace(/,? \d+:\d+.*$/, "")) : ""}${n > 1 ? ` · ${n} times` : ""}</span><span class="meta">Waiting for ${esc(String(r.name || "them").split(/\s+/)[0])} to sign.</span>
       <button class="btn sm" data-a="hareqresend" data-k="${esc(r.id)}">✉️ Resend agreement</button><button class="btn ghost sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button></div>`;
   }
+  /* ---------- insurance certificate for a request ---------- */
+  const insLinkOf = token => dep.root + "insurance/#" + token;
+  const insFor = rid => insReqs.filter(x => x.request == rid).sort((a, b) => ms(b.createdAt) - ms(a.createdAt))[0] || null;
+  const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round((n || 0) / 1024)) + " KB";
+  function mailtoIns(r, token, again) {
+    const u = dep.get().user || {}, first = String(r.name || "").split(/\s+/)[0] || "there";
+    const body = (again ? `Hi ${first},\n\nJust a reminder: we still need a copy of your certificate of insurance` : `Hi ${first},\n\nThanks for wanting to host a Ringer Series stop${r.club ? " at " + r.club : ""}! We need a copy of your certificate of insurance`)
+      + ` before the stop. You can send it here (a PDF or a clear photo is fine):\n\n${insLinkOf(token)}\n\nThis link is just for you, so please don't share it. Only the Ringer Series commissioners can see what you send.\n\nThanks,\n${u.displayName || "The Ringer Series"}`;
+    return `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent((again ? "Reminder: " : "") + "Certificate of insurance" + (r.club ? " for " + r.club : "") + " · Ringer Series")}&body=${encodeURIComponent(body)}`;
+  }
+  function reqInsuranceHtml(r) {
+    if (r.kind == "info") return "";
+    if (insDenied) return `<div class="hareqag"><span class="meta">🛡️ Insurance requests need the insurance rules published in the Firebase console.</span></div>`;
+    const ir = insFor(r.id), m = ir && insMeta[ir.id];
+    if (!ir) return `<div class="hareqag"><button class="btn sm" data-a="hainsreq" data-k="${esc(r.id)}">🛡️ Request insurance</button><span class="meta">Opens an email to ${esc(r.email)} with a private link to send their certificate.</span></div>`;
+    const n = ir.sends || 1, sent = `Requested ${esc(fmtWhen(ir.sentAt).replace(/,? \d+:\d+.*$/, ""))}${n > 1 ? ` · ${n} times` : ""}`;
+    if (m) return `<div class="hareqag ok"><span class="hs done">🛡️ Insurance received</span><span>${esc(m.fname)} (${esc(kb(m.size))}) · ${esc(fmtWhen(m.uploadedAt))}</span>
+      <button class="btn sm" data-a="hainsview" data-k="${esc(ir.id)}">👁 View</button><button class="btn ghost sm" data-a="hainsdl" data-k="${esc(ir.id)}">⬇️ Download</button><span class="meta">${sent}</span></div>`;
+    return `<div class="hareqag"><span class="hs sent">🛡️ Insurance ${sent.replace(/^Requested/, "requested")}</span><span class="meta">Waiting for the certificate.</span>
+      <button class="btn sm" data-a="hainsreq" data-k="${esc(r.id)}">✉️ Resend request</button><button class="btn ghost sm" data-a="hainscopy" data-k="${esc(ir.id)}">Copy link</button></div>`;
+  }
+  async function insFile(token) {
+    const { fs, db } = dep.get();
+    const d = await fs.getDoc(fs.doc(db, "hostInsuranceFiles", token)); if (!d.exists()) throw new Error("The file isn't there.");
+    const f = d.data(), type = ["application/pdf", "image/jpeg", "image/png"].includes(f.type) ? f.type : "application/octet-stream";
+    const bin = atob(String(f.data || "").split(",")[1] || ""), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return { url: URL.createObjectURL(new Blob([u8], { type })), name: f.fname || "insurance" };
+  }
+
   /* When a host signs from a request, mark the request handled (once) */
   let autoBusy = {}, csReq = null;
   function autoHandle() {
@@ -147,7 +182,7 @@ export function createHostAdmin(dep) {
       const reply = `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent(r.kind == "info" ? "The Ringer Series" : "Hosting a Ringer Series stop")}&body=${encodeURIComponent(`Hi ${String(r.name || "").split(/\s+/)[0]},\n\nThanks for reaching out about The Ringer Series`+(r.club ? ` and ${r.club}` : "")+`.\n\n`)}`;
       return `<div class="hreq ${r.status != "done" ? "new" : ""}"><div style="display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center">
           <b>${esc(r.name)}</b><span class="hs ${r.kind == "info" ? "ready" : "sent"}">${r.kind == "info" ? "Question" : "Wants to host"}</span>${r.status == "done" ? `<span class="hs done">Handled</span>` : ""}<span class="meta">${esc(fmtWhen(r.at))}</span></div>
-        ${reqAgreementHtml(r)}
+        ${reqAgreementHtml(r)}${reqInsuranceHtml(r)}
         <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k == "Email" ? `<a href="mailto:${esc(v)}">${esc(v)}</a>` : k == "Phone" ? `<a href="tel:${esc(String(v).replace(/[^\d+]/g, ""))}">${esc(v)}</a>` : esc(v)}</dd>`).join("")}</dl>
         <div class="row"><a class="btn sm" href="${esc(reply)}">✉️ Reply</a><button class="btn ghost sm" data-a="hareq" data-k="${esc(r.id)}">${r.status == "done" ? "Mark as new" : "✓ Mark handled"}</button>
           ${arm == "rq:" + r.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="hareqdel" data-k="${esc(r.id)}">Yes, delete it</button>` : `<button class="btn ghost sm" data-a="hareqdel" data-k="${esc(r.id)}">Delete</button>`}</div></div>`;
@@ -243,6 +278,29 @@ export function createHostAdmin(dep) {
       try { await fs.setDoc(fs.doc(db, "hostAgreement", "v" + n), { version: n, text, at: fs.serverTimestamp(), by: (user && user.email || "").toLowerCase() }); edit = null; preview = false; dep.toast(`Version ${n} published`); }
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
+    }
+    if (a == "hainsreq") {
+      const r = reqs.find(x => x.id == k); if (!r) return true;
+      const ir = insFor(k), token = ir ? ir.id : newToken();
+      location.href = mailtoIns(r, token, !!ir);
+      try {
+        if (!ir) await fs.setDoc(fs.doc(db, "hostInsurance", token), { request: k, name: r.name || "", club: r.club || "", city: r.city || "", series: dep.seriesId,
+          createdAt: fs.serverTimestamp(), sentAt: fs.serverTimestamp(), sends: 1, by: (user && user.email || "").toLowerCase() });
+        else await fs.updateDoc(fs.doc(db, "hostInsurance", token), { sentAt: fs.serverTimestamp(), sends: (ir.sends || 1) + 1 });
+        dep.toast(ir ? "Reminder email opened. Send it from your email app." : "Insurance request opened. Send it from your email app.");
+      } catch (e) { dep.toast(ir ? errText(e) : "The upload link wasn't saved, so don't send that email. " + errText(e)); }
+      return true;
+    }
+    if (a == "hainscopy") { const L = insLinkOf(k); try { await navigator.clipboard.writeText(L); dep.toast("Link copied"); } catch { prompt("Copy this link:", L); } return true; }
+    if (a == "hainsview" || a == "hainsdl") {
+      const w = a == "hainsview" ? window.open("", "_blank") : null;
+      try {
+        const f = await insFile(k);
+        if (w) w.location.href = f.url;
+        else { const el = document.createElement("a"); el.href = f.url; el.download = f.name; document.body.appendChild(el); el.click(); el.remove(); }
+        setTimeout(() => URL.revokeObjectURL(f.url), 60000);
+      } catch (e) { if (w) w.close(); dep.toast(e && e.code == "permission-denied" ? "The database refused to open the file." : "Couldn't open it: " + ((e && e.message) || e)); }
+      return true;
     }
     if (a == "hareqcs") { csReq = k || null; cs = null; msg.cs = ""; dep.rerender(true); return true; }
     if (a == "hareqsend" || a == "hareqresend") {
