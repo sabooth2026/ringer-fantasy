@@ -11,7 +11,7 @@
    ===================================================================== */
 import { SERIES, DIVISIONS, matchDivision, stopDivs } from "./events.js";
 import { fetchEvent, findTournamentId } from "./scoring/eos.js";
-import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2, searchTournaments, eos2RegisterUrl } from "./scoring/eos2.js";
+import { fetchEvent as fetchEvent2, findTournamentId as findTournamentId2, searchTournaments, eos2RegisterUrl, fetchLineTimes } from "./scoring/eos2.js";
 const PROVIDERS = { eos2: "Eyes on Score (new server)", eos: "Eyes on Score (old server)" };
 import { ALIAS_DOC, nameKey, canonKey, looksSame, withCodes, okCode } from "./series-core.js";
 
@@ -125,7 +125,7 @@ export function createSeriesAdmin(dep) {
     if (!found.list.length) return `<p class="srmsg bad">No public tournaments match “${esc(found.q)}”. Try fewer words, or ask the host to make the tournament public.</p>`;
     const PH = { live: "LIVE", upcoming: "UPCOMING", completed: "FINISHED" };
     return `<p class="meta" style="margin:10px 0 0">${found.list.length} match${found.list.length == 1 ? "" : "es"} for “${esc(found.q)}”. Click the right one:</p>
-      <ul class="srpick">${found.list.map(t => `<li><button data-act="srpick" data-tid="${esc(t.id)}" data-tname="${esc(t.name)}" data-date="${esc(t.date)}">
+      <ul class="srpick">${found.list.map(t => `<li><button data-act="srpick" data-tid="${esc(t.id)}" data-tname="${esc(t.name)}" data-date="${esc(t.date)}" data-club="${esc(t.club || "")}">
         <b>${esc(t.name)}</b><span><span class="ph ${esc(t.phase)}">${PH[t.phase] || ""}</span>${esc(fmtDate(t.date))}${t.club ? " · " + esc(t.club) : ""} · ID ${esc(t.id)}</span></button></li>`).join("")}</ul>`;
   }
 
@@ -145,8 +145,12 @@ export function createSeriesAdmin(dep) {
     readForm();
     const tid = el.dataset.tid, tname = el.dataset.tname, prevAuto = draft.tid && draft.regUrl == eos2RegisterUrl(draft.tid);
     draft.tid = tid; draft.tname = tname; draft.tlinked = tname;
-    if (!draft.date && el.dataset.date) draft.date = el.dataset.date;
+    const autoDate = !draft.date; if (autoDate && el.dataset.date) draft.date = el.dataset.date;
+    /* the tournament's start date can be a day nobody shoots: use the first shooting time's day when there is one */
+    if (autoDate && draft.provider == "eos2") fetchLineTimes(tid).then(L => { const d = (L || []).map(x => x.date).filter(Boolean).sort()[0];
+      if (d && draft.tid == tid && draft.date == el.dataset.date) { readForm(); if (draft.date == el.dataset.date) { draft.date = d; dep.rerender(); } } }).catch(() => {});
     if (!String(draft.name || "").trim()) draft.name = tname;
+    if (!String(draft.club || "").trim() && el.dataset.club) draft.club = el.dataset.club;
     if (draft.provider == "eos2" && (!String(draft.regUrl || "").trim() || prevAuto)) draft.regUrl = eos2RegisterUrl(tid);
     found = null; dep.rerender();
   }
@@ -157,10 +161,6 @@ export function createSeriesAdmin(dep) {
     const inp = (k, label, extra = "") => `<label>${label}<input name="${k}" value="${esc(d[k] || "")}" ${extra}></label>`;
     return `<form id="srform" class="srform" onsubmit="return false">
       <h3 class="sec" style="margin:0">${isNew ? "Add a Ringer Series stop" : "Edit stop"}</h3>
-      <div class="g2">${inp("name", "Event name", 'placeholder="e.g. Ringer Series: Austin" maxlength="80"')}${inp("club", "Host club", 'maxlength="80"')}</div>
-      <div class="g2">${inp("city", "City", 'maxlength="60"')}${inp("state", "State", 'maxlength="2" placeholder="TX" style="text-transform:uppercase"')}
-        <label>Date<input type="date" name="date" value="${esc(d.date || "")}"></label>
-        <label>Status<select name="status">${Object.entries(STATUS).map(([v, l]) => opt(v, l, d.status)).join("")}</select></label></div>
       <fieldset><legend>Scoring and registration</legend>
         <label style="max-width:320px">Scoring system<select name="provider">${Object.entries(PROVIDERS).map(([v, l]) => opt(v, l, d.provider)).join("")}</select></label>
         <input type="hidden" name="tid" value="${esc(d.tid || "")}">
@@ -169,7 +169,12 @@ export function createSeriesAdmin(dep) {
         ${d.tid ? `<div class="srlinked">✅ <span>Linked to <b>${esc(d.tlinked || d.tname || "tournament")}</b> <span class="meta">(ID ${esc(d.tid)})</span></span><button class="btn ghost sm" data-act="srunlink">Change</button></div>` : ""}
         ${findView()}
         <label style="margin-top:12px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url" autocomplete="off"></label>
-        <p class="meta" style="margin:6px 0 0">Type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in its Eyes on Score registration page; paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
+        <p class="meta" style="margin:6px 0 0">Start here: type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in the event name, date, host club and Eyes on Score registration page below (only where they're blank); paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
+      <div class="g2">${inp("name", "Event name", 'placeholder="e.g. Ringer Series: Austin" maxlength="80"')}${inp("club", "Host club", 'maxlength="80"')}</div>
+      <div class="g2">${inp("city", "City", 'maxlength="60"')}${inp("state", "State", 'maxlength="2" placeholder="TX" style="text-transform:uppercase"')}
+        <label>Date<input type="date" name="date" value="${esc(d.date || "")}"></label>
+        <label>Status<select name="status">${Object.entries(STATUS).map(([v, l]) => opt(v, l, d.status)).join("")}</select></label></div>
+
       <fieldset class="srpriv"><legend>Host contact · only you can see this</legend><div class="g2">
         ${inp("hname", "Name", 'maxlength="80"')}${inp("hemail", "Email", 'type="email" maxlength="120"')}${inp("hphone", "Phone", 'type="tel" maxlength="30"')}</div>
         <label style="margin-top:10px">Notes<textarea name="notes" rows="2" maxlength="500">${esc(d.notes || "")}</textarea></label></fieldset>
