@@ -107,8 +107,12 @@ export function createHostAdmin(dep) {
     const done = reqSigned(r.id);
     if (done) {
       const h = done.s.host || {};
+      const S = done.s.series;
       return `<div class="hareqag ok"><span class="hs done">✅ Agreed</span><span>${esc(h.name || r.name)} signed the host agreement ${esc(fmtWhen(done.s.signedAt))}.</span>
-        <a class="btn ghost sm" href="${esc(linkOf(done.iv.id))}" target="_blank" rel="noopener">📄 Open the signed copy</a></div>`;
+        ${S ? `<span class="hs done">✍️ Countersigned</span><span class="meta">${esc(S.name)}${S.title ? ", " + esc(S.title) : ""} · ${esc(fmtWhen(S.signedAt))}</span>`
+            : csReq == r.id ? "" : `<button class="btn sm" data-a="hareqcs" data-k="${esc(r.id)}">✍️ Countersign</button>`}
+        <a class="btn ghost sm" href="${esc(linkOf(done.iv.id))}" target="_blank" rel="noopener">📄 Open the signed copy</a>
+        ${!S && csReq == r.id ? `<div style="flex-basis:100%">${csForm(done.iv.id)}</div>` : ""}</div>`;
     }
     const v = latest(), iv = reqInvite(r.id);
     if (!v) return `<div class="hareqag"><span class="meta">To send the host agreement, first publish it under Ringer Series → 🤝 Agreements.</span></div>`;
@@ -118,7 +122,7 @@ export function createHostAdmin(dep) {
       <button class="btn sm" data-a="hareqresend" data-k="${esc(r.id)}">✉️ Resend agreement</button><button class="btn ghost sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button></div>`;
   }
   /* When a host signs from a request, mark the request handled (once) */
-  let autoBusy = {};
+  let autoBusy = {}, csReq = null;
   function autoHandle() {
     const { fs, db, mode } = dep.get(); if (mode != "fb") return;
     for (const r of reqs) {
@@ -191,7 +195,7 @@ export function createHostAdmin(dep) {
       <p class="meta">The signed copy can't be changed or deleted. The host can open the same link any time to print or save it as a PDF.</p>
       ${preview ? `<div class="hadoc box">${mdToHtml(fillText(s.text, s.fill))}${sigBlock(s, fmtWhen)}</div>` : ""}`;
   }
-  function csForm() {
+  function csForm(token) {
     const u = dep.get().user || {}, c = cs || (cs = { name: u.displayName || "", title: "", sig: "", agree: false });
     return `<form class="cmf" id="hacs" onsubmit="return false" style="margin-top:8px">
       <div class="g2"><label>Your full name<input name="name" value="${esc(c.name)}" maxlength="80"></label><label>Your title<input name="title" value="${esc(c.title)}" maxlength="80" placeholder="e.g. Commissioner"></label></div>
@@ -199,7 +203,7 @@ export function createHostAdmin(dep) {
       <label style="margin-top:8px">Type your full name to sign<input name="sig" value="${esc(c.sig)}" maxlength="80" autocomplete="off" style="font-family:'Brush Script MT','Segoe Script',cursive;font-size:24px"></label>
       <p class="meta">Signed as ${esc(u.email || "")}.</p>
       ${msg.cs ? `<p class="bad">${esc(msg.cs)}</p>` : ""}
-      <div class="row"><button class="btn" data-a="hacsign"${busy.cs ? " disabled" : ""}>${busy.cs ? "Signing…" : "Countersign"}</button></div></form>`;
+      <div class="row"><button class="btn" data-a="hacsign"${token ? ` data-k="${esc(token)}"` : ""}${busy.cs ? " disabled" : ""}>${busy.cs ? "Signing…" : "Countersign"}</button>${token ? `<button class="btn ghost" data-a="hareqcs" data-k="">Cancel</button>` : ""}</div></form>`;
   }
 
   function contactForm(P, missing) {
@@ -240,6 +244,7 @@ export function createHostAdmin(dep) {
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
     }
+    if (a == "hareqcs") { csReq = k || null; cs = null; msg.cs = ""; dep.rerender(true); return true; }
     if (a == "hareqsend" || a == "hareqresend") {
       const r = reqs.find(x => x.id == k), v = latest(); if (!r || !v) return true;
       let iv = reqInvite(k), token = iv ? iv.id : newToken();
@@ -303,8 +308,9 @@ export function createHostAdmin(dep) {
       readCs(); const t = x => String(x || "").trim(), c = cs, em = (user && user.email || "").toLowerCase();
       msg.cs = t(c.name).length < 2 ? "Type your full name." : !c.agree ? "Check the box to agree." : t(c.sig).length < 2 ? "Type your full name to sign." : "";
       if (msg.cs) { dep.rerender(true); return true; }
-      const iv = inviteFor(stop.id); busy.cs = true; dep.rerender(true);
-      try { await fs.updateDoc(fs.doc(db, "hostSignatures", iv.id), { series: { name: t(c.name), title: t(c.title), email: em, sig: t(c.sig), agree: true, signedAt: fs.serverTimestamp() } }); cs = null; dep.toast("Countersigned. The agreement is fully signed.");
+      const iv = k ? { id: k } : stop ? inviteFor(stop.id) : null; if (!iv) return true;
+      busy.cs = true; dep.rerender(true);
+      try { await fs.updateDoc(fs.doc(db, "hostSignatures", iv.id), { series: { name: t(c.name), title: t(c.title), email: em, sig: t(c.sig), agree: true, signedAt: fs.serverTimestamp() } }); cs = null; csReq = null; dep.toast("Countersigned. The agreement is fully signed.");
         if (dep.mailUrl && dep.mailUrl()) sendMail(dep.mailUrl(), "hostCountersigned", { token: iv.id }).then(r => dep.toast(r.ok ? "The host was emailed a signed copy" : "Couldn't email the host a copy: " + (r.error || ""))); }
       catch (e) { msg.cs = errText(e); }
       busy.cs = false; dep.rerender(true); return true;
