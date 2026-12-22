@@ -105,7 +105,10 @@ export function createHostAdmin(dep) {
   const asGmail = m => { const me = ((dep.get().user || {}).email || "").toLowerCase(); return `https://mail.google.com/mail/?view=cm&fs=1${me ? "&authuser=" + encodeURIComponent(me) : ""}&to=${encodeURIComponent(m.to)}&su=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`; };
   const asText = m => `To: ${m.to}\nSubject: ${m.subject}\n\n${m.body}`;
   function mailtoOf(fn, r, token, again) { const url = fn(r, token, again); const q = new URL(url.replace(/^mailto:/, "https://x/")); return { to: decodeURIComponent(q.pathname.slice(1)), subject: q.searchParams.get("subject") || "", body: q.searchParams.get("body") || "" }; }
-  let pick = "";   /* the request whose send choices are open: "ag:<id>" or "ins:<id>" */
+  let pick = "", sending = "", sendErr = {};   /* sending: "ag:<id>" / "ins:<id>" while the email script works; sendErr by the same key */   /* the request whose send choices are open: "ag:<id>" or "ins:<id>" */
+  const sendBtn = (kind, r, label, act) => sending == kind + ":" + r.id ? `<button class="btn sm" disabled>Sending…</button>` : `<button class="btn sm" data-a="${act}" data-k="${esc(r.id)}">${label}</button>`;
+  const otherBtn = (kind, r) => dep.mailUrl && dep.mailUrl() ? `<button class="btn ghost sm" data-a="hasendother" data-kind="${kind}" data-k="${esc(r.id)}">Other ways</button>` : "";
+  const errLine = (kind, r) => sendErr[kind + ":" + r.id] ? `<p class="bad" style="flex-basis:100%;margin:4px 0 0">${esc(sendErr[kind + ":" + r.id])}</p>` : "";
   function sendChoices(kind, r) {
     const k = esc(r.id), d = `data-kind="${kind}" data-k="${k}"`;
     return `<div class="hasendvia"><span class="meta">Send it with:</span><button class="btn sm" data-a="hasendvia" data-via="gmail" ${d}>Open in Gmail</button><button class="btn ghost sm" data-a="hasendvia" data-via="app" ${d}>My email app</button><button class="btn ghost sm" data-a="hasendvia" data-via="copy" ${d}>📋 Copy the email</button><button class="btn ghost sm" data-a="hasendpick" data-k="">Cancel</button></div>`;
@@ -134,10 +137,10 @@ export function createHostAdmin(dep) {
     if (!v) return `<div class="hareqag"><span class="meta">To send the host agreement, first publish it under Ringer Series → 🤝 Agreements.</span></div>`;
     const open = pick == "ag:" + r.id;
     if (!iv || !iv.sentAt) return `<div class="hareqag">${open ? `<span class="hs">📄 Host agreement to ${esc(r.email)}</span>${sendChoices("ag", r)}`
-      : `<button class="btn sm" data-a="hareqsend" data-k="${esc(r.id)}">📄 Send host agreement</button><span class="meta">An email to ${esc(r.email)} with their own signing link.</span>`}</div>`;
+      : `${sendBtn("ag", r, "📄 Send host agreement", "hareqsend")}<span class="meta">${dep.mailUrl && dep.mailUrl() ? "Emails" : "An email to"} ${esc(r.email)} with their own signing link${dep.mailUrl && dep.mailUrl() ? ", from your email." : "."}</span>`}${errLine("ag", r)}</div>`;
     const n = iv.sends || 1;
     return `<div class="hareqag"><span class="hs sent">Agreement sent ${esc(fmtWhen(iv.sentAt).replace(/,? \d+:\d+.*$/, ""))}${n > 1 ? ` · ${n} times` : ""}</span><span class="meta">Waiting for ${esc(String(r.name || "them").split(/\s+/)[0])} to sign.</span>
-      ${open ? sendChoices("ag", r) : `<button class="btn sm" data-a="hareqsend" data-k="${esc(r.id)}">✉️ Resend agreement</button><button class="btn ghost sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button>`}</div>`;
+      ${open ? sendChoices("ag", r) : `${sendBtn("ag", r, "✉️ Resend agreement", "hareqsend")}<button class="btn ghost sm" data-a="hacopy" data-k="${esc(iv.id)}">Copy link</button>${otherBtn("ag", r)}`}${errLine("ag", r)}</div>`;
   }
   /* ---------- insurance certificate for a request ---------- */
   const insLinkOf = token => dep.root + "insurance/#" + token;
@@ -155,12 +158,12 @@ export function createHostAdmin(dep) {
     const ir = insFor(r.id), m = ir && insMeta[ir.id];
     const open = pick == "ins:" + r.id;
     if (!m && (!ir || !ir.sentAt)) return `<div class="hareqag">${open ? `<span class="hs">🛡️ Insurance request to ${esc(r.email)}</span>${sendChoices("ins", r)}`
-      : `<button class="btn sm" data-a="hainsreq" data-k="${esc(r.id)}">🛡️ Request insurance</button><span class="meta">An email to ${esc(r.email)} with a private link to send their certificate.</span>`}</div>`;
+      : `${sendBtn("ins", r, "🛡️ Request insurance", "hainsreq")}<span class="meta">${dep.mailUrl && dep.mailUrl() ? "Emails" : "An email to"} ${esc(r.email)} a private link to send their certificate${dep.mailUrl && dep.mailUrl() ? ", from your email." : "."}</span>`}${errLine("ins", r)}</div>`;
     const n = ir.sends || 1, sent = ir.sentAt ? `Requested ${esc(fmtWhen(ir.sentAt).replace(/,? \d+:\d+.*$/, ""))}${n > 1 ? ` · ${n} times` : ""}` : "";
     if (m) return `<div class="hareqag ok"><span class="hs done">🛡️ Insurance received</span><span>${esc(m.fname)} (${esc(kb(m.size))}) · ${esc(fmtWhen(m.uploadedAt))}</span>
       <button class="btn sm" data-a="hainsview" data-k="${esc(ir.id)}">👁 View</button><button class="btn ghost sm" data-a="hainsdl" data-k="${esc(ir.id)}">⬇️ Download</button><span class="meta">${sent}</span></div>`;
     return `<div class="hareqag"><span class="hs sent">🛡️ Insurance ${sent.replace(/^Requested/, "requested")}</span><span class="meta">Waiting for the certificate.</span>
-      ${open ? sendChoices("ins", r) : `<button class="btn sm" data-a="hainsreq" data-k="${esc(r.id)}">✉️ Resend request</button><button class="btn ghost sm" data-a="hainscopy" data-k="${esc(ir.id)}">Copy link</button>`}</div>`;
+      ${open ? sendChoices("ins", r) : `${sendBtn("ins", r, "✉️ Resend request", "hainsreq")}<button class="btn ghost sm" data-a="hainscopy" data-k="${esc(ir.id)}">Copy link</button>${otherBtn("ins", r)}`}${errLine("ins", r)}</div>`;
   }
   async function insFile(token) {
     const { fs, db } = dep.get();
@@ -294,19 +297,35 @@ export function createHostAdmin(dep) {
       catch (e) { msg.ed = e && e.code == "permission-denied" ? errText(e) + " (If someone else just published, refresh and try again.)" : errText(e); }
       busy.pub = false; dep.rerender(true); return true;
     }
-    /* Send buttons: make the private link if there isn't one yet, then show the ways to send it */
+    /* Send buttons: make the private link if there isn't one yet, then email it from your email script
+       (or, without one, show the ways to send it yourself) */
     if (a == "hainsreq" || a == "hareqsend" || a == "hareqresend") {
       const r = reqs.find(x => x.id == k); if (!r) return true;
-      const kind = a == "hainsreq" ? "ins" : "ag";
+      const kind = a == "hainsreq" ? "ins" : "ag", key = kind + ":" + k, email = String(r.email || "").trim().toLowerCase();
+      let L = kind == "ins" ? insFor(k) : reqInvite(k);
+      const token = L ? L.id : newToken(), again = !!(L && L.sentAt);
+      delete sendErr[key];
       try {
-        if (kind == "ag" && !reqInvite(k)) { const v = latest(); if (!v) return true;
-          await fs.setDoc(fs.doc(db, "hostInvites", newToken()), { stop: "req:" + k, request: k, series: dep.seriesId, version: v.version, fill: fillForReq(r), createdAt: fs.serverTimestamp(), sends: 0, by: (user && user.email || "").toLowerCase() }); }
-        if (kind == "ins" && !insFor(k)) await fs.setDoc(fs.doc(db, "hostInsurance", newToken()), { request: k, name: r.name || "", club: r.club || "", city: r.city || "", series: dep.seriesId,
-          createdAt: fs.serverTimestamp(), sends: 0, by: (user && user.email || "").toLowerCase() });
-        pick = kind + ":" + k; dep.rerender(true);
-      } catch (e) { dep.toast(errText(e)); }
-      return true;
+        if (!L) {
+          if (kind == "ag") { const v = latest(); if (!v) return true;
+            await fs.setDoc(fs.doc(db, "hostInvites", token), { stop: "req:" + k, request: k, series: dep.seriesId, version: v.version, fill: fillForReq(r), createdAt: fs.serverTimestamp(), sends: 0, by: (user && user.email || "").toLowerCase() }); }
+          else await fs.setDoc(fs.doc(db, "hostInsurance", token), { request: k, name: r.name || "", club: r.club || "", city: r.city || "", email, series: dep.seriesId,
+            createdAt: fs.serverTimestamp(), sends: 0, by: (user && user.email || "").toLowerCase() });
+          L = { id: token, sends: 0 };
+        } else if (kind == "ins" && L.email != email) await fs.updateDoc(fs.doc(db, "hostInsurance", token), { email });
+      } catch (e) { dep.toast(errText(e)); return true; }
+      const url = dep.mailUrl && dep.mailUrl();
+      if (!url) { pick = key; dep.rerender(true); return true; }
+      sending = key; pick = ""; dep.rerender(true);
+      const res = await sendMail(url, kind == "ins" ? "hostInsurance" : "hostInvite", { token, again });
+      sending = "";
+      if (res.ok) {
+        try { await fs.updateDoc(fs.doc(db, kind == "ins" ? "hostInsurance" : "hostInvites", token), { sentAt: fs.serverTimestamp(), sends: (L.sends || 0) + 1 }); } catch {}
+        dep.toast((again ? "Reminder emailed to " : "Emailed ") + r.email);
+      } else { sendErr[key] = "The email didn't send: " + (res.error || "unknown problem") + ". You can send it another way below."; pick = key; }
+      dep.rerender(true); return true;
     }
+    if (a == "hasendother") { pick = b.dataset.kind + ":" + k; dep.rerender(true); return true; }
     if (a == "hasendpick") { pick = ""; dep.rerender(true); return true; }
     if (a == "hasendvia") {
       const kind = b.dataset.kind, via = b.dataset.via, r = reqs.find(x => x.id == k); if (!r) return true;
