@@ -70,7 +70,8 @@ const byStart = (a, b) => String(b.start || "").localeCompare(String(a.start || 
 function pickList() {
   const ev = events.slice().sort(byStart).map(e => ({ key: "e:" + e.id, type: "event", label: e.name || EVENT_KINDS[e.kind]?.label, sub: fmtRange(e.start, e.end), status: e.status || "upcoming", e }));
   const legacy = { key: "legacy", type: "legacy", label: LEGACY.name, sub: "Dec 4–6, 2026 · archive", status: "final" };
-  const st = stops.slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).map(s => ({ key: "s:" + s.id, type: "stop", label: s.name || "Unnamed stop", sub: fmtDate(s.date), status: s.status || "upcoming", s }));
+  /* Ringer Series stops in date order, earliest first (a stop with no date yet goes last) */
+  const st = stops.slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || String(a.name || "").localeCompare(String(b.name || ""))).map(s => ({ key: "s:" + s.id, type: "stop", label: s.name || "Unnamed stop", sub: fmtDate(s.date), status: s.status || "upcoming", s }));
   return { tournaments: [...ev, legacy], stops: st };
 }
 function current() {
