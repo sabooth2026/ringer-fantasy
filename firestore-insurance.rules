@@ -1,0 +1,33 @@
+    // ---- Host insurance certificates (Commissioner page → Host requests, and texasringer.live/insurance/) ----
+    // A private upload link per host request. The document ID is the secret in the link.
+    // Commissioners make and resend links; anyone with the link can see who it's for.
+    match /hostInsurance/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create, update: if isCommish() && token.size() >= 20;
+      allow delete: if isCommish();
+    }
+    // What was received (name, size, when). The link holder can see it, to know it arrived.
+    match /hostInsuranceMeta/{token} {
+      allow get: if true;
+      allow list: if isCommish();
+      allow create, update: if exists(/databases/$(database)/documents/hostInsurance/$(token))
+        && request.resource.data.keys().hasOnly(['fname', 'type', 'size', 'uploadedAt'])
+        && okText(request.resource.data.fname, 1, 120)
+        && request.resource.data.type in ['application/pdf', 'image/jpeg', 'image/png']
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 716800
+        && request.resource.data.uploadedAt == request.time;
+      allow delete: if isCommish();
+    }
+    // The certificate itself. Only commissioners can open it. The host can replace it with a new one.
+    match /hostInsuranceFiles/{token} {
+      allow get, list: if isCommish();
+      allow create, update: if exists(/databases/$(database)/documents/hostInsurance/$(token))
+        && request.resource.data.keys().hasOnly(['fname', 'type', 'size', 'data', 'uploadedAt'])
+        && okText(request.resource.data.fname, 1, 120)
+        && request.resource.data.type in ['application/pdf', 'image/jpeg', 'image/png']
+        && request.resource.data.size is int && request.resource.data.size > 0 && request.resource.data.size <= 716800
+        && request.resource.data.data is string && request.resource.data.data.size() <= 980000
+        && request.resource.data.uploadedAt == request.time;
+      allow delete: if isCommish();
+    }
