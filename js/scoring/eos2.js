@@ -162,7 +162,7 @@ export async function fetchEvent({ tournamentId, allowed, mapDivision, get = eos
         x: top != null ? arrows.filter(v => String(v) == top).length : null,       /* 7s */
         six: second != null ? arrows.filter(v => String(v) == second).length : null, /* 6s */
         shot, of, bale: a.bale || "", tc: sessionCode(timeName[a.timeId] || ""), time: timeName[a.timeId] || "", slot: timeSlot[a.timeId] ?? 0,
-        sid: String(a.id || ""), tid: String(t.id || tournamentId), photo: photoUrl(a.photoUrl), athleteKey: /^[0-9a-f]{20}$/.test(a.athleteKey || "") ? a.athleteKey : "", club: String(a.club || "").replace(/\s+/g, " ").trim().slice(0, 60),
+        sid: String(a.id || ""), tid: String(t.id || tournamentId), photo: photoUrl(a.photoUrl), athleteKey: /^[0-9a-f]{20}$/.test(a.athleteKey || "") ? a.athleteKey : "", club: String(a.club || "").replace(/\s+/g, " ").trim().slice(0, 60), state: String(a.state || "").trim().slice(0, 40),
         ends: (a.ends || []).map(e => (e.arrows || []).filter(v => v !== null && v !== "").map(String))   /* every arrow, end by end */
       });
     }
