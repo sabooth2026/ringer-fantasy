@@ -35,9 +35,10 @@ const key = n => resolveName(n, AL()).k;
 const shown = n => resolveName(n, AL()).name;
 /* Archer clubs: saved ones (first club, or the commissioner's), else what Eyes on Score has now */
 let CL = {}; const LIVEC = {};
-const noteClub = (n, c) => { if (c) LIVEC[nameKey(n)] = c; };
+const LIVES = {};
+const noteClub = (n, c, st) => { if (c) LIVEC[nameKey(n)] = c; if (st) LIVES[nameKey(n)] = st; };
 const clubOf = n => clubFor(CL, n, AL(), LIVEC);
-const flagOf = (n, big) => flagHtml(stateFor(CL, n, AL()), big);
+const flagOf = (n, big) => flagHtml(stateFor(CL, n, AL(), LIVES), big);
 
 let stops = [], results = {}, loaded = false, failed = "";
 /* Live stops on the new Eyes on Score server are read straight from Eyes on Score (unofficial until the stop is Final) */
@@ -69,7 +70,7 @@ function divCounts(s) {
     let c = null; try { c = JSON.parse(sessionStorage.getItem("rfRegs:" + s.tid) || "null"); } catch {}
     if (c && Date.now() - c.at < 10 * 60e3) regs[s.tid] = c.o;
     else eos2Event({ tournamentId: s.tid, allowed: stopDivs(s), genders: !!CFG.genders }).then(ev => {
-      const o = {}; for (const dv of ev.divisions) { o[dv.code] = (o[dv.code] || 0) + dv.qualification.length; dv.qualification.forEach(r => noteClub(r.name, r.club)); }
+      const o = {}; for (const dv of ev.divisions) { o[dv.code] = (o[dv.code] || 0) + dv.qualification.length; dv.qualification.forEach(r => noteClub(r.name, r.club, r.state)); }
       regs[s.tid] = o; try { sessionStorage.setItem("rfRegs:" + s.tid, JSON.stringify({ at: Date.now(), o })); } catch {}
       if (loaded) render();
     }).catch(() => { regs[s.tid] = {}; });
@@ -94,7 +95,7 @@ async function refreshLive() {
   await Promise.all(L.map(async s => {
     try {
       const ev = await eos2Event({ tournamentId: s.tid, allowed: stopDivs(s), genders: !!CFG.genders }), divs = {};
-      for (const dv of ev.divisions) dv.qualification.forEach(r => noteClub(r.name, r.club));
+      for (const dv of ev.divisions) dv.qualification.forEach(r => noteClub(r.name, r.club, r.state));
       for (const dv of ev.divisions) divs[dv.code] = (divs[dv.code] || []).concat(dv.qualification.map(r => [r.name, r.run, r.x, r.six, r.shot, r.of, r.time || "", r.slot ?? 0]));
       liveRes[s.id] = { at: Date.now(), divs, live: true };
     } catch {}

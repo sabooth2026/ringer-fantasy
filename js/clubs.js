@@ -33,13 +33,16 @@ export function clubFor(map, name, al, live) {
 }
 /* ---------- Home state, shown as a small flag next to the name ---------- */
 export const STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming" };
-export const cleanState = s => { const v = String(s ?? "").trim().toUpperCase(); return STATES[v] ? v : ""; };
+/* "TX", "tx", "Texas" or "TX - Texas" all become "TX"; anything else is no state */
+const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([c, n]) => [n.toUpperCase(), c]));
+export const cleanState = s => { const v = String(s ?? "").trim().toUpperCase().replace(/\./g, ""); if (STATES[v]) return v;
+  if (STATE_BY_NAME[v]) return STATE_BY_NAME[v]; const m = v.match(/^([A-Z]{2})\b/); return m && STATES[m[1]] ? m[1] : STATE_BY_NAME[v.replace(/^[A-Z]{2}\s*[-–·]\s*/, "")] || ""; };
 /* The state saved for an archer (set by a commissioner for now; later from Eyes on Score too) */
 export function stateFor(map, name, al, live) {
   const k = nameKey(name); if (!k) return "";
   const ck = al ? canonKey(k, al) : k, M = map || {}, L = live || {};
   const e = M[ck] || M[k];
-  if (e && e.st) return cleanState(e.st);
+  if (e && "st" in e) return cleanState(e.st);   /* yours, or the first one saved (blank = you chose none) */
   return cleanState(L[ck] || L[k]);
 }
 /* Flag pictures from flagcdn.com (free); DC has none there, so it shows as a small tag */
@@ -83,7 +86,7 @@ export async function scoreboardClubs(tid) {
     else if (o && typeof o == "object") {
       if ("athleteKey" in o || ("firstName" in o && "lastName" in o)) {
         const n = [o.firstName, o.lastName].filter(Boolean).join(" ").replace(/\s+/g, " ").trim(), k = nameKey(n);
-        if (k) out.push({ k, n, c: cleanClub(o.club) });
+        if (k) out.push({ k, n, c: cleanClub(o.club), st: cleanState(o.state) });
       } else Object.values(o).forEach(walk);
     }
   })(d && d.data ? d.data : d);
@@ -98,7 +101,7 @@ export function createClubsAdmin(dep) {
   /* Edits not saved yet, by archer: several can be changed, then saved together */
   let drafts = {};
   const orig = k => map && map[k] && map[k].c != null ? cleanClub(map[k].c) : cleanClub(seen[k] && seen[k].c);
-  const origSt = k => cleanState(map && map[k] && map[k].st);
+  const origSt = k => map && map[k] && "st" in map[k] ? cleanState(map[k].st) : cleanState(seen[k] && seen[k].st);
   const nDraft = () => Object.keys(drafts).length;
   addEventListener("beforeunload", e => { if (nDraft()) { e.preventDefault(); e.returnValue = ""; } });
   addClubCss();
@@ -126,25 +129,29 @@ export function createClubsAdmin(dep) {
     let lastAt = 0; try { lastAt = +localStorage.getItem("rfClubScan") || 0; } catch {}
     if (!force && Date.now() - lastAt < 10 * 60e3 && Object.keys(seen).length) return;
     busy = true; msg = ""; if (force) dep.rerender(true);
-    const tids = [...new Set((dep.tids() || []).map(String).filter(Boolean))], found = {};
+    const tids = [...new Set((dep.tids() || []).map(String).filter(Boolean))], found = {}, foundSt = {};
     let ok = 0;
     for (const tid of tids) {   /* oldest first, so an archer's first club wins */
-      try { for (const a of await scoreboardClubs(tid)) { if (!seen[a.k]) seen[a.k] = { n: a.n, c: "" }; if (a.c && !seen[a.k].c) seen[a.k].c = a.c; if (a.c && !found[a.k]) found[a.k] = a; } ok++; } catch {}
+      try { for (const a of await scoreboardClubs(tid)) { if (!seen[a.k]) seen[a.k] = { n: a.n, c: "", st: "" }; if (a.c && !seen[a.k].c) seen[a.k].c = a.c; if (a.st && !seen[a.k].st) seen[a.k].st = a.st;
+        if (a.c && !found[a.k]) found[a.k] = a; if (a.st && !foundSt[a.k]) foundSt[a.k] = a; } ok++; } catch {}
     }
     const add = {};
     for (const [k, a] of Object.entries(found)) if (!map[k] || map[k].c == null) add[k] = { c: a.c, n: a.n, s: "eos", at: Date.now() };
+    /* the first state an archer enters is saved too; a state you picked (even "none") stays */
+    let addedSt = 0;
+    for (const [k, a] of Object.entries(foundSt)) if (!map[k] || !("st" in map[k])) { add[k] = { ...(add[k] || { n: a.n, at: Date.now() }), st: a.st, sts: "eos" }; addedSt++; }
     added = Object.keys(add).length;
     try { if (added) await write(add); last = Date.now(); try { localStorage.setItem("rfClubScan", String(last)); } catch {} }
     catch (e) { msg = e && e.code == "permission-denied" ? "The database refused to save clubs." : "Couldn't save clubs: " + ((e && e.message) || e); }
     if (!ok && tids.length) msg = msg || "Couldn't reach Eyes on Score. Try again in a minute.";
     busy = false; dep.rerender();
-    if (force && !msg) dep.toast(added ? `Saved ${added} new club${added == 1 ? "" : "s"}` : "No new clubs");
+    if (force && !msg) dep.toast(added ? `Saved new clubs or states for ${added} archer${added == 1 ? "" : "s"}` : "Nothing new from Eyes on Score");
   }
 
   function list() {
     const L = {};
-    for (const [k, v] of Object.entries(seen)) L[k] = { k, n: v.n, live: v.c, e: null };
-    for (const [k, e] of Object.entries(map || {})) L[k] = { ...(L[k] || { k, live: "" }), n: e.n || (L[k] && L[k].n) || k, e };
+    for (const [k, v] of Object.entries(seen)) L[k] = { k, n: v.n, live: v.c, liveSt: v.st || "", e: null };
+    for (const [k, e] of Object.entries(map || {})) L[k] = { ...(L[k] || { k, live: "", liveSt: "" }), n: e.n || (L[k] && L[k].n) || k, e };
     return Object.values(L).sort((a, b) => String(a.n).localeCompare(String(b.n)));
   }
   function view() {
@@ -152,26 +159,28 @@ export function createClubsAdmin(dep) {
     if (mode != "fb") return `<section class="cmcard"><h2>🏹 Archer clubs</h2><p class="meta">This needs the live database, so it doesn't work in practice mode.</p></section>`;
     if (map == null) return `<section class="cmcard"><h2>🏹 Archer clubs</h2><p class="meta">Loading…</p></section>`;
     const all = list(), qq = q.trim().toLowerCase();
+    /* the state shown: the one saved (yours or the first from Eyes on Score), else what Eyes on Score has now */
+    const stOf = r => r.e && "st" in r.e ? cleanState(r.e.st) : cleanState(r.liveSt);
     const has = r => r.e && r.e.c != null ? !!cleanClub(r.e.c) : !!r.live;
     const L = all.filter(r => (!qq || String(r.n).toLowerCase().includes(qq) || String(r.e ? r.e.c : r.live).toLowerCase().includes(qq))
-      && (filt == "all" || (filt == "none" && !has(r)) || (filt == "nost" && !cleanState(r.e && r.e.st)) || (filt == "cm" && r.e && r.e.s == "cm")));
+      && (filt == "all" || (filt == "none" && !has(r)) || (filt == "nost" && !stOf(r)) || (filt == "cm" && r.e && r.e.s == "cm")));
     const none = all.filter(r => !has(r)).length;
     const src = r => r.e && r.e.c != null ? (r.e.s == "cm" ? `<span class="src cm">Set by you</span>` : `<span class="src">First club from Eyes on Score</span>`) : r.live ? `<span class="src">Not saved yet</span>` : `<span class="src">No club</span>`;
     const d = k => drafts[k] || {};
     const cval = r => "c" in d(r.k) ? d(r.k).c : (r.e && r.e.c != null ? r.e.c : r.live);
-    const sval = r => "st" in d(r.k) ? d(r.k).st : cleanState(r.e && r.e.st);
+    const sval = r => "st" in d(r.k) ? d(r.k).st : stOf(r);
     const stSel = r => `<select data-clst="${E(r.k)}" aria-label="Home state for ${E(r.n)}"><option value="">State</option>${Object.entries(STATES).map(([c, n]) => `<option value="${c}"${sval(r) == c ? " selected" : ""}>${c} · ${E(n)}</option>`).join("")}</select>`;
     const row = r => `<tr data-clrow="${E(r.k)}"${r.k in drafts ? ' class="chg"' : ""}><td>${E(r.n)}${flagHtml(sval(r))}</td><td><input data-clin="${E(r.k)}" value="${E(cval(r))}" placeholder="Add a club" maxlength="60" aria-label="Club for ${E(r.n)}"></td><td>${stSel(r)}</td><td>${src(r)}</td>
       <td class="acts">${r.e && r.e.c != null ? `<button class="btn ghost sm" data-a="cldel" data-k="${E(r.k)}">${armDel == r.k ? "Tap again to reset" : "Reset"}</button>` : ""}</td></tr>`;
     const shownL = L.slice(0, 150);
     const fb = (k, l) => `<button class="btn ${filt == k ? "" : "ghost "}sm" data-a="clfilt" data-k="${k}">${l}</button>`;
     return `<section class="cmcard"><h2>🏹 Archer clubs</h2>
-      <p class="meta">The club shows in red next to each archer's name on the player card, live scoring and results, with a flag for their home state. Pick states here for now; later they can come from Eyes on Score. The first club an archer enters in Eyes on Score is saved here and stays. Anything you type here wins over Eyes on Score. <b>Reset</b> forgets a club, so the next one they enter in Eyes on Score is saved.</p>
+      <p class="meta">The club shows in red next to each archer's name on the player card, live scoring and results, with a flag for their home state. The first state an archer enters in Eyes on Score is saved too. Pick one here to change it. The first club an archer enters in Eyes on Score is saved here and stays. Anything you type here wins over Eyes on Score. <b>Reset</b> forgets a club, so the next one they enter in Eyes on Score is saved.</p>
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn ghost sm" data-a="clscan"${busy ? " disabled" : ""}>${busy ? "Checking Eyes on Score…" : "Check Eyes on Score now"}</button>
         <span class="meta">${last ? `Checked ${E(new Date(last).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))}${added ? ` · ${added} new saved` : ""}` : "Checks every linked tournament and stop when this page opens."}</span></div>
       ${msg ? `<p class="bad">${E(msg)}</p>` : ""}
       <div class="cladd"><input id="cladn" placeholder="Archer's full name" maxlength="60" aria-label="Archer's name"><input id="cladc" placeholder="Club" maxlength="60" aria-label="Club"><select id="cladst" aria-label="Home state" style="padding:9px 8px;border-radius:10px;border:1px solid #444;background:#0b0b0d;color:#fff;font:inherit"><option value="">State</option>${Object.entries(STATES).map(([c, n]) => `<option value="${c}">${c} · ${E(n)}</option>`).join("")}</select><button class="btn sm" data-a="cladd">Add</button></div>
-      <div class="clbar"><input id="clq" type="search" placeholder="Search archers or clubs" value="${E(q)}" aria-label="Search archers or clubs">${fb("all", `All · ${all.length}`)}${fb("none", `No club · ${none}`)}${fb("nost", `No state · ${all.filter(r => !cleanState(r.e && r.e.st)).length}`)}${fb("cm", "Set by you")}</div>
+      <div class="clbar"><input id="clq" type="search" placeholder="Search archers or clubs" value="${E(q)}" aria-label="Search archers or clubs">${fb("all", `All · ${all.length}`)}${fb("none", `No club · ${none}`)}${fb("nost", `No state · ${all.filter(r => !stOf(r)).length}`)}${fb("cm", "Set by you")}</div>
       ${shownL.length ? `<table class="clt"><thead><tr><th>Archer</th><th>Club</th><th>State</th><th>Club from</th><th></th></tr></thead><tbody>${shownL.map(row).join("")}</tbody></table>${L.length > shownL.length ? `<p class="meta">Showing ${shownL.length} of ${L.length}. Search to find others.</p>` : ""}`
         : `<p class="meta">${all.length ? "No archers match." : "No archers yet. They show up here once they register for a linked tournament or stop."}</p>`}
       ${saveBar()}
