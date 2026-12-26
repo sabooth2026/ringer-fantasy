@@ -83,7 +83,7 @@ The Series will:
 
 The Host receives 50% of all registration fees for the stop plus $1 for every registered archer. Fees the Host collects onsite are subtracted, because the Host already holds that money.
 
-1. **Registration fee:** the Series sets the fee for the stop at **[ENTRY FEE]** per entry. Online fees are paid to the Series through Eyes on Score.
+1. **Registration fee:** the Series sets the fee for the stop at **$30 per adult entry** and **$25 per youth entry** (10U, 13U and 17U). Online fees are paid to the Series through Eyes on Score.
 2. **Host share:** 50% of all registration fees for the stop, whether paid online or onsite, [before / after] payment processing fees.
 3. **Target allowance:** $1 for every archer registered for the stop, to help cover the Host's cost of buying targets.
 4. **Onsite payments:** if an archer pays the registration fee to the Host at the shop, the Host keeps that payment, and the full amount is subtracted from the Host's payout.
@@ -91,16 +91,16 @@ The Host receives 50% of all registration fees for the stop plus $1 for every re
 6. **Timing:** the Series pays the Host within [14] days after the stop's scores are final, by [PAYMENT METHOD], with a statement showing every entry.
 7. **Each entry counts:** an archer who shoots the stop more than once pays for and counts as each entry.
 
-**Example** (made-up numbers, with a $40 fee): 30 archers register, so registration fees total $1,200, including 4 archers who paid $40 each at the shop.
+**Example** (made-up numbers): 30 archers register, 20 adults at $30 and 10 youth at $25, so registration fees total $850, including 4 adults who paid $30 each at the shop.
 
 | Line | Amount |
 | --- | --- |
-| Host share: 50% of $1,200 | $600 |
+| Host share: 50% of $850 | $425 |
 | Target allowance: 30 archers × $1 | + $30 |
-| Onsite payments kept by the Host: 4 × $40 | − $160 |
-| **Paid to the Host after the stop** | **$470** |
+| Onsite payments kept by the Host: 4 × $30 | − $120 |
+| **Paid to the Host after the stop** | **$335** |
 
-With the $160 it collected at the shop, the Host ends up with $630 in total.
+With the $120 it collected at the shop, the Host ends up with $455 in total.
 
 ## 6. Safety, insurance and liability
 
