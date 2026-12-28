@@ -420,5 +420,71 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
       allow read, delete: if isCommish();
     }
+    // ---- ringerfantasygames.com: leagues for outside events (Lancaster, Vegas, local games) ----
+    // Paste this inside "match /databases/{database}/documents { ... }", next to the other
+    // match blocks. It uses the isCommish() function already in these rules and changes nothing else.
+    match /games/{gid} {
+      function game() { return get(/databases/$(database)/documents/games/$(gid)).data; }
+      function picksOpen() {
+        return game().lock == 'open' || (game().lock == 'auto' && request.time < game().lockAt);
+      }
+      function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+      function shortText(s, max) { return s is string && s.size() > 0 && s.size() <= max; }
+
+      allow read: if true;
+      allow create, update: if isCommish()
+        && request.resource.data.keys().hasOnly(['lock', 'lockAt', 'picks'])
+        && request.resource.data.lock in ['auto', 'open', 'locked']
+        && request.resource.data.lockAt is timestamp
+        && request.resource.data.picks is int && request.resource.data.picks > 0 && request.resource.data.picks <= 12;
+
+      // Archer list and results
+      match /data/{id} {
+        allow read: if true;
+        allow write: if isCommish();
+      }
+
+      // Picks stay private to each player until lineups lock. That includes commissioners.
+      match /teams/{uid} {
+        allow get: if mine(uid) || !picksOpen();
+        allow list: if !picksOpen();
+        allow create, update: if mine(uid) && picksOpen()
+          && request.resource.data.keys().hasOnly(['name', 'picks', 'cap', 'owner', 'at'])
+          && shortText(request.resource.data.name, 40) && shortText(request.resource.data.owner, 60)
+          && request.resource.data.picks is list && request.resource.data.picks.size() == game().picks
+          && (request.resource.data.cap == null || request.resource.data.cap in request.resource.data.picks)
+          && request.resource.data.at == request.time;
+        allow delete: if isCommish();
+      }
+
+      // Who has entered (no picks)
+      match /entries/{uid} {
+        allow read: if true;
+        allow create, update: if mine(uid) && picksOpen()
+          && request.resource.data.keys().hasOnly(['name', 'owner', 'full', 'at'])
+          && shortText(request.resource.data.name, 40) && shortText(request.resource.data.owner, 60)
+          && request.resource.data.full is bool && request.resource.data.at == request.time;
+        allow delete: if isCommish();
+      }
+
+      match /posts/{id} {
+        allow read: if true;
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && shortText(request.resource.data.name, 60) && shortText(request.resource.data.text, 280)
+          && request.resource.data.at == request.time;
+        allow delete: if isCommish() || (request.auth != null && resource.data.uid == request.auth.uid);
+      }
+
+      // Player emails: commissioners only
+      match /contacts/{uid} {
+        allow read, delete: if isCommish();
+        allow create, update: if mine(uid)
+          && request.resource.data.keys().hasOnly(['email', 'name', 'at'])
+          && request.resource.data.email == request.auth.token.email
+          && shortText(request.resource.data.name, 60);
+      }
+    }
   }
 }
