@@ -487,5 +487,59 @@ service cloud.firestore {
           && shortText(request.resource.data.name, 60);
       }
     }
+
+    // ---- Fantasy Showdowns: friends-only groups for the fantasy leagues above ----
+    // Paste next to the block above. Uses nothing else in these rules and changes nothing else.
+    // The code or link is the only way in: nothing here can be listed or searched by people who aren't in it.
+    match /showdowns/{sid} {
+      function me() { return request.auth.uid; }
+      function isIn() { return request.auth != null && exists(/databases/$(database)/documents/showdowns/$(sid)/members/$(request.auth.uid)); }
+      function now() { return get(/databases/$(database)/documents/showdowns/$(sid)).data; }
+      function after() { return getAfter(/databases/$(database)/documents/showdowns/$(sid)).data; }
+      // A Showdown and the entry for its code are always saved together
+      function codeFits(c) { return c.matches('^[A-Z2-9]{6}$') && getAfter(/databases/$(database)/documents/showdownCodes/$(c)).data.sid == sid; }
+
+      allow get: if isIn();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['name', 'by', 'owner', 'code', 'at'])
+        && request.resource.data.by == me()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30
+        && request.resource.data.owner is string && request.resource.data.owner.size() > 0 && request.resource.data.owner.size() <= 60
+        && request.resource.data.at == request.time && codeFits(request.resource.data.code);
+      // Whoever started it can change the code, and nothing else
+      allow update: if request.auth != null && resource.data.by == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code']) && codeFits(request.resource.data.code);
+      allow delete: if request.auth != null && resource.data.by == me();
+
+      // Who's in. You can only add yourself, and only with the current code. Whoever started it can remove people
+      match /members/{uid} {
+        allow read: if isIn();
+        allow create, update: if request.auth != null && me() == uid
+          && request.resource.data.keys().hasOnly(['name', 'code', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.code == after().code && request.resource.data.at == request.time;
+        allow delete: if request.auth != null && (me() == uid || now().by == me());
+      }
+    }
+
+    // What a code opens. Can be looked up one code at a time, never listed
+    match /showdownCodes/{code} {
+      function opens() { return getAfter(/databases/$(database)/documents/showdowns/$(request.resource.data.sid)).data; }
+      allow get: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['sid', 'name', 'owner', 'by'])
+        && request.resource.data.by == request.auth.uid
+        && opens().by == request.auth.uid && opens().code == code
+        && opens().name == request.resource.data.name && opens().owner == request.resource.data.owner;
+      allow delete: if request.auth != null && resource.data.by == request.auth.uid;
+    }
+
+    // Each person's own list of the Showdowns they're in
+    match /showdownPlayers/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['sids'])
+        && request.resource.data.sids is list && request.resource.data.sids.size() <= 25;
+    }
   }
 }
