@@ -470,11 +470,6 @@ service cloud.firestore {
 
       match /posts/{id} {
         allow read: if true;
-        allow create: if request.auth != null
-          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
-          && request.resource.data.uid == request.auth.uid
-          && shortText(request.resource.data.name, 60) && shortText(request.resource.data.text, 280)
-          && request.resource.data.at == request.time;
         allow delete: if isCommish() || (request.auth != null && resource.data.uid == request.auth.uid);
       }
 
@@ -519,6 +514,18 @@ service cloud.firestore {
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
           && request.resource.data.code == after().code && request.resource.data.at == request.time;
         allow delete: if request.auth != null && (me() == uid || now().by == me());
+      }
+
+      // Showdown Talk: only the people in it can read or post. You can delete your own, and whoever started it can delete any
+      match /talk/{id} {
+        allow read: if isIn();
+        allow create: if isIn()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'text', 'at'])
+          && request.resource.data.uid == me()
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 280
+          && request.resource.data.at == request.time;
+        allow delete: if isIn() && (resource.data.uid == me() || now().by == me());
       }
     }
 
