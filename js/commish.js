@@ -27,6 +27,7 @@ import { createHostAdmin } from "./host-admin.js";
 import { createPhotoAdmin } from "./photo-admin.js";
 import { createTargetsAdmin } from "./targets.js";
 import { createMailAdmin } from "./mail-admin.js";
+import { createSiteAdmin } from "./site-admin.js";
 import { createMeAdmin } from "./me-admin.js";
 import { createRulesAdmin } from "./rules.js";
 import { createContactAdmin } from "./contact.js";
@@ -113,6 +114,7 @@ function watch() {
   PA.watch(subs);
   TA.watch(subs);
   MA.watch(subs);
+  SF.watch(subs);
   ME.watch(subs);
   RU.watch(subs);
   CT.watch(subs);
@@ -160,6 +162,7 @@ const shared = () => mode == "fb";
 const SA = () => SA_ || (SA_ = createSeriesAdmin({ get: () => ({ fs, db, isAdmin, shared: shared() }), esc, toast, post: p => eosPost(p), cleanName: fixCase, normName: nameKey, rerender: () => { if (section == "series") render(); } }));
 const HA = createHostAdmin({ get: () => ({ fs, db, user, mode }), mailUrl: () => MA.get(), esc, toast, root: ROOT, fmtDate: d => fmtDate(d), seriesId: SID, rerender: f => render(f) });
 const MA = createMailAdmin({ get: () => ({ fs, db, mode }), esc, toast, root: ROOT, seriesId: SID, rerender: f => render(f) });
+const SF = createSiteAdmin({ get: () => ({ fs, db, mode, user }), esc, toast, rerender: f => render(f) });
 const ME = createMeAdmin({ get: () => ({ fs, db, user, mode }), esc, toast, rerender: f => render(f) });
 const RU = createRulesAdmin({ get: () => ({ fs, db, mode }), esc, toast, rerender: f => render(f) });
 const CT = createContactAdmin({ get: () => ({ fs, db, mode }), esc, toast, rerender: f => render(f) });
@@ -455,7 +458,7 @@ function eventsView() {
   if (form) return eventForm();
   if (mode == "fb" && !evLoaded && /^e:/.test(pick)) return `<p class="meta">Loading tournaments…</p>`;
   const cur = current();
-  if (!cur) return pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
+  if (!cur) return SF.view() + pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
   let body;
   if (cur.type == "legacy") body = legacyView();
   else {
@@ -467,7 +470,7 @@ function eventsView() {
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
     body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
-  return pickerView(cur) + `<div class="evbody">${body}</div>`;
+  return SF.view() + pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
 
 function rulesNote() {
@@ -573,6 +576,7 @@ async function act(a, b) {
   if (a.startsWith("ph") && await PA.act(a, b)) return;
   if (a.startsWith("tg") && await TA.act(a)) return;
   if (a.startsWith("ml") && await MA.act(a)) return;
+  if (a.startsWith("sf") && await SF.act(a)) return;
   if (a.startsWith("me") && await ME.act(a, b)) return;
   if (a.startsWith("ru") && await RU.act(a, b)) return;
   if (a.startsWith("ct") && await CT.act(a, b)) return;

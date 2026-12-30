@@ -3,6 +3,10 @@
    Each page says which section it is with <html data-site="...">:
    home · live · series · fantasy · ringer · nextgen · me
    The public pages also get a "Now booking: host a stop" strip on top.
+   Ringer Fantasy can be switched off on the Commissioner page (Firestore
+   eventInfo/site { fantasy: true|false }). While it's off, the Fantasy menu
+   link and anything marked data-fantasy are hidden, and the fantasy page
+   shows a "taking a break" note to everyone but a commissioner.
    ===================================================================== */
 const ROOT = new URL("../", import.meta.url).href;
 const here = document.documentElement.dataset.site || "";
@@ -28,6 +32,11 @@ const css = `
 .sitebar a.home .lg span{color:#e70000}
 .sitebar a.cm{margin-left:auto;color:#ffc72c}.sitebar a.cm.on{color:#ffc72c}
 .sitebar .sm{display:none}
+.nofantasy [data-fantasy]{display:none!important}
+.fzoff{position:fixed;inset:0;z-index:50;background:#0b0b0d;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Pridi,Georgia,serif;text-align:center}
+.fzoff h2{font-family:Forum,Georgia,serif;font-weight:400;font-size:clamp(34px,6vw,54px);margin:0 0 10px}.fzoff p{color:#cfcfd4;margin:0 0 20px;font-size:17px}
+.fzoff a{display:inline-block;background:#e70000;color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:12px 22px}
+.fzbar{background:#ffc72c;color:#000;text-align:center;font:600 14px Pridi,Georgia,serif;padding:7px 12px}
 .hostbar{display:flex;align-items:center;justify-content:center;gap:10px 14px;flex-wrap:wrap;position:relative;text-decoration:none;color:#fff;font-family:Pridi,Georgia,serif;
   background:linear-gradient(90deg,#8a0000,#e70000 50%,#8a0000);background-size:200% 100%;animation:hbslide 6s ease-in-out infinite alternate;padding:9px 44px;font-size:15px;line-height:1.3;text-align:center}
 .hostbar b{font-weight:700;letter-spacing:.02em}.hostbar .go{background:#fff;color:#b00000;font-weight:700;border-radius:99px;padding:4px 14px;white-space:nowrap;font-size:14px}
@@ -43,10 +52,10 @@ const st = document.createElement("style"); st.textContent = css; document.head.
 const bar = document.createElement("div"); /* a div, so the pages' own nav styles don't apply */
 bar.className = "sitebar"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", "texasringer.live");
 bar.innerHTML = `<div class="sbw"><a class="home" href="${ROOT}" aria-label="texasringer.live home"><span class="lg">TEXAS RINGER<span>.LIVE</span></span><span class="sm">Home</span></a>${LINKS.filter(l => l[0] != "home")
-  .map(([k, label, path, short]) => `<a href="${ROOT}${path}" class="${k == here ? "on" : ""}"${k == here ? ' aria-current="page"' : ""}><span class="lg">${label}</span><span class="sm">${short || label}</span></a>`).join("")}</div>`;
+  .map(([k, label, path, short]) => `<a href="${ROOT}${path}"${k == "fantasy" ? " data-fantasy" : ""} class="${k == here ? "on" : ""}"${k == here ? ' aria-current="page"' : ""}><span class="lg">${label}</span><span class="sm">${short || label}</span></a>`).join("")}</div>`;
 document.body.prepend(bar);
 /* "Want to host a stop?" strip above the menu on the public pages. × hides it for 3 days on this device. */
-const HB_KEY = "rfHostBarHidden", PUBLIC = ["home", "live", "series", "fantasy", "ringer", "nextgen", "archers"];
+const HB_KEY = "rfHostBarHidden", PUBLIC = ["live", "series", "fantasy", "ringer", "nextgen", "archers"]; /* the home page has its own host box */
 let hostbar = null;
 if (PUBLIC.includes(here)) {
   let hidden = false; try { hidden = Date.now() < +(localStorage.getItem(HB_KEY) || 0); } catch {}
@@ -75,3 +84,37 @@ addEventListener("rfcommish", commish); addEventListener("storage", commish);
 const hide = () => { const bb = document.body.classList.contains("bb"); bar.hidden = bb; if (hostbar) hostbar.hidden = bb || (here == "series" && location.hash == "#host"); };
 addEventListener("hashchange", hide);
 new MutationObserver(hide).observe(document.body, { attributes: true, attributeFilter: ["class"] }); hide();
+
+/* ---- Ringer Fantasy on/off ----
+   Off until the setting says it's on, so nothing flashes while it loads.
+   The last answer is remembered on this device for the next page. */
+const FZ_KEY = "rfFantasyOn";
+const isCm = () => { try { return localStorage.getItem("rfCommish") == "1"; } catch { return false; } };
+function fantasy(on) {
+  document.documentElement.classList.toggle("nofantasy", !on);
+  if (here != "fantasy") return;
+  let cover = document.querySelector(".fzoff"), note = document.querySelector(".fzbar");
+  const block = !on && !isCm();
+  if (block && !cover) {
+    cover = document.createElement("div"); cover.className = "fzoff"; cover.setAttribute("role", "dialog"); cover.setAttribute("aria-label", "Ringer Fantasy");
+    cover.innerHTML = `<div><h2>Ringer Fantasy is taking a break</h2><p>It'll be back for a future event. In the meantime, The Ringer Series is on.</p><a href="${ROOT}series/">Go to The Ringer Series →</a></div>`;
+    document.body.appendChild(cover); document.documentElement.style.overflow = "hidden";
+  } else if (!block && cover) { cover.remove(); document.documentElement.style.overflow = ""; }
+  if (!on && !block && !note) { note = document.createElement("div"); note.className = "fzbar"; note.textContent = "Ringer Fantasy is turned off. Only commissioners can see this page; everyone else sees a “taking a break” note."; bar.after(note); }
+  else if (on && note) note.remove();
+}
+let fzOn = false; try { fzOn = localStorage.getItem(FZ_KEY) == "1"; } catch {}
+fantasy(fzOn);
+(async () => {
+  try {
+    const fc = (window.RINGER_CONFIG || {}).firebaseConfig || {};
+    const pid = fc.projectId || "ringer-fantasy";
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(pid)}/databases/(default)/documents/eventInfo/site${fc.apiKey && !/PASTE/.test(fc.apiKey) ? "?key=" + encodeURIComponent(fc.apiKey) : ""}`, { cache: "no-store" });
+    const j = r.ok ? await r.json() : r.status == 404 ? {} : null;
+    if (!j) return;
+    fzOn = !!(j.fields && j.fields.fantasy && j.fields.fantasy.booleanValue);
+    try { localStorage.setItem(FZ_KEY, fzOn ? "1" : "0"); } catch {}
+    fantasy(fzOn);
+  } catch {}
+})();
+addEventListener("rfcommish", () => fantasy(fzOn));
