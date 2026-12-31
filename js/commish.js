@@ -218,7 +218,7 @@ function sideNav(cur) {
   const site = `<details class="msitebox" id="msite"${siteOpen ? " open" : ""}><summary class="msite">Whole site</summary><div class="msitein">
     <div class="mg sm"><div class="mh">Ringer Series</div>${st("stops", "Stops and standings")}${st("requests", "Host requests", n)}${st("agreements", "Host agreements")}</div>
     <div class="mg sm"><div class="mh">Archers</div>${st("accounts", "Archer accounts", na)}${st("photos", "Archer photos")}${sec("clubs", "Clubs")}</div>
-    <div class="mg sm"><div class="mh">Website</div>${item("events", "all", "All tournaments", "", section == "events" && tab == "all" && !form)}${sec("rules", "Rules")}${sec("contact", "Contact us messages", nc)}${isOwner ? sec("admins", "Commissioners") : ""}</div></div></details>`;
+    <div class="mg sm"><div class="mh">Website</div>${item("fantasysw", "fantasysw", "Ringer Fantasy", SF.loaded() ? (SF.isOn() ? "On" : "Off") : "", section == "fantasysw")}${sec("rules", "Rules")}${sec("contact", "Contact us messages", nc)}${isOwner ? sec("admins", "Commissioners") : ""}</div></div></details>`;
   return `<nav class="cmnav" aria-label="Ring Leaders menu">${picker}${evg}${site}</nav>`;
 }
 
@@ -526,7 +526,7 @@ function render(force) {
   pending = false;
   if (mode == "loading") { el.innerHTML = `<p class="meta">Loading…</p>`; return; }
   if (!isAdmin) { el.innerHTML = signInView(); return; }
-  const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "contact" ? CT.view() : section == "clubs" ? CL.view() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
+  const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "contact" ? CT.view() : section == "clubs" ? CL.view() : section == "fantasysw" ? (SF.view() || `<section class="cmcard"><p class="meta">The Ringer Fantasy switch needs the live database, so it doesn't work in practice mode.</p></section>`) : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail|clq)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
   el.innerHTML = topNav() + `<div class="cmlay">${sideNav(current())}<div class="cmmain">${rulesNote()}${body}</div></div>`;
@@ -706,7 +706,7 @@ async function act(a, b) {
 }
 
 /* Links like /commish/#e:ringer-2027/fantasy open that event's tab */
-{ const m = /^#go\/(\w+)$/.exec(location.hash); if (m) { if (m[1] == "all") { section = "events"; tab = "all"; } else if (["rules", "contact", "clubs", "admins", "events"].includes(m[1])) section = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
+{ const m = /^#go\/(\w+)$/.exec(location.hash); if (m) { if (m[1] == "all") { section = "events"; tab = "all"; } else if (["rules", "contact", "clubs", "admins", "events", "fantasysw"].includes(m[1])) section = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
 if (location.hash == "#legacy") { pick = "legacy"; section = "events"; history.replaceState(null, "", location.pathname); }
 { const m = /^#series(?:\/(\w+))?$/.exec(location.hash); if (m) { section = "series"; if (STABS.some(t => t[0] == m[1])) stab = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
 { const m = /^#(e|s):([^/]+)(?:\/(\w+))?$/.exec(decodeURIComponent(location.hash)); if (m) { pick = m[1] + ":" + m[2]; section = "events"; if (m[3]) tab = m[3]; remember(); history.replaceState(null, "", location.pathname); } }

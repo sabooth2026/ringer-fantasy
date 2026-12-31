@@ -34,5 +34,5 @@ export function createSiteAdmin(dep) {
     } catch (e) { err = e && e.code == "permission-denied" ? "The database refused the change." : "Couldn't save. Try again."; }
     busy = false; dep.rerender(true); return true;
   }
-  return { watch, view, act };
+  return { watch, view, act, isOn: () => fantasy, loaded: () => loaded };
 }
