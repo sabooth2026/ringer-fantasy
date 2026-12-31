@@ -219,10 +219,7 @@ function boardView(div) {
       <td class="n hidem">${a.xs}</td><td class="n tot">${a.total}</td></tr>`;
   };
   const table = L => `<table><thead><tr><th>#</th><th>Archer</th><th>Scores (best ${N} count)</th><th class="n hidem">7s</th><th class="n">Total</th></tr></thead><tbody>${L.map(row).join("")}</tbody></table>`;
-  return `<div class="hero"><div><span class="meta">Stops</span><b>${S.length}</b></div><div><span class="meta">Finished</span><b>${done}</b></div>
-      <div><span class="meta">Next stop</span><b>${next ? esc(fmt(next.date, { month: "short", day: "numeric" })) : "TBA"}</b>${next ? `<span class="meta">${esc(next.name)}${place(next) ? " · " + esc(place(next)) : ""}</span>` : ""}</div>
-      <div><span class="meta">Format</span><b>Best ${N}</b><span class="meta">scores count · ${ROUND || 60} arrows</span></div></div>
-    <h2>${esc(DIVISIONS[div].name)}</h2>
+  return `<h2>${esc(DIVISIONS[div].name)}</h2>
     <div class="divpick">${pick("ADULT", shown(ADULT_DIVS))}${pick("YOUTH", shown(YOUTH_DIVS))}</div>
     ${!B.full.length && !B.part.length ? `<p class="empty">No scores in ${esc(DIVISIONS[div].name)} yet. Scores appear here as stops finish.</p>`
       : (B.full.length ? table(B.full) : "")
