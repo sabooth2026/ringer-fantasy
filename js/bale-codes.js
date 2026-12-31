@@ -65,7 +65,7 @@ const CSS = `
 .bccard{background:#0b0b0d;border:1px solid #2c2c33;border-radius:14px;padding:12px;display:grid;gap:8px;align-content:start}
 .bccard h4{margin:0;font-size:22px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .bccard h4 code{font-size:15px;letter-spacing:.08em;color:var(--mut)}
-.bccard .qr{background:#fff;border-radius:10px;padding:10px;cursor:zoom-in;border:0;display:block;width:100%}
+.bccard .qr{background:#fff;border-radius:10px;padding:16px;cursor:zoom-in;border:0;display:block;width:100%}
 .bccard .qr img{display:block;width:100%;height:auto;image-rendering:pixelated}
 .bccard .noqr{border:1px dashed #444;border-radius:10px;padding:14px;text-align:center;color:var(--mut);font-size:14px}
 .bccard ul{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px}
@@ -78,7 +78,7 @@ const CSS = `
 #bcscreen .g{flex:1;display:grid;gap:2vmin;margin-top:2vmin;min-height:0}
 #bcscreen .c{background:#fff;color:#000;border-radius:1.6vmin;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.2vmin;min-height:0;min-width:0;cursor:pointer}
 #bcscreen .c .n{font-weight:800;font-size:var(--fs,4vmin);line-height:1.05}
-#bcscreen .c img{flex:1;min-height:0;max-width:100%;object-fit:contain;image-rendering:pixelated;margin:.8vmin 0}
+#bcscreen .c img{flex:1;min-height:0;max-width:100%;object-fit:contain;image-rendering:pixelated;padding:1.6vmin;box-sizing:border-box}
 #bcscreen .c code{font-size:calc(var(--fs,4vmin)*.55);letter-spacing:.1em;font-weight:700}
 #bcscreen .one{flex:1;display:flex;align-items:center;justify-content:center;gap:4vmin;min-height:0}
 #bcscreen .one .c{height:100%;aspect-ratio:3/4;max-width:100%;--fs:9vmin;cursor:default}
