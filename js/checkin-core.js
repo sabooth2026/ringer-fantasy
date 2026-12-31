@@ -7,7 +7,7 @@
    Private: only Ring Leaders and that event's Ring Crew can read or change it.
    The archer list comes from the event's Eyes on Score scoreboard.
    ===================================================================== */
-import { DIVISIONS } from "./events.js";
+import { DIVISIONS, baseDiv } from "./events.js";
 import { fetchEvent as eos2Event } from "./scoring/eos2.js";
 import { fixCase } from "./archive-data.js";
 import { nameKey } from "./series-core.js";
@@ -33,7 +33,7 @@ export function createCheckin(dep) {
     if (!tid || (r && r.busy) || (!force && r && r.list && Date.now() - r.at < 60e3)) return;
     roster[tid] = { ...(r || {}), busy: true };
     try {
-      const ev = await eos2Event({ tournamentId: tid, allowed: ALL_DIVS, cleanName: fixCase });
+      const ev = await eos2Event({ tournamentId: tid, allowed: ALL_DIVS, cleanName: fixCase, genders: true });
       roster[tid] = { at: Date.now(), list: ev.divisions.flatMap(d => d.qualification.map(q => ({ k: nameKey(q.name), name: q.name, code: d.code, time: q.time || "", bale: q.bale || "" }))), err: "" };
     } catch (e) { roster[tid] = { ...(r || {}), at: Date.now(), err: (e && e.message) || "Couldn't load", busy: false }; }
     dep.rerender();
@@ -63,7 +63,7 @@ export function createCheckin(dep) {
   function people(c) {
     const r = roster[c.tid]; if (!r || !r.list) return null;
     const P = {};
-    for (const a of r.list.filter(x => c.divs.includes(x.code)).sort(lineSort)) {
+    for (const a of r.list.filter(x => c.divs.includes(baseDiv(x.code))).sort(lineSort)) {
       const p = P[a.k] = P[a.k] || { k: a.k, name: a.name, codes: [], bales: [], time: a.time, bale: a.bale };
       p.codes.push(a.code); if (a.bale) p.bales.push(a.bale);
     }
@@ -91,7 +91,10 @@ export function createCheckin(dep) {
     let shown = L.filter(a => (F[cf] || F.all)(a) && (!q || a.name.toLowerCase().includes(q) || a.bales.some(b => String(b).toLowerCase() == q)));
     shown = csort == "az" ? shown.sort((a, b) => a.name.localeCompare(b.name)) : shown.sort(lineSort);
     const groups = {}; shown.forEach(a => { const g = csort == "az" ? "" : a.time || "No line time"; (groups[g] = groups[g] || []).push(a); });
-    const tag = cd => `<span class="tag t-${cd}">${esc(DIVISIONS[cd]?.short || cd)}</span>`;
+    /* Division (age class), bow class and Male/Female, e.g. "13U · Bowhunter · Female" */
+    const tag = cd => { const D = DIVISIONS[cd]; if (!D) return `<span class="tag">${esc(cd)}</span>`;
+      const parts = [D.age == "adult" ? "Adult" : D.age, (DIVISIONS[D.bow] || {}).name || D.bow, { M: "Male", W: "Female" }[D.gender] || ""].filter(Boolean);
+      return `<span class="tag t-${esc(baseDiv(cd))}">${esc(parts.join(" · "))}</span>`; };
     const row = a => { const at = C.in[a.k], ow = +C.owe[a.k] || 0, pd = C.paid[a.k];
       return `<li class="${at ? "here" : ""}"><div class="who"><b>${esc(a.name)}</b><span>${a.codes.map(tag).join("")}${a.bales.length ? ` Bale ${a.bales.map(esc).join(", ")}` : ""}</span></div>
         <label class="owe">Owes $<input data-owe="${esc(a.k)}" value="${ow || ""}" inputmode="decimal" placeholder="0" aria-label="${esc(a.name)} owes"></label>

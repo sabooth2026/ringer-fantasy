@@ -15,7 +15,7 @@
    check-in). Only Ring Leaders get the paste box.
    The scan link is always built from the code, on eyesonscore.online.
    ===================================================================== */
-import { DIVISIONS } from "./events.js";
+import { DIVISIONS, baseDiv } from "./events.js";
 
 const LOCAL_BC = "rfBaleCodesLocal";
 const QR_JS = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
@@ -113,7 +113,7 @@ export function createBaleCodes(dep) {
     Object.entries(C).forEach(([n, code]) => add(n).code = String(code));
     const r = dep.checkin && dep.checkin.roster()[c.tid];
     const seen = {};
-    for (const a of (r && r.list || []).filter(x => !c.divs || c.divs.includes(x.code))) {
+    for (const a of (r && r.list || []).filter(x => !c.divs || c.divs.includes(baseDiv(x.code)))) {
       const b = baleOf(a.bale); if (!b) continue;
       const id = b.n + "|" + a.time + "|" + a.k; if (seen[id]) { seen[id].codes.push(a.code); continue; }
       const L = add(b.n).lines, t = a.time || "";
@@ -122,7 +122,8 @@ export function createBaleCodes(dep) {
     return Object.values(B).sort((p, q) => num(p.n, q.n)).map(b => ({ ...b,
       lines: Object.entries(b.lines).sort((p, q) => num(p[0], q[0])).map(([t, xs]) => ({ t, xs: xs.sort((p, q) => p.spot.localeCompare(q.spot) || p.name.localeCompare(q.name)) })) }));
   }
-  const short = cd => (DIVISIONS[cd] && DIVISIONS[cd].short) || cd;
+  const short = cd => { const D = DIVISIONS[cd]; if (!D) return cd;
+    return [D.age == "adult" ? "" : D.age, (DIVISIONS[D.bow] || {}).short || D.bow, { M: "Male", W: "Female" }[D.gender] || ""].filter(Boolean).join(" "); };
   const whoHtml = b => b.lines.map(l => `${b.lines.length > 1 || l.t ? `<div class="ln">${esc(l.t || "No line time")}</div>` : ""}<ul>${l.xs.map(x => `<li><b class="sp">${esc(x.spot)}</b><span>${esc(x.name)} <span class="meta">${x.codes.map(short).map(esc).join(", ")}</span></span></li>`).join("")}</ul>`).join("");
 
   /* c: { key, tid, divs, title, canEdit } */
