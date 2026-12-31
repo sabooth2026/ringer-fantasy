@@ -76,9 +76,12 @@ function pickList() {
   const st = stops.slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || String(a.name || "").localeCompare(String(b.name || ""))).map(s => ({ key: "s:" + s.id, type: "stop", label: s.name || "Unnamed stop", sub: fmtDate(s.date), status: s.status || "upcoming", s }));
   return { tournaments: [...ev, legacy], stops: st };
 }
+/* Texas Ringer tournaments are turned off for now: only Ringer Series stops are picked (tournaments
+   only if there are no stops at all) */
+const TOURNAMENTS_OFF = true;
 function current() {
-  const L = pickList(), all = [...L.tournaments, ...L.stops];
-  return all.find(x => x.key == pick) || all.find(x => x.status == "live") || L.tournaments.find(x => x.type == "event" && x.status != "final") || all[0];
+  const L = pickList(), all = TOURNAMENTS_OFF && L.stops.length ? L.stops : [...L.tournaments, ...L.stops];
+  return all.find(x => x.key == pick) || all.find(x => x.status == "live") || all.find(x => x.status != "final") || all[0];
 }
 
 /* ---------- Firebase / practice mode ---------- */
@@ -206,8 +209,8 @@ function sideNav(cur) {
   const ev = (k, l, n) => item("events", k, l, n, isEv && tab == k);
   const opt = x => `<option value="${esc(x.key)}"${cur && cur.key == x.key ? " selected" : ""}>${esc(x.label)}${x.sub ? " · " + esc(x.sub) : ""}</option>`;
   const picker = `<div class="mg"><label for="evpick" class="mh">Event</label>
-    <select id="evpick">${!cur ? `<option value="">Pick an event</option>` : ""}<optgroup label="Ringer Series stops">${L.stops.map(opt).join("")}</optgroup><optgroup label="Tournaments">${L.tournaments.map(opt).join("")}</optgroup></select>
-    <div class="mrow"><button class="lnk" data-a="stabgo" data-k="stops">+ Add stop</button><button class="lnk" data-a="newevent">+ Add tournament</button></div></div>`;
+    <select id="evpick">${!cur ? `<option value="">Pick an event</option>` : ""}<optgroup label="Ringer Series stops">${L.stops.map(opt).join("")}</optgroup>${TOURNAMENTS_OFF ? "" : `<optgroup label="Tournaments">${L.tournaments.map(opt).join("")}</optgroup>`}</select>
+    <div class="mrow"><button class="lnk" data-a="stabgo" data-k="stops">+ Add stop</button>${TOURNAMENTS_OFF ? "" : `<button class="lnk" data-a="newevent">+ Add tournament</button>`}</div></div>`;
   let evg = "";
   if (cur && cur.type == "legacy") evg = `<div class="mg">${item("events", "archive", "Results and archive", "", isEv && tab != "all")}</div>`;
   else if (cur) evg = `<div class="mg"><div class="mh">1 · Before the event</div>${EVT_BEFORE(cur).map(([k, l, n]) => ev(k, l, n)).join("")}</div>
