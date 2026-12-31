@@ -224,6 +224,12 @@ service cloud.firestore {
     match /eventCheckin/{key} {
       allow read, write: if isCommish() || isHelper(key);
     }
+    // Event updates (delays, line times, awards): everyone can read them on the event pages and TV screens;
+    // commissioners and that event's helpers post them.
+    match /updates/{key} {
+      allow read: if true;
+      allow write: if isCommish() || isHelper(key);
+    }
     // Who the helpers are, by event: commissioners only.
     match /eventStaff/{key} {
       allow read, write: if isCommish();
