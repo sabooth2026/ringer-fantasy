@@ -19,16 +19,16 @@
 .qc b{font-size:28px;font-family:Forum,Georgia,serif;font-weight:400;line-height:1}
 .qc span{font-size:16px;color:#333}
 .qc a{color:#000;font-size:14px;word-break:break-all}
-.row{display:flex;gap:10px;flex-wrap:wrap}
+.abtns{display:flex;gap:10px;flex-wrap:wrap}
 .btn2{font:inherit;font-size:15px;font-weight:600;cursor:pointer;background:#e70000;border:1px solid #e70000;color:#fff;border-radius:10px;padding:8px 16px;min-height:44px}
 .btn2.ghost{background:none;border-color:#555}
-body.full .sitebar,body.full .row,body.full footer{display:none!important}
+body.full .sitebar,body.full .abtns,body.full footer{display:none!important}
 body.full .band{padding:3vh 4vw}
 body.full .qc svg{width:min(100%,62vh)}
 @media print{
   @page{size:letter;margin:.5in}
   body{background:#fff!important;color:#000!important}
-  .sitebar,.row,footer{display:none!important}
+  .sitebar,.abtns,footer{display:none!important}
   .band{padding:0!important}
   .appw .lead{color:#333}
   .qrs{grid-template-columns:1fr 1fr}
@@ -41,11 +41,11 @@ body.full .qc svg{width:min(100%,62vh)}
 <main class="band"><div class="appw">
   <div><div class="k">The Ringer Series</div><h1>Get the EyesonScore Archery app</h1>
     <p class="lead">Scan the code for your phone to score your bale and follow live results.</p></div>
-  <div class="row"><button class="btn2" id="full">📺 Show on screen</button><button class="btn2 ghost" id="prt">🖨 Print</button></div>
+  <div class="abtns"><button class="btn2" id="full">📺 Show on screen</button><button class="btn2 ghost" id="prt">🖨 Print</button></div>
   <div class="qrs" id="qrs"><p class="meta">Loading…</p></div>
 </div></main>
 <script type="module">
-import { APP_QR } from "../js/scorecards.js";
+import { APP_QR } from "../js/app-qr.js";
 const svg = (q, label) => `<svg viewBox="-2 -2 ${q.n + 4} ${q.n + 4}" shape-rendering="crispEdges" role="img" aria-label="QR code: EyesonScore Archery on ${label}"><rect x="-2" y="-2" width="${q.n + 4}" height="${q.n + 4}" fill="#fff"/><path d="${q.d}" fill="#000"/></svg>`;
 const card = (q, head, sub, url) => `<div class="qc">${svg(q, head)}<b>${head}</b><span>${sub}</span><a href="${url}" target="_blank" rel="noopener">${url.replace(/^https:\/\//, "")}</a></div>`;
 document.getElementById("qrs").innerHTML =
