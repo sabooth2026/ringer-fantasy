@@ -214,7 +214,7 @@ function sideNav(cur) {
   let evg = "";
   if (cur && cur.type == "legacy") evg = `<div class="mg">${item("events", "archive", "Results and archive", "", isEv && tab != "all")}</div>`;
   else if (cur) evg = `<div class="mg"><div class="mh">1 · Before the event</div>${EVT_BEFORE(cur).map(([k, l, n]) => ev(k, l, n)).join("")}</div>
-    <div class="mg day"><div class="mh"><span>2 · Event day</span><span class="mn">Ring Crew sees these</span></div>${EVT_DAY.map(([k, l]) => ev(k, l)).join("")}</div>`;
+    <div class="mg day"><div class="mh"><span>2 · Event day</span><span class="mn">Ring Crew sees these</span></div>${EVT_DAY.map(([k, l]) => ev(k, l)).join("")}<a class="mi" href="${ROOT}app/" target="_blank" rel="noopener"><span>App QR codes</span><span class="mn">New tab ↗</span></a></div>`;
   const n = HA.newRequests(), na = ME.newCount(), nc = CT.newCount();
   const st = (k, l, c) => item("series", k, l, c ? String(c) + " new" : "", section == "series" && stab == k);
   const sec = (k, l, c) => item(k, k, l, c ? String(c) + " new" : "", section == k);

@@ -119,7 +119,7 @@ function view() {
   const opt = x => `<option value="${esc(x.key)}"${x.key == cur.key ? " selected" : ""}>${esc(x.label)} · ${esc(fmtDate(x.date))}</option>`;
   if (!PT.some(t => t[0] == ptab)) ptab = "checkin";
   const nav = `<nav class="cmnav" aria-label="Ring Crew menu"><div class="mg"><label for="ckpick" class="mh">${L.length > 1 ? "Your events" : "Your event"}</label><select id="ckpick">${L.map(opt).join("")}</select></div>
-    <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<a class="mi${ptab == k ? " on" : ""}" href="#${encodeURIComponent(cur.key)}/${k}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></a>`).join("")}</div>
+    <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<a class="mi${ptab == k ? " on" : ""}" href="#${encodeURIComponent(cur.key)}/${k}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></a>`).join("")}<a class="mi" href="../app/" target="_blank" rel="noopener"><span>App QR codes</span><span class="mn">New tab ↗</span></a></div>
     <p class="meta" style="margin:0;padding:0 6px">You only see the events you were added to.</p></nav>`;
   return `<div class="cmtop"><div class="cmwho">${who}</div></div>
     <div class="cmlay">${nav}<div class="cmmain"><div class="evh"><div><div class="k">${esc(cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : String(cur.kind || "").toUpperCase())}</div><h2>${esc(cur.label)}</h2><div class="meta">${esc(fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""))}</div></div></div>
