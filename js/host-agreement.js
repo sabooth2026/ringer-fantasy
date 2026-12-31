@@ -1,17 +1,17 @@
 /* =====================================================================
    The Ringer Series host agreement: the starting text, and the helpers the
-   host signing page (host/) and the Commissioner page share.
+   host signing page (host/) and the Ring Leaders page share.
 
    Firestore (rules: firestore-host.rules)
      hostAgreement/v{N}       public: each published version's text; never changed once published
      hostInvites/{token}      one private signing link per stop; the token is the secret in the link
      hostSignatures/{token}   the signed record: the exact text, the stop details, both signatures.
-                              Created once by the host, countersigned once by a commissioner, never deleted.
+                              Created once by the host, countersigned once by a Ring Leader, never deleted.
 
    Text format: ## headings, paragraphs, "- " bullets, "1. " numbered items,
    **bold**, and | tables |. Words in [BRACKETS] that match a stop detail
    below are filled in for each stop; any other [BRACKETS] are blanks the
-   commissioner should fill in before sending.
+   Ring Leader should fill in before sending.
    ===================================================================== */
 
 export const FILL_KEYS = {
@@ -144,7 +144,7 @@ export function fillText(md, fill) {
   /* A stop detail left empty (e.g. no phone) is simply left out, with its comma */
   return String(md || "").replace(/(,\s*)?\[([A-Z][A-Z ]+)\]/g, (m, c, k) => !FILL_KEYS[k] || fill[k] == null ? m : fill[k] ? (c || "") + fill[k] : "");
 }
-/* [BRACKETS] still left after filling: the commissioner should settle these before sending */
+/* [BRACKETS] still left after filling: the Ring Leader should settle these before sending */
 export function blanksIn(md, fill) {
   const t = fill ? fillText(md, fill) : String(md || ""), out = [];
   for (const m of t.matchAll(/\[[^\]\n]{1,80}\]/g)) {
@@ -181,7 +181,7 @@ export function mdToHtml(md) {
   return out.join("\n");
 }
 
-/* Styles for the agreement text and signature block (host page and Commissioner preview) */
+/* Styles for the agreement text and signature block (host page and Ring Leader preview) */
 export const AGREEMENT_CSS = `
 .hadoc{line-height:1.6}.hadoc h2.hah1{font-size:clamp(28px,4vw,38px);margin:0 0 10px}.hadoc h3.hah2{font-size:24px;margin:24px 0 6px}.hadoc h4.hah3{font-size:18px;margin:16px 0 4px}
 .hadoc p{margin:8px 0}.hadoc ul,.hadoc ol{margin:8px 0;padding-left:24px}.hadoc li{margin:4px 0}

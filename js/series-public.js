@@ -1,7 +1,7 @@
 /* =====================================================================
    The Ringer Series: public page (texasringer.live/series/)
    Calendar of stops, a leaderboard per division (best 3 scores count),
-   archer pages and each stop's results. Reads what the Commissioner's
+   archer pages and each stop's results. Reads what the Ring Leader's
    Ringer Series tab saves. Its only write is a host request (#host).
    Pages: #board/BB · #calendar · #host · #stop/<id> · #archer/<division>/<name key>
    ===================================================================== */
@@ -33,7 +33,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const AL = () => withCodes(results, results[ALIAS_DOC]);   /* name merges + automatic joins by Eyes on Score code */
 const key = n => resolveName(n, AL()).k;
 const shown = n => resolveName(n, AL()).name;
-/* Archer clubs: saved ones (first club, or the commissioner's), else what Eyes on Score has now */
+/* Archer clubs: saved ones (first club, or the Ring Leader's), else what Eyes on Score has now */
 let CL = {}; const LIVEC = {};
 const LIVES = {};
 const noteClub = (n, c, st) => { if (c) LIVEC[nameKey(n)] = c; if (st) LIVES[nameKey(n)] = st; };
@@ -43,7 +43,7 @@ const flagOf = (n, big) => flagHtml(stateFor(CL, n, AL(), LIVES), big);
 let stops = [], results = {}, loaded = false, failed = "";
 /* Live stops on the new Eyes on Score server are read straight from Eyes on Score (unofficial until the stop is Final) */
 const liveRes = {};
-/* A stop is live when the commissioner set it Live, or Eyes on Score is scoring it */
+/* A stop is live when the Ring Leader set it Live, or Eyes on Score is scoring it */
 let eosLive = new Set();
 const liveNow = s => s.status == "live" || (s.status != "final" && s.provider == "eos2" && s.tid && eosLive.has(String(s.tid)));
 /* Sign-up counts for upcoming stops, from Eyes on Score */
@@ -107,14 +107,14 @@ async function refreshLive() {
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + HOST_REQ_CSS + TARGETS_CSS + RULES_CSS + CLUB_CSS + `
 .stoph{font-family:Forum,Georgia,serif;font-weight:400;font-size:26px;margin:18px 0 8px}.stops.done .stop{opacity:.82}.dvc{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px;color:#cfcfcf}.dvc b{color:#fff}.dvc .dvl{color:#9a9aa2}`; document.head.appendChild(st); } catch {}
 let FB = null, PH = {}, TG = null, MAIL = "", RULES = DEFAULT_RULES.series;   /* TG: who to order the official targets from */
-/* An archer's photo (uploaded on the Commissioner page); never in youth divisions */
+/* An archer's photo (uploaded on the Ring Leaders page); never in youth divisions */
 const picOf = (div, name) => YOUTH_DIVS.includes(baseDiv(div)) ? youthPhotoFor(PH, name) : photoFor(PH, name);
 const avatar = (src, cls) => src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";   /* { fs, db } once Firebase loads: used to send host requests */
 
 /* ---------- data ---------- */
 async function start() {
   const C = window.RINGER_CONFIG || {}, fc = C.firebaseConfig || {};
-  if (!fc.apiKey || /PASTE/.test(fc.apiKey)) { /* local preview: use what the Commissioner tab saved on this device */
+  if (!fc.apiKey || /PASTE/.test(fc.apiKey)) { /* local preview: use what the Ring Leaders tab saved on this device */
     try { const L = JSON.parse(localStorage.getItem("rfSeriesLocal") || "{}"); stops = L.stops || []; results = L.results || {}; } catch {}
     loaded = true; render(); refreshLive(); return;
   }

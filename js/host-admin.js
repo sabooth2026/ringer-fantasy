@@ -1,5 +1,5 @@
 /* =====================================================================
-   Commissioner page: Ringer Series host agreements.
+   Ring Leaders page: Ringer Series host agreements.
    - Ringer Series section: the agreement text (publish a new version) and
      where every stop's agreement stands.
    - Each stop's 🤝 Host agreement tab: make the stop's private signing link,
@@ -149,7 +149,7 @@ export function createHostAdmin(dep) {
   function mailtoIns(r, token, again) {
     const u = dep.get().user || {}, first = String(r.name || "").split(/\s+/)[0] || "there";
     const body = (again ? `Hi ${first},\n\nJust a reminder: we still need a copy of your certificate of insurance` : `Hi ${first},\n\nThanks for wanting to host a Ringer Series stop${r.club ? " at " + r.club : ""}! We need a copy of your certificate of insurance`)
-      + ` before the stop. You can send it here (a PDF or a clear photo is fine):\n\n${insLinkOf(token)}\n\nThis link is just for you, so please don't share it. Only the Ringer Series commissioners can see what you send.\n\nThanks,\n${u.displayName || "The Ringer Series"}`;
+      + ` before the stop. You can send it here (a PDF or a clear photo is fine):\n\n${insLinkOf(token)}\n\nThis link is just for you, so please don't share it. Only the Ringer Series Ring Leaders can see what you send.\n\nThanks,\n${u.displayName || "The Ringer Series"}`;
     return `mailto:${encodeURIComponent(r.email || "")}?subject=${encodeURIComponent((again ? "Reminder: " : "") + "Certificate of insurance" + (r.club ? " for " + r.club : "") + " · Ringer Series")}&body=${encodeURIComponent(body)}`;
   }
   function reqInsuranceHtml(r) {
@@ -206,7 +206,7 @@ export function createHostAdmin(dep) {
           ${arm == "rq:" + r.id ? `<button class="btn ghost sm" data-a="haarm">Keep it</button><button class="btn danger sm" data-a="hareqdel" data-k="${esc(r.id)}">Yes, delete it</button>` : `<button class="btn ghost sm" data-a="hareqdel" data-k="${esc(r.id)}">Delete</button>`}</div></div>`;
     };
     return `<section class="cmcard"><h3>📬 Host requests${fresh.length ? ` <span class="hs host">${fresh.length} new</span>` : ""}</h3>
-      <p class="meta">From the <a href="${esc(dep.root)}series/#host" target="_blank" rel="noopener">Want to host a stop?</a> form on the Ringer Series page. Only commissioners see these.</p>
+      <p class="meta">From the <a href="${esc(dep.root)}series/#host" target="_blank" rel="noopener">Want to host a stop?</a> form on the Ringer Series page. Only Ring Leaders see these.</p>
       ${L.length ? L.map(one).join("") : `<p class="meta">${reqs.length ? "No new requests." : "No requests yet."}</p>`}
       ${done.length ? `<div class="row"><button class="btn ghost sm" data-a="hareqshow">${showDone ? "Hide handled" : `Show handled (${done.length})`}</button></div>` : ""}</section>`;
   }
@@ -251,7 +251,7 @@ export function createHostAdmin(dep) {
   function csForm(token) {
     const u = dep.get().user || {}, c = cs || (cs = { name: u.displayName || "", title: "", sig: "", agree: false });
     return `<form class="cmf" id="hacs" onsubmit="return false" style="margin-top:8px">
-      <div class="g2"><label>Your full name<input name="name" value="${esc(c.name)}" maxlength="80"></label><label>Your title<input name="title" value="${esc(c.title)}" maxlength="80" placeholder="e.g. Commissioner"></label></div>
+      <div class="g2"><label>Your full name<input name="name" value="${esc(c.name)}" maxlength="80"></label><label>Your title<input name="title" value="${esc(c.title)}" maxlength="80" placeholder="e.g. Ring Leader"></label></div>
       <label class="ck"><input type="checkbox" name="agree"${c.agree ? " checked" : ""}> I agree to this agreement for the Ringer Series, and I'm authorized to sign for it.</label>
       <label style="margin-top:8px">Type your full name to sign<input name="sig" value="${esc(c.sig)}" maxlength="80" autocomplete="off" style="font-family:'Brush Script MT','Segoe Script',cursive;font-size:24px"></label>
       <p class="meta">Signed as ${esc(u.email || "")}.</p>
@@ -261,7 +261,7 @@ export function createHostAdmin(dep) {
 
   function contactForm(P, missing) {
     return `<form class="cmf" id="hact" onsubmit="return false" style="margin-top:6px">
-      <p class="${missing ? "bad" : "meta"}" style="margin:0 0 8px">${missing ? "Who's the host contact for this stop? Their name, email and phone go into the agreement, and the link is emailed to them." : "Host contact for this stop. It's private: only commissioners see it."}</p>
+      <p class="${missing ? "bad" : "meta"}" style="margin:0 0 8px">${missing ? "Who's the host contact for this stop? Their name, email and phone go into the agreement, and the link is emailed to them." : "Host contact for this stop. It's private: only Ring Leaders see it."}</p>
       <div class="g2"><label>Name<input name="hname" value="${esc(P.hname || "")}" maxlength="80"></label><label>Email<input name="hemail" type="email" value="${esc(P.hemail || "")}" maxlength="120"></label><label>Phone (optional)<input name="hphone" type="tel" value="${esc(P.hphone || "")}" maxlength="30"></label></div>
       ${msg.ct ? `<p class="bad">${esc(msg.ct)}</p>` : ""}
       <div class="row" style="margin:0"><button class="btn sm" data-a="hactsave"${busy.ct ? " disabled" : ""}>${busy.ct ? "Saving…" : "Save host contact"}</button>${missing ? "" : `<button class="btn ghost sm" data-a="hacontact">Cancel</button>`}</div></form>`;

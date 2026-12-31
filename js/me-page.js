@@ -1,9 +1,9 @@
 /* =====================================================================
    texasringer.live/me/: My Performance.
    An archer (or a parent) signs in with Google. Archers registered with
-   that email (from the Eyes on Score registration list a commissioner
+   that email (from the Eyes on Score registration list a Ring Leader
    imports) show up automatically; anyone else can request an archer and
-   a commissioner approves it. For each archer: their Ringer Series season
+   a Ring Leader approves it. For each archer: their Ringer Series season
    (rank, best 3, average, 7s, next goal, score by stop, where their points
    come from, end by end, every stop) and their Texas Ringer history.
 
@@ -38,10 +38,10 @@ let stops = [], results = {}, mine = [], pending = [], pick = "", PH = {};
 let detail = {};          /* tid -> { rows } from the stop's Eyes on Score scoreboard (loaded once, cached this session) */
 let hist = null;          /* Texas Ringer / Next Gen archive index */
 let adding = false, q = "", reqNote = "", reqMsg = "", busy = false, reqRel = "";
-let phBusy = false, phMsg = "", phArm = "";   /* the family's own photo uploads (no approval; a commissioner can remove any photo) */
+let phBusy = false, phMsg = "", phArm = "";   /* the family's own photo uploads (no approval; a Ring Leader can remove any photo) */
 try { const st = document.createElement("style"); st.textContent = `.mepic0{display:inline-flex;align-items:center;justify-content:center;background:#1d1d22;color:#fff;font-size:26px;font-family:Forum,Georgia,serif}.mephoto{margin-top:6px;font-size:14px}.mephoto label{cursor:pointer}.mephoto .ok{color:#7be0a0}.mepub{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:14px;cursor:pointer}.mepub input{width:18px;height:18px}.mephoto .bad{color:#ff8a8a}`; document.head.appendChild(st); } catch {}
 /* How the person is connected to an archer they ask to add. Saved at the start of the request's note
-   ("Parent/Guardian · anything else they typed"), so the commissioner sees it with the request. */
+   ("Parent/Guardian · anything else they typed"), so the Ring Leader sees it with the request. */
 const RELS = ["Parent/Guardian", "Friend"];
 try { const st = document.createElement("style"); st.textContent = `.rels{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}.rels button{background:none;border:1px solid #555;color:inherit;border-radius:99px;padding:8px 16px;font:inherit;cursor:pointer}.rels button.on{border-color:var(--red,#e00);background:var(--red,#e00);color:#fff;font-weight:700}.relq{margin:10px 0 0;font-weight:600}`; document.head.appendChild(st); } catch {}
 
@@ -114,7 +114,7 @@ function addView(S) {
   const qq = nameKey(q);
   const hits = qq.length >= 2 ? Object.entries(names).filter(([k, n]) => k.includes(qq) || nameKey(n.name).includes(qq)).slice(0, 12) : [];
   return `<div class="card find" id="addbox"><h3>Add an archer</h3>
-    <p class="meta">Type a name as it shows on the scoreboard. A commissioner approves each request, usually the same day, so only the archer and their family see the details.</p>
+    <p class="meta">Type a name as it shows on the scoreboard. A Ring Leader approves each request, usually the same day, so only the archer and their family see the details.</p>
     <p class="relq">You are the archer's:</p>
     <div class="rels" role="radiogroup" aria-label="Your relationship to the archer">${RELS.map(r => `<button role="radio" aria-checked="${reqRel == r}" class="${reqRel == r ? "on" : ""}" data-a="rel" data-v="${esc(r)}">${esc(r)}</button>`).join("")}</div>
     <label class="meta" style="display:grid;gap:4px;margin:6px 0 12px">How are you connected? <i>(required)</i><input id="menote" value="${esc(reqNote)}" maxlength="150" required aria-required="true" placeholder="e.g. I'm his grandmother and take him to shoots"></label>
@@ -263,11 +263,11 @@ document.addEventListener("click", async e => {
   if (a == "rel") { reqRel = b.dataset.v; reqMsg = ""; render(); return; }
   if (a == "req" && !busy) {
     if (!RELS.includes(reqRel)) { reqMsg = "Choose Parent/Guardian or Friend first."; render(); return; }
-    if (reqNote.trim().length < 3) { reqMsg = "Tell the commissioner how you are connected to this archer."; render(); const n = $("#menote"); if (n) n.focus(); return; }
+    if (reqNote.trim().length < 3) { reqMsg = "Tell the Ring Leader how you are connected to this archer."; render(); const n = $("#menote"); if (n) n.focus(); return; }
     busy = true; reqMsg = ""; render();
     try {
       await fs.addDoc(fs.collection(db, "meRequests"), { uid: user.uid, email: String(user.email).toLowerCase(), name: b.dataset.n, key: b.dataset.k, note: (reqRel + " · " + reqNote.trim()).slice(0, 200), status: "new", at: fs.serverTimestamp() });
-      pending.push({ key: b.dataset.k, name: b.dataset.n }); reqMsg = `Request sent for ${b.dataset.n}. You'll see them here once a commissioner approves it.`;
+      pending.push({ key: b.dataset.k, name: b.dataset.n }); reqMsg = `Request sent for ${b.dataset.n}. You'll see them here once a Ring Leader approves it.`;
     } catch (x) { reqMsg = x && x.code == "permission-denied" ? "The request couldn't be sent. Please try again later." : "Couldn't send the request."; }
     busy = false; render();
   }

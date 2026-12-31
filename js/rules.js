@@ -1,8 +1,8 @@
 /* =====================================================================
    Tournament rules: the Texas Ringer and The Ringer Series each have their
-   own rules, shown on their pages and edited on the Commissioner page.
+   own rules, shown on their pages and edited on the Ring Leaders page.
    Firestore eventInfo/rules-ringer and eventInfo/rules-series: { text, at }
-   (eventInfo: everyone reads, commissioners write). Until a commissioner
+   (eventInfo: everyone reads, Ring Leaders write). Until a Ring Leader
    saves a version, the defaults below are shown.
 
    Writing rules (the same in the editor):
@@ -258,7 +258,7 @@ export function rulesHtml(text, opts = {}) {
   return `<div class="rules">${top.length ? `<div class="rtop">${top.join("")}</div>` : ""}${out.map((s, i) => `<details${i < open || opts.allOpen ? " open" : ""}><summary>${inline(s.title)}</summary><div class="rb">${s.body.join("")}</div></details>`).join("")}</div>`;
 }
 
-/* Live rules: cb(text) now and whenever a commissioner saves */
+/* Live rules: cb(text) now and whenever a Ring Leader saves */
 export function watchRules(fs, db, which, cb) {
   const k = RULE_SETS[which].key;
   return fs.onSnapshot(fs.doc(db, "eventInfo", k), s => cb((s.exists() && String(s.data().text || "").trim()) || DEFAULT_RULES[which]), () => cb(DEFAULT_RULES[which]));
@@ -281,7 +281,7 @@ export async function mountRules(el, which) {
   } catch {}
 }
 
-/* ---------- Commissioner: edit the rules ---------- */
+/* ---------- Ring Leader: edit the rules ---------- */
 export function createRulesAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), esc, toast, rerender } */
   const saved = {}, draft = {}, msg = {};
@@ -313,7 +313,7 @@ export function createRulesAdmin(dep) {
       <p class="meta">${at ? `Last saved ${E(at)}.` : "Showing the original rules. Nothing saved yet."}</p>
       ${preview == w ? `<div style="margin-top:12px">${rulesHtml(t, { allOpen: true })}</div>` : ""}</section>`;
   }
-  /* The Commissioner page's 📜 Rules section: pick which tournament's rules to edit */
+  /* The Ring Leaders page's 📜 Rules section: pick which tournament's rules to edit */
   function viewAll() {
     const bar = `<div class="cmtabs" role="tablist">${Object.entries(RULE_SETS).map(([k, r]) => `<button role="tab" class="${pick == k ? "on" : ""}" aria-selected="${pick == k}" data-a="rupick" data-k="${k}">${dep.esc(r.title.replace(/ rules$/, ""))}</button>`).join("")}</div>`;
     return bar + view(pick);
@@ -330,7 +330,7 @@ export function createRulesAdmin(dep) {
       busy = true; dep.rerender(true);
       const { fs, db } = dep.get();
       try { await fs.setDoc(fs.doc(db, "eventInfo", RULE_SETS[w].key), { text, at: Date.now() }); draft[w] = null; msg[w] = "Saved. The rules are updated on the site."; dep.toast("Rules saved"); }
-      catch (e) { msg[w] = e && e.code == "permission-denied" ? "The database refused. Check that you're signed in as a commissioner." : "Couldn't save. Try again."; }
+      catch (e) { msg[w] = e && e.code == "permission-denied" ? "The database refused. Check that you're signed in as a Ring Leader." : "Couldn't save. Try again."; }
       busy = false; dep.rerender(true); return true;
     }
     return false;

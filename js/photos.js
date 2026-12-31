@@ -1,5 +1,5 @@
 /* =====================================================================
-   Archer photos, uploaded by commissioners on the Commissioner page
+   Archer photos, uploaded by Ring Leaders on the Ring Leaders page
    (Ringer Series tab → 📷 Archer photos).
    Firestore archerPhotos/{name key}: { name, img (small JPEG data URL), at, by }.
    Matched to archers by name, so one photo shows for all of an archer's entries.
@@ -33,7 +33,7 @@ export function loadImage(file) {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That file isn't a photo this browser can open.")); }; i.src = url; });
 }
 
-/* Face finder: the browser's own if it has one, else Google's MediaPipe face detector (loaded once, only on the Commissioner page) */
+/* Face finder: the browser's own if it has one, else Google's MediaPipe face detector (loaded once, only on the Ring Leaders page) */
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 let detP = null;

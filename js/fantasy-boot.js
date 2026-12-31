@@ -3,7 +3,7 @@
    - /fantasy/?league=<id>#...   opens that league
    - /fantasy/#standings etc.     old links: the 2026 league
    - /fantasy/                    the fantasy home page: every league
-   Leagues made on the Commissioner screen are read from Firestore
+   Leagues made on the Ring Leaders screen are read from Firestore
    (leagues/<id>, public); the 2026 league is built into js/leagues.js.
    ===================================================================== */
 import { LEAGUES, CURRENT_LEAGUE, leagueFromDoc } from "./leagues.js";

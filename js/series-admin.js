@@ -1,11 +1,11 @@
 /* =====================================================================
-   The Ringer Series: Commissioner tools
+   The Ringer Series: Ring Leader tools
    Add, edit and remove series stops, and pull each stop's scores.
 
    Firestore layout (rules: see firestore-series.rules)
      series/{seriesId}/stops/{stopId}    public: event details
      series/{seriesId}/results/{stopId}  public: scores pulled from the scoring system
-     seriesPrivate/{stopId}              commissioner only: host contact details
+     seriesPrivate/{stopId}              Ring Leader only: host contact details
    With no Firebase connection (local preview or test mode) everything is
    kept on this device instead.
    ===================================================================== */
@@ -325,7 +325,7 @@ export function createSeriesAdmin(dep) {
     return ok;
   }
   /* Adds Eyes on Score athlete codes to stops saved before codes existed. Runs once per stop on the
-     Commissioner page: reads that stop's scoreboard one time and only adds each archer's code to the
+     Ring Leaders page: reads that stop's scoreboard one time and only adds each archer's code to the
      saved rows (scores are not changed). Marks the stop codes: true so it's never read again. */
   const filling = new Set();
   let fillT = null;
@@ -355,11 +355,11 @@ export function createSeriesAdmin(dep) {
     }
   }
 
-  /* Called when a stop is set to Final (here or on the Commissioner page's Event day) */
+  /* Called when a stop is set to Final (here or on the Ring Leaders page's Event day) */
   const finalize = (stop) => stop && stop.tid ? pull(stop.id, false, true, { ...stop, status: "final" }) : Promise.resolve(false);
 
   /* ---- Auto-pull: every 2 minutes, pulls each Live stop that has a tournament ID ----
-     Runs while the Commissioner screen is open on this device (like the Ringer's auto-pull). */
+     Runs while the Ring Leaders screen is open on this device (like the Ringer's auto-pull). */
   const liveStops = () => stops.filter(s => s.status == "live" && s.tid && s.provider != "eos2");
   const hasOldServer = () => stops.some(s => s.provider == "eos");
   async function autoTick() {

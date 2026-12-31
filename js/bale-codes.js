@@ -1,18 +1,18 @@
 /* =====================================================================
    🎯 Bales: each bale's archers and its Eyes on Score scoring code.
 
-   Used on the Commissioner page (an event's 🎯 Bales tab) and on the
+   Used on the Ring Leaders page (an event's 🎯 Bales tab) and on the
    helpers' page (texasringer.live/checkin/).
 
-   The commissioner pastes the bale list Eyes on Score gives out:
+   The Ring Leader pastes the bale list Eyes on Score gives out:
      Bale 1: T8TB7T · https://www.eyesonscore.online/bale/T8TB7T
    Each bale then gets a card with its QR code, the code, and the archers
    on that bale (from the Eyes on Score scoreboard). The cards print, or
    go full screen so archers can scan them off a TV or tablet.
 
    Saved in eventCheckin/{key}.baleCodes  ({ "1": "T8TB7T", ... }): private,
-   only commissioners and that event's helpers can read it (same rules as
-   check-in). Only commissioners get the paste box.
+   only Ring Leaders and that event's helpers can read it (same rules as
+   check-in). Only Ring Leaders get the paste box.
    The scan link is always built from the code, on eyesonscore.online.
    ===================================================================== */
 import { DIVISIONS } from "./events.js";
@@ -129,12 +129,12 @@ export function createBaleCodes(dep) {
   function view(c) {
     ctx = c; watch(c.key);
     if (c.tid && dep.checkin) { const r = dep.checkin.roster()[c.tid]; if (!r || (!r.list && !r.err) || Date.now() - r.at > 60e3) dep.checkin.loadRoster(c.tid); }
-    if (err[c.key] == "denied") return `<section class="cmcard"><h3>🎯 Bales</h3><p class="bad">You don't have access to this event's bales. Ask the organizer to add your email as a helper.</p></section>`;
+    if (err[c.key] == "denied") return `<section class="cmcard"><h3>🎯 Bales</h3><p class="bad">You don't have access to this event's bales. Ask the organizer to add your email to the Ring Crew.</p></section>`;
     const ready = loadQR(() => dep.rerender(true));
     cards = build(c);
     const C = codes[c.key] || {}, n = Object.keys(C).length;
     const paste = c.canEdit ? `<section class="cmcard bcpaste"><h3>🎯 Bale scoring codes</h3>
-      <p class="meta">Paste the bale list from Eyes on Score, one bale per line, like <code>Bale 1: T8TB7T · https://www.eyesonscore.online/bale/T8TB7T</code>. Saving replaces the list. Only you and this event's helpers can see the codes.</p>
+      <p class="meta">Paste the bale list from Eyes on Score, one bale per line, like <code>Bale 1: T8TB7T · https://www.eyesonscore.online/bale/T8TB7T</code>. Saving replaces the list. Only you and this event's Ring Crew can see the codes.</p>
       <textarea id="bctext" rows="6" placeholder="Bale 1: T8TB7T · https://www.eyesonscore.online/bale/T8TB7T&#10;Bale 2: 8KFRQ2 · https://www.eyesonscore.online/bale/8KFRQ2">${esc(draft)}</textarea>
       <div class="row"><button class="btn" data-bc="save"${busy ? " disabled" : ""}>${busy ? "Saving…" : n ? "Replace bale codes" : "Save bale codes"}</button>
         ${n ? `<span class="meta">${n} bale${n == 1 ? "" : "s"} saved</span><span style="flex:1"></span>${arm ? `<button class="btn ghost sm" data-bc="keep">Keep</button>` : ""}<button class="btn ${arm ? "danger" : "ghost"} sm" data-bc="clear">${arm ? "Yes, clear them" : "Clear codes"}</button>` : ""}</div>
@@ -148,7 +148,7 @@ export function createBaleCodes(dep) {
         ${b.lines.length ? whoHtml(b) : `<p class="meta" style="margin:0">No archers on this bale.</p>`}</div>`).join("")}</div>` : "";
     const any = cards.some(b => b.code);
     return paste + `<section class="cmcard"><h3>🎯 Bales</h3>
-      <p class="meta">Each bale's archers from Eyes on Score${n ? ", with the QR code archers scan to score" : ""}. ${c.canEdit ? "" : "Private: only commissioners and this event's helpers can see the codes. "}</p>
+      <p class="meta">Each bale's archers from Eyes on Score${n ? ", with the QR code archers scan to score" : ""}. ${c.canEdit ? "" : "Private: only Ring Leaders and this event's Ring Crew can see the codes. "}</p>
       ${any ? `<div class="row"><button class="btn" data-bc="screen">📺 Show on screen</button><button class="btn ghost" data-bc="print" data-k="1">🖨 Print, 1 per page</button><button class="btn ghost" data-bc="print" data-k="4">🖨 Print, 4 per page</button></div>` : n ? "" : `<p class="meta">${c.canEdit ? "Paste the bale codes above to get QR codes." : "The organizer hasn't added the bale scoring codes yet."}</p>`}
       ${note ? `<p class="meta">${esc(note)}</p>` : ""}${grid}</section>`;
   }

@@ -1,6 +1,6 @@
 /* =====================================================================
    "Next event" card on /ringer/ and /nextgen/: the live or next
-   tournament of that kind added on the Commissioner page, with Register,
+   tournament of that kind added on the Ring Leaders page, with Register,
    Watch live, the TV big board and the latest update.
    ===================================================================== */
 import { asLiveItem, cleanUpdates, updateKey, when, linkify, LOCAL_EVENTS, LOCAL_UPDATES, localGet } from "./event-registry.js";
@@ -21,7 +21,7 @@ const regLink = s => { try { const u = new URL(String(s.regUrl || "")); return /
 
 export function mountNextEvent(el, kind, emptyHtml) {
   let items = [], updates = {}, sgn = {}, eosLive = new Set(), checked = "";
-  /* also live when Eyes on Score is scoring it (even if the commissioner hasn't set it Live yet) */
+  /* also live when Eyes on Score is scoring it (even if the Ring Leader hasn't set it Live yet) */
   const checkLive = () => { const t = items.filter(e => e.kind == kind && e.status == "upcoming" && e.tid).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 4).map(e => e.tid);
     if (!t.length || t.join() == checked) return; checked = t.join(); liveTournaments(t).then(s => { eosLive = s; render(); }).catch(() => {}); };
   setInterval(() => { checked = ""; checkLive(); }, 120e3);

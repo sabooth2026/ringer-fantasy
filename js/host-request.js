@@ -1,8 +1,8 @@
 /* =====================================================================
    "Want to host a stop?" on the Ringer Series page (series/#host).
    Anyone can send a request; it's saved to Firestore hostRequests/{auto id},
-   which only commissioners can read (rules: firestore-host.rules). The
-   Commissioner page lists them on the Ringer Series tab.
+   which only Ring Leaders can read (rules: firestore-host.rules). The
+   Ring Leaders page lists them on the Ringer Series tab.
    ===================================================================== */
 import { targetsBox } from "./targets.js";
 import { sendMail } from "./mail.js";
@@ -116,7 +116,7 @@ export function initHostRequest(dep) {
 notes: t(d.notes), status: "new", at: c.fs.serverTimestamp() };
     busy = true; dep.rerender();
     try { await c.fs.addDoc(c.fs.collection(c.db, "hostRequests"), rec); sent = rec; draft = { kind: "host" }; err = ""; scrollTo(0, 0);
-      const mail = dep.getMail && dep.getMail(); if (mail) { const { at, status, ...request } = rec; sendMail(mail, "hostRequest", { request }); }   /* alert the commissioner */ }
+      const mail = dep.getMail && dep.getMail(); if (mail) { const { at, status, ...request } = rec; sendMail(mail, "hostRequest", { request }); }   /* alert the Ring Leader */ }
     catch (x) { err = x && x.code == "permission-denied" ? "Sorry, your request couldn't be sent. Please try again later." : "Couldn't send. Check your connection and try again."; }
     busy = false; dep.rerender();
   });

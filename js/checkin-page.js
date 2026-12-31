@@ -1,9 +1,9 @@
 /* =====================================================================
    texasringer.live/checkin/: the page for event helpers.
-   A helper signs in with Google using the email a commissioner added on the
+   A helper signs in with Google using the email a Ring Leader added on the
    event's Check-in tab, and sees only those events. For each one they can
    check archers in, see bales, print scorecards and post updates.
-   Commissioners see every event here too.
+   Ring Leaders see every event here too.
    ===================================================================== */
 import { SERIES, divisionCSS } from "./events.js";
 import { EVENT_KINDS, LOCAL_EVENTS, LOCAL_UPDATES, MAX_UPDATES, UPDATE_LEN, cleanUpdates, when, linkify, localGet } from "./event-registry.js";
@@ -26,13 +26,13 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 let fs = null, fa = null, db = null, auth = null, mode = "loading";
 let user = null, isCommish = false, keys = null, events = [], stops = [], checking = false, authErr = "";
 let updates = {}, infos = {}, lines = {}, ptab = "checkin", upDraft = "", item = { date: "", time: "", what: "" }, busy = {}, msg = {}, arm = null;
-/* The helper's menu: event-day pages only (the schedule is set by commissioners) */
+/* The helper's menu: event-day pages only (the schedule is set by Ring Leaders) */
 const PT = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["updates", "Post updates"]];
 let pick = (() => { try { return localStorage.getItem("rfCheckinPick") || "" } catch { return "" } })();
 
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
-const errText = e => e && e.code == "permission-denied" ? "You don't have access to change this event's check-in. Ask a commissioner to add your email as a helper." : "Couldn't save: " + ((e && e.message) || e);
+const errText = e => e && e.code == "permission-denied" ? "You don't have access to change this event's check-in. Ask a Ring Leader to add your email to the Ring Crew." : "Couldn't save: " + ((e && e.message) || e);
 const CI = createCheckin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText, rerender: f => render(f) });
 const BC = createBaleCodes({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText, rerender: f => render(f), checkin: CI });
 
@@ -81,7 +81,7 @@ async function access() {
 }
 
 let pending = false;
-/* 🖨 Scorecards: the same tool as the Commissioner page (js/scorecards.js) */
+/* 🖨 Scorecards: the same tool as the Ring Leaders page (js/scorecards.js) */
 initScorecards(force => render(force));
 
 function render(force) {
@@ -111,18 +111,18 @@ function view() {
   if (checking && keys == null && !isCommish) return `<div class="cmcard narrow"><p class="meta">Finding your events…</p></div>`;
   const L = mine();
   const who = mode == "local" ? "Practice mode: saved in this browser only" : `${esc(user.email)} · <button class="lnk" data-a="signout">Sign out</button>`;
-  if (!L.length) return `<div class="cmcard narrow"><h2>No events yet</h2><p>You're signed in as <b>${esc(user ? user.email : "")}</b>, but you haven't been added as a check-in helper for any event.</p><p class="meta">Ask the event organizer to add this email on the event's Check-in tab, then refresh this page.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
+  if (!L.length) return `<div class="cmcard narrow"><h2>No events yet</h2><p>You're signed in as <b>${esc(user ? user.email : "")}</b>, but you haven't been added to the Ring Crew for any event.</p><p class="meta">Ask the event organizer to add this email on the event's Check-in tab, then refresh this page.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
   const cur = L.find(x => x.key == pick) || L[0];
   const pills = { live: "Live", upcoming: "Upcoming", final: "Final" };
   const opt = x => `<option value="${esc(x.key)}"${x.key == cur.key ? " selected" : ""}>${esc(x.label)} · ${esc(fmtDate(x.date))}</option>`;
   if (!PT.some(t => t[0] == ptab)) ptab = "checkin";
-  const nav = `<nav class="cmnav" aria-label="Helper menu"><div class="mg"><label for="ckpick" class="mh">${L.length > 1 ? "Your events" : "Your event"}</label><select id="ckpick">${L.map(opt).join("")}</select></div>
+  const nav = `<nav class="cmnav" aria-label="Ring Crew menu"><div class="mg"><label for="ckpick" class="mh">${L.length > 1 ? "Your events" : "Your event"}</label><select id="ckpick">${L.map(opt).join("")}</select></div>
     <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<button class="mi${ptab == k ? " on" : ""}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></button>`).join("")}</div>
     <p class="meta" style="margin:0;padding:0 6px">You only see the events you were added to.</p></nav>`;
   return `<div class="cmtop"><div class="cmwho">${who}</div></div>
     <div class="cmlay">${nav}<div class="cmmain"><div class="evh"><div><div class="k">${esc(cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : String(cur.kind || "").toUpperCase())}</div><h2>${esc(cur.label)}</h2><div class="meta">${esc(fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""))}</div></div></div>
     ${ptab == "bales" ? BC.view({ key: cur.key, tid: cur.tid, divs: cur.divs, title: cur.label, canEdit: isCommish }) : ptab == "updates" ? updatesView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, tid: cur.tid, title: cur.label,
-      date: fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""), kicker: cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : "TEXAS RINGER" }) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
+      date: fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""), kicker: cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : "TEXAS RINGER" }) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're on the Ring Crew for this event. ",
       noTid: `<p class="meta">This event isn't linked to Eyes on Score yet, so there's no archer list. Ask the organizer to link it.</p>`,
       deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}</div></div>`;
 }
@@ -151,7 +151,7 @@ function daysOf(cur) {
 }
 async function saveItems(key, items) {
   if (mode == "local") { const I = localGet(LOCAL_INFO); I[key] = { ...(I[key] || {}), items, at: Date.now() }; lset(LOCAL_INFO, I); infos[key] = cleanInfo(I[key]); return; }
-  /* only the schedule items change; payouts and sponsors stay as the commissioner set them */
+  /* only the schedule items change; payouts and sponsors stay as the Ring Leader set them */
   await fs.setDoc(fs.doc(db, "eventInfo", key), { items, at: Date.now() }, { merge: true });
 }
 function scheduleView(cur) {

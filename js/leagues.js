@@ -33,7 +33,7 @@ export const LEAGUES = {
     data: "legacy",                /* 2026 data stays where it is (teams/, league/*, posts/, reacts/) */
     photos: true,
   },
-  /* Next leagues are added from the Commissioner screen (coming in a later step), e.g.
+  /* Next leagues are added from the Ring Leaders screen (coming in a later step), e.g.
   "nextgen-2027": { name: "2027 Next Gen Fantasy", event: "nextgen-2027", kind: "nextgen",
                     lockAt: "", team: TEAM_TEMPLATES.nextgen, captain: 1.5, scoring: RINGER_SCORING,
                     roster: { source: "eos" }, data: "league", photos: false }, */
@@ -50,7 +50,7 @@ export const KIND_DIVISIONS = {
   nextgen: ["FC13", "BH13", "RC13", "BB13", "FC17", "BH17", "RC17", "BB17"],
 };
 
-/* A league saved from the Commissioner screen (Firestore leagues/<id>) -> settings the app uses.
+/* A league saved from the Ring Leaders screen (Firestore leagues/<id>) -> settings the app uses.
    The saved document holds:
    { name, kind, status: "draft"|"open"|"final", lockAt (timestamp), teamSize, team: [...slots], captain,
      prizes: {1,2,3}, photos, event: { name, season, start, end, divisions: [...], provider: "eos2", tournamentId } } */

@@ -1,9 +1,9 @@
 /* =====================================================================
    texasringer.live/insurance/#<token>: a host sends the Ringer Series a
-   copy of their insurance certificate. A commissioner makes the private
-   link on the host request (Commissioner page → Host requests) and emails it.
+   copy of their insurance certificate. A Ring Leader makes the private
+   link on the host request (Ring Leaders page → Host requests) and emails it.
    No sign-in: the database only takes a file for a real link. The host
-   can send a new file later, which replaces the old one. Only commissioners
+   can send a new file later, which replaces the old one. Only Ring Leaders
    can open the file.
    ===================================================================== */
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -51,7 +51,7 @@ function render() {
         ${err ? `<p class="bad" style="margin-top:10px">${esc(err)}</p>` : ""}
         <div class="row"><button class="btn" data-a="send"${busy ? " disabled" : ""}>${busy ? "Sending…" : meta ? "Send the new certificate" : "Send my certificate"}</button></div>
       </form>
-      <p class="meta" style="margin-top:10px">Only the Ringer Series commissioners can see what you send. This link is just for you, so please don't share it.</p>
+      <p class="meta" style="margin-top:10px">Only the Ringer Series Ring Leaders can see what you send. This link is just for you, so please don't share it.</p>
     </section>`;
 }
 

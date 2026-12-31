@@ -7,7 +7,7 @@
 import { EVENTS, DIVISIONS, divisionCSS } from "./events.js";
 import { archiveList, loadEvent, loadAll, records, fixCase, nameKey, groupInfo } from "./archive-data.js";
 import { onClubs, clubFor, clubHtml, stateFor, flagHtml } from "./clubs.js";
-/* Archer clubs (saved on the Commissioner page), shown in red next to names */
+/* Archer clubs (saved on the Ring Leaders page), shown in red next to names */
 let CLM = {};
 const clubOf = e => clubFor(CLM, e.name, null, { [nameKey(e.name)]: e.club || "" });
 const flagOf = e => flagHtml(stateFor(CLM, e.name, null, { [nameKey(e.name)]: e.state || "" }));

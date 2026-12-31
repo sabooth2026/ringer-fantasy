@@ -1,5 +1,5 @@
 /* =====================================================================
-   Custom scorecards (Commissioner → an event → 🖨 Scorecards)
+   Custom scorecards (Ring Leader → an event → 🖨 Scorecards)
 
    Upload the scorecard PDF that Eyes on Score prints for a line. This
    reads every page in the browser (no upload anywhere): archer, bale,
@@ -262,7 +262,7 @@ async function printCards(cards, ev, sponsor) {
   setTimeout(() => print(), 60);
 }
 
-/* ---------------- the Commissioner tab ---------------- */
+/* ---------------- the Ring Leaders tab ---------------- */
 
 const S = { key: "", cards: null, file: "", err: "", busy: false, msg: "" };
 let rerender = () => {};

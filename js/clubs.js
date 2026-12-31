@@ -1,11 +1,11 @@
 /* =====================================================================
    Archer clubs (the team or club an archer shoots for)
    Saved in eventInfo/archer-clubs = { clubs: { <name key>: { c, n, s, at } } }
-     c: the club ("" = the commissioner chose no club)   n: the archer's name as shown
-     s: "eos" (the first club they entered in Eyes on Score) or "cm" (set by a commissioner)
+     c: the club ("" = the Ring Leader chose no club)   n: the archer's name as shown
+     s: "eos" (the first club they entered in Eyes on Score) or "cm" (set by a Ring Leader)
    The first club an archer enters in Eyes on Score is saved and stays, even if they enter
-   a different one later. A commissioner can add or change any archer's club, and that wins.
-   Saving needs a commissioner, so it happens from the Commissioner page. Until a club is
+   a different one later. A Ring Leader can add or change any archer's club, and that wins.
+   Saving needs a Ring Leader, so it happens from the Ring Leaders page. Until a club is
    saved, public pages show the one Eyes on Score has right now.
    ===================================================================== */
 import { nameKey, canonKey } from "./series-core.js";
@@ -23,7 +23,7 @@ export const CLUB_CSS = `.club{color:#ff6b6b;font-size:.82em;font-weight:500;mar
 let cssDone = false;
 export function addClubCss() { if (cssDone) return; cssDone = true; try { const st = document.createElement("style"); st.textContent = CLUB_CSS; document.head.appendChild(st); } catch {} }
 
-/* The club to show for an archer: saved first (commissioner's or the first one), then what Eyes on Score has now */
+/* The club to show for an archer: saved first (Ring Leader's or the first one), then what Eyes on Score has now */
 export function clubFor(map, name, al, live) {
   const k = nameKey(name); if (!k) return "";
   const ck = al ? canonKey(k, al) : k, M = map || {}, L = live || {};
@@ -37,7 +37,7 @@ export const STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansa
 const STATE_BY_NAME = Object.fromEntries(Object.entries(STATES).map(([c, n]) => [n.toUpperCase(), c]));
 export const cleanState = s => { const v = String(s ?? "").trim().toUpperCase().replace(/\./g, ""); if (STATES[v]) return v;
   if (STATE_BY_NAME[v]) return STATE_BY_NAME[v]; const m = v.match(/^([A-Z]{2})\b/); return m && STATES[m[1]] ? m[1] : STATE_BY_NAME[v.replace(/^[A-Z]{2}\s*[-–·]\s*/, "")] || ""; };
-/* The state saved for an archer (set by a commissioner for now; later from Eyes on Score too) */
+/* The state saved for an archer (set by a Ring Leader for now; later from Eyes on Score too) */
 export function stateFor(map, name, al, live) {
   const k = nameKey(name); if (!k) return "";
   const ck = al ? canonKey(k, al) : k, M = map || {}, L = live || {};
@@ -93,7 +93,7 @@ export async function scoreboardClubs(tid) {
   return out;
 }
 
-/* ---------- Commissioner: 🏹 Clubs ---------- */
+/* ---------- Ring Leader: 🏹 Clubs ---------- */
 export function createClubsAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), tids: () => [tid, …] oldest first, esc, toast, rerender } */
   const E = dep.esc;

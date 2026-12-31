@@ -1,10 +1,10 @@
 /* =====================================================================
-   Check-in for one event: used on the Commissioner page's Check-in tab
+   Check-in for one event: used on the Ring Leaders page's Check-in tab
    and on the helpers' page (texasringer.live/checkin/).
 
    Firestore: eventCheckin/{key}   key: "e-<event id>" or "s-<series stop id>"
      { in: { <name key>: time checked in }, owe: { <name key>: dollars }, paid: { <name key>: time }, at }
-   Private: only commissioners and that event's check-in helpers can read or change it.
+   Private: only Ring Leaders and that event's Ring Crew can read or change it.
    The archer list comes from the event's Eyes on Score scoreboard.
    ===================================================================== */
 import { DIVISIONS } from "./events.js";

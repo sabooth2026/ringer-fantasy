@@ -1,6 +1,6 @@
 /* =====================================================================
    Event info for a tournament or series stop: schedule, payouts, sponsors.
-   Saved by the Commissioner page's Event info tab; shown on the event's
+   Saved by the Ring Leaders page's Event info tab; shown on the event's
    live page.
 
    Firestore: eventInfo/{key}   key: "e-<event id>" or "s-<series stop id>"

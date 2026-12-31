@@ -1,6 +1,6 @@
 /* =====================================================================
-   Tournaments added on the Commissioner page (Texas Ringer, Next Gen),
-   and the updates the commissioner posts for any event or series stop.
+   Tournaments added on the Ring Leaders page (Texas Ringer, Next Gen),
+   and the updates the Ring Leader posts for any event or series stop.
 
    Firestore:
      events/{id}    { name, kind: "ringer"|"nextgen", start, end, venue, city, state,
@@ -19,7 +19,7 @@ export const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
 export const LOCAL_EVENTS = "rfEventsLocal", LOCAL_UPDATES = "rfUpdatesLocal";
 export const MAX_UPDATES = 60, UPDATE_LEN = 280;
 
-/* Bale assignments stay hidden until the commissioner shows them, or the event goes Live */
+/* Bale assignments stay hidden until the Ring Leader shows them, or the event goes Live */
 export const balesShown = s => !!s && (s.showBales === true || s.status == "live" || s.status == "final");
 
 export const updateKey = (type, id) => (type == "stop" ? "s-" : "e-") + id;

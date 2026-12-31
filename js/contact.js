@@ -2,14 +2,14 @@
    Contact us: the people behind the Texas Ringer, Next Gen and The Ringer
    Series, with a photo, a few words about each and how to reach them.
    Firestore eventInfo/contact-us: { intro, people: [{ name, role, email,
-   phone, about, img }], at } (eventInfo: everyone reads, commissioners
-   write). Edited on the Commissioner page (📇 Contact us).
+   phone, about, img }], at } (eventInfo: everyone reads, Ring Leaders
+   write). Edited on the Ring Leaders page (📇 Contact us).
    ===================================================================== */
 import { loadImage, autoCrop, renderCrop } from "./photos.js";
 
 export const CONTACT_KEY = "contact-us";
 /* Mailing list sign-ups: Firestore mailingList/{email} { name, email, at }. Anyone can add themselves;
-   only commissioners can read, download or remove (see firestore-mailing.rules). */
+   only Ring Leaders can read, download or remove (see firestore-mailing.rules). */
 export const MAIL_COLL = "mailingList";
 export const DEFAULT_CONTACT = {
   intro: "Questions about the Texas Ringer, Texas Ringer Next Gen or The Ringer Series? Want to host a stop or sponsor an event? Reach out. We're happy to help.",
@@ -98,7 +98,7 @@ export async function mountContact(el, joinEl) {
   } catch {}
 }
 
-/* ---------- Commissioner: edit the Contact page ---------- */
+/* ---------- Ring Leader: edit the Contact page ---------- */
 export function createContactAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), esc, toast, rerender } */
   let saved = null, draft = null, msg = "", busy = false, armDel = -1, photoBusy = -1;
@@ -191,7 +191,7 @@ export function createContactAdmin(dep) {
       busy = true; dep.rerender(true);
       const { fs, db } = dep.get();
       try { await fs.setDoc(fs.doc(db, "eventInfo", CONTACT_KEY), { intro: String(d.intro || "").trim(), people: d.people, at: Date.now() }); draft = null; msg = "Saved. The contact page is updated."; dep.toast("Contact page saved"); }
-      catch (e) { msg = e && e.code == "permission-denied" ? "The database refused. Check that you're signed in as a commissioner." : "Couldn't save. The photos may be too large; try again."; }
+      catch (e) { msg = e && e.code == "permission-denied" ? "The database refused. Check that you're signed in as a Ring Leader." : "Couldn't save. The photos may be too large; try again."; }
       busy = false; dep.rerender(true); return true;
     }
     return false;

@@ -111,7 +111,7 @@ export const SEASON_EVENT = { "2026": "ringer-2026", "2025": "ringer-2025" };
 export const eventForSeason = s => EVENTS[SEASON_EVENT[s]] || EVENTS["ringer-2026"];
 
 /* ---- The Ringer Series --------------------------------------------
-   Stops are added from the Commissioner screen and saved in Firestore;
+   Stops are added from the Ring Leaders screen and saved in Firestore;
    these are the season's rules. */
 export const SERIES = {
   "ringer-series-2027": {

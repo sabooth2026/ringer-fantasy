@@ -1,5 +1,5 @@
 /* =====================================================================
-   Commissioner page → Ringer Series → Stops → ✉️ Sending emails.
+   Ring Leaders page → Ringer Series → Stops → ✉️ Sending emails.
    Paste the Google Apps Script web app URL (apps-script/ringer-email.gs),
    save it, and send a test email.
    ===================================================================== */

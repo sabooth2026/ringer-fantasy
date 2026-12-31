@@ -2,10 +2,10 @@
    texasringer.live/live/: every live event in one place.
    Pages:  #                 the hub: live now, coming up, just finished
            #stop/<id>        one event, live: a Ringer Series stop, or a Texas Ringer /
-                             Next Gen tournament added on the Commissioner page
+                             Next Gen tournament added on the Ring Leaders page
            #tv/<id>          that event's big board for a TV
            #bales/<id>       that event's bale board for a TV (two shooting lines at a time)
-   Updates the commissioner posts show on the event page and the big board.
+   Updates the Ring Leader posts show on the event page and the big board.
    Scores are read straight from Eyes on Score in each visitor's browser:
    checked every 15 seconds, plus instant updates over Eyes on Score's
    live connection (Socket.IO) when it's available. Nobody has to refresh.
@@ -27,7 +27,7 @@ const merge = () => { stops = [...rawStops.map(x => ({ ...x, type: "stop" })), .
 const updatesOf = s => updates[updateKey(s.type == "event" ? "event" : "stop", s.id)] || [];
 const lastDay = s => s.end || s.date;
 const infoOf = s => infos[updateKey(s.type == "event" ? "event" : "stop", s.id)] || cleanInfo({});
-/* Schedule, payouts and sponsors the commissioner set on the Event info tab */
+/* Schedule, payouts and sponsors the Ring Leader set on the Event info tab */
 function infoView(s) {
   const I = infoOf(s), tid = s.provider == "eos2" ? s.tid : "";
   if (tid && I.eosTimes && !(tid in lines)) { lines[tid] = null; lineTimes(tid).then(L => { lines[tid] = L || []; render(); }); }
@@ -88,12 +88,12 @@ async function loadBoard(id) {
     /* Ringer Series stops: one score per archer, so a second round at the same stop shows only the better one */
     if (s.type != "event") for (const dv of ev.divisions || []) dv.qualification = bestPerArcher(dv.qualification || [],
       { key: r => resolveName(r.name, aliases).name.toLowerCase(), done: r => r.of && r.shot >= r.of, score: r => +r.run || 0, x: r => +r.x || 0, shot: r => +r.shot || 0, slot: r => r.slot }, { open: true });
-    /* Bale assignments stay off the site until the commissioner shows them (or the event is live) */
+    /* Bale assignments stay off the site until the Ring Leader shows them (or the event is live) */
     if (!balesShown({ ...s, status: isLive(s) ? "live" : s.status })) for (const dv of ev.divisions || []) for (const r of dv.qualification || []) r.bale = "";
     boards[id] = { ev, at: Date.now(), err: "" };
   } catch (e) { boards[id] = { ...(boards[id] || {}), err: (e && e.message) || "Couldn't load scores" }; }
 }
-/* Stops on the old Eyes on Score server: use the scores the Commissioner's auto-pull saved */
+/* Stops on the old Eyes on Score server: use the scores the Ring Leader's auto-pull saved */
 let pulled = {};
 async function fromPulled(s) {
   const r = pulled[s.id]; if (!r) throw new Error("No scores pulled yet for this stop.");
@@ -117,7 +117,7 @@ function liveSocket(tid) {
 /* ---------- views ---------- */
 const route = () => { const p = decodeURIComponent(location.hash.slice(1)).split("/"); return { v: p[0] || "hub", id: p[1], sub: p[2] }; };
 const name = n => resolveName(n, aliases).name;
-/* An archer's club: saved (first club, or the commissioner's), else what Eyes on Score has for them now */
+/* An archer's club: saved (first club, or the Ring Leader's), else what Eyes on Score has for them now */
 let CL = {};
 const clubOf = r => clubFor(CL, r.nm || r.name, aliases, { [nameKey(r.nm || r.name)]: r.club || "" });
 const flagOf = (r, big) => flagHtml(stateFor(CL, r.nm || r.name, aliases, { [nameKey(r.nm || r.name)]: r.state || "" }), big);
@@ -142,7 +142,7 @@ function stopCard(s, live) {
 }
 const tagOf = c => `<span class="tag t-${c}">${esc(DIVISIONS[c]?.short || c)}</span>`;
 
-/* The last Texas Ringer Next Gen before tournaments were added on the Commissioner page. Its results and
+/* The last Texas Ringer Next Gen before tournaments were added on the Ring Leaders page. Its results and
    brackets are on the Next Gen page. It stays under Just finished until a newer Next Gen has finished. */
 const NG_PAST = { name: "2026 Texas Ringer Next Gen", date: "2026-08-29" };
 const ngCard = () => `<a class="card" href="../nextgen/"><div class="ch"><span class="dd">${esc(fmt(NG_PAST.date, { month: "short", day: "numeric", year: "numeric" }))}</span><h3>${esc(NG_PAST.name)}</h3><div class="meta">Texas Ringer Next Gen · full results and brackets</div></div><span class="go">Results and brackets →</span></a>`;
@@ -231,7 +231,7 @@ function stopView(id) {
       <td class="n">${r.x ?? ""}</td><td class="n hidem">${r.six ?? ""}</td><td class="n sc">${r.run ?? 0}${r.paced ? `<small class="pc">pace ${r.pace}</small>` : ""}</td></tr>`; };
   const table = (L, code, showDiv) => `<table class="lt"><thead><tr><th>#</th><th></th><th>Archer</th><th class="hidem">Arrows</th><th class="n">7s</th><th class="n hidem">6s</th><th class="n">Score</th></tr></thead><tbody>${L.map(r => row(r, code || r.code, showDiv)).join("")}</tbody></table>`;
   const d = divs.find(x => x.code == cur);
-  /* Before the event: who's signed up (and their bales once the commissioner shows them), no scoreboard */
+  /* Before the event: who's signed up (and their bales once the Ring Leader shows them), no scoreboard */
   const pre = !live && (s.status || "upcoming") == "upcoming";
   if (pre) {
     const showB = balesShown(s);
@@ -263,10 +263,10 @@ function stopView(id) {
     <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.length}</span></button>`).join("")}</div>
     ${d ? (L => table(L, d.code, false) + (L.some(r => r.shooting) ? `<p class="meta pkey"><i></i>Green rows are still shooting. They're placed where their pace (average so far over the full round) would finish. Pace counts after ${PACE_MIN} arrows.</p>` : ""))(rank(rowsOf(d))) : ""}`}
     ${live || (ev && divs.length) ? infoView(s) : ""}
-    <p class="meta sec">Scores straight from Eyes on Score${s.provider == "eos2" ? "" : " (via the Commissioner's auto-pull)"}. This page updates on its own.</p>`;
+    <p class="meta sec">Scores straight from Eyes on Score${s.provider == "eos2" ? "" : " (via the Ring Leader's auto-pull)"}. This page updates on its own.</p>`;
 }
 
-/* Updates the commissioner posted for this event (newest first) */
+/* Updates the Ring Leader posted for this event (newest first) */
 let upAll = false;
 function updatesView(s) {
   const U = updatesOf(s); if (!U.length) return "";
@@ -276,12 +276,12 @@ function updatesView(s) {
 }
 
 /* Big board: shooting time and bale after the name, short ("Sat 10am · Bale 2A"); just the bale while they're
-   shooting (room for pace); bales only once the commissioner shows them */
+   shooting (room for pace); bales only once the Ring Leader shows them */
 const tvWhere = r => r.shooting && r.bale ? "Bale " + r.bale : [String(r.time || "").replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*day\b/i, "$1"), r.bale ? "Bale " + r.bale : ""].filter(Boolean).join(" · ");
 /* ---------- Bale board: #bales/<id> ----------
    A TV for check-in: every bale with its A/B/C/D archers, two shooting lines side by side. When Eyes on Score
    closes a line (status "complete"), it drops off and the next line moves over. Pages flip if a line has
-   more bales than fit. Hidden until the commissioner turns bale assignments on. */
+   more bales than fit. Hidden until the Ring Leader turns bale assignments on. */
 let balePage = 0, baleTimer = null;
 const baleOf = b => { const m = /^\s*(\d+)\s*([A-Za-z]?)\s*$/.exec(String(b || "")); return m ? { n: +m[1], spot: (m[2] || "").toUpperCase() } : null; };
 function baleView(id) {
@@ -367,7 +367,7 @@ function archerView(id, sid) {
   const chip = v => `<span class="ach${v == "7" ? " a7" : v == "6" ? " a6" : ""}">${esc(v)}</span>`;
   const sh = navigator.canShare ? "Share scorecard" : "Download scorecard";
   /* Photo from Eyes on Score, for adults only: never youth divisions or Next Gen events */
-  /* their photo, uploaded on the Commissioner page (never youth divisions or Next Gen) */
+  /* their photo, uploaded on the Ring Leaders page (never youth divisions or Next Gen) */
   const pic = YOUTH_DIVS.includes(baseDiv(d.code)) || s.kind == "nextgen" ? youthPhotoFor(PH, r.nm) : photoFor(PH, r.nm);
   return `${back}
     <div class="ap">

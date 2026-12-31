@@ -1,7 +1,7 @@
 /* =====================================================================
-   Sending emails through the commissioner's Google Apps Script
+   Sending emails through the Ring Leader's Google Apps Script
    (apps-script/ringer-email.gs, sends from their Gmail).
-   The script's web app URL is saved on the Commissioner page:
+   The script's web app URL is saved on the Ring Leaders page:
    Firestore series/{seriesId}/settings/mail { url }.
    The script decides every recipient; the site only says which email
    to send and passes a link token or form details.

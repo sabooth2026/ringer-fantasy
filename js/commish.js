@@ -1,12 +1,12 @@
 /* =====================================================================
-   texasringer.live/commish/: the Commissioner page.
+   texasringer.live/commish/: the Ring Leaders page.
    Pick an event at the top (a Texas Ringer or Next Gen tournament, or a
    Ringer Series stop), then manage it below. Site-wide sections: the
-   Ringer Series stops and the commissioner list.
+   Ringer Series stops and the Ring Leader list.
 
-   Only commissioners can use it: the owner (first email in config.js
+   Only Ring Leaders can use it: the owner (first email in config.js
    commissionerEmails, or ownerEmail), anyone else listed there, and anyone
-   the owner added on the Commissioners section. The database rules check
+   the owner added on the Ring Leaders section. The database rules check
    the same list, so the page itself is only a convenience.
    ===================================================================== */
 import { EVENTS, SERIES, divisionCSS } from "./events.js";
@@ -155,7 +155,7 @@ async function saveUpdates(key, items) {
   if (mode == "local") { const U = localGet(LOCAL_UPDATES); U[key] = { items }; localSet(LOCAL_UPDATES, U); loadLocal(); return; }
   await fs.setDoc(fs.doc(db, "updates", key), { items, at: Date.now() });
 }
-const errText = e => e && e.code == "permission-denied" ? "The database refused. Check that the new Commissioner rules (events and updates) are published in the Firebase console." : "Couldn't save: " + ((e && e.message) || e);
+const errText = e => e && e.code == "permission-denied" ? "The database refused. Check that the new Ring Leader rules (events and updates) are published in the Firebase console." : "Couldn't save: " + ((e && e.message) || e);
 
 /* ---------- modules shared with the old screen ---------- */
 let SA_ = null, CA_ = null;
@@ -176,16 +176,16 @@ const CA = () => CA_ || (CA_ = createCommishAdmin({ get: () => ({ fs, db, shared
 
 /* ---------- views ---------- */
 function signInView() {
-  if (mode == "error") return `<div class="cmcard"><h2>Commissioner</h2><p class="bad">The page couldn't load: ${esc(authErr)}. Check your connection and refresh.</p></div>`;
-  if (!user) return `<div class="cmcard narrow"><h2>Commissioner sign-in</h2><p class="meta">Sign in with the email you were added as a commissioner with.</p>
+  if (mode == "error") return `<div class="cmcard"><h2>Ring Leader</h2><p class="bad">The page couldn't load: ${esc(authErr)}. Check your connection and refresh.</p></div>`;
+  if (!user) return `<div class="cmcard narrow"><h2>Ring Leader sign-in</h2><p class="meta">Sign in with the email you were added as a Ring Leader with.</p>
     <div class="row"><button class="btn" data-a="google">Sign in with Google</button></div>
     <details class="emd"><summary>Or sign in with email and password</summary>
       <form class="cmf" onsubmit="return false"><label>Email<input id="siem" type="email" autocomplete="email"></label><label>Password<input id="sipw" type="password" autocomplete="current-password"></label>
       <div class="row"><button class="btn ghost" data-a="emailin">Sign in</button></div></form></details>
     ${authErr ? `<p class="bad">${esc(authErr)}</p>` : ""}</div>`;
   if (checking) return `<div class="cmcard narrow"><p class="meta">Checking your access…</p></div>`;
-  return `<div class="cmcard narrow"><h2>Not a commissioner</h2><p>You're signed in as <b>${esc(user.email || "")}</b>${user.emailVerified ? "" : " (email not verified yet)"}, but that email isn't on the commissioner list.</p>
-    <p class="meta">Ask the site owner to add this email on the Commissioner page, or sign in with a different account.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
+  return `<div class="cmcard narrow"><h2>Not a Ring Leader</h2><p>You're signed in as <b>${esc(user.email || "")}</b>${user.emailVerified ? "" : " (email not verified yet)"}, but that email isn't on the Ring Leader list.</p>
+    <p class="meta">Ask the site owner to add this email on the Ring Leaders page, or sign in with a different account.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
 }
 
 function topNav() {
@@ -193,7 +193,7 @@ function topNav() {
 }
 
 /* ---------- the menu on the left: pick an event, then its tabs; the whole-site pages below ---------- */
-const EVT_BEFORE = cur => [["info", "Event info"], ["archers", "Archers"], ...(cur.type == "stop" ? [["host", "Host agreement"]] : []), ...(cur.type == "event" && cur.e.fantasy ? [["fantasy", "Fantasy"]] : []), ["helpers", "Event helpers", "Add who helps"]];
+const EVT_BEFORE = cur => [["info", "Event info"], ["archers", "Archers"], ...(cur.type == "stop" ? [["host", "Host agreement"]] : []), ...(cur.type == "event" && cur.e.fantasy ? [["fantasy", "Fantasy"]] : []), ["helpers", "Ring Crew", "Add who helps"]];
 const EVT_DAY = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["day", "Status and updates"]];
 /* "Whole site" starts open on a computer, closed on a phone (so the event's pages come first) */
 let siteOpen = (() => { try { return innerWidth > 860 || section != "events"; } catch { return true; } })();
@@ -209,7 +209,7 @@ function sideNav(cur) {
   let evg = "";
   if (cur && cur.type == "legacy") evg = `<div class="mg">${item("events", "archive", "Results and archive", "", isEv && tab != "all")}</div>`;
   else if (cur) evg = `<div class="mg"><div class="mh">1 · Before the event</div>${EVT_BEFORE(cur).map(([k, l, n]) => ev(k, l, n)).join("")}</div>
-    <div class="mg day"><div class="mh"><span>2 · Event day</span><span class="mn">Helpers see these</span></div>${EVT_DAY.map(([k, l]) => ev(k, l)).join("")}</div>`;
+    <div class="mg day"><div class="mh"><span>2 · Event day</span><span class="mn">Ring Crew sees these</span></div>${EVT_DAY.map(([k, l]) => ev(k, l)).join("")}</div>`;
   const n = HA.newRequests(), na = ME.newCount(), nc = CT.newCount();
   const st = (k, l, c) => item("series", k, l, c ? String(c) + " new" : "", section == "series" && stab == k);
   const sec = (k, l, c) => item(k, k, l, c ? String(c) + " new" : "", section == k);
@@ -217,7 +217,7 @@ function sideNav(cur) {
     <div class="mg sm"><div class="mh">Ringer Series</div>${st("stops", "Stops and standings")}${st("requests", "Host requests", n)}${st("agreements", "Host agreements")}</div>
     <div class="mg sm"><div class="mh">Archers</div>${st("accounts", "Archer accounts", na)}${st("photos", "Archer photos")}${sec("clubs", "Clubs")}</div>
     <div class="mg sm"><div class="mh">Website</div>${item("events", "all", "All tournaments", "", section == "events" && tab == "all" && !form)}${sec("rules", "Rules")}${sec("contact", "Contact us messages", nc)}${isOwner ? sec("admins", "Commissioners") : ""}</div></div></details>`;
-  return `<nav class="cmnav" aria-label="Commissioner menu">${picker}${evg}${site}</nav>`;
+  return `<nav class="cmnav" aria-label="Ring Leaders menu">${picker}${evg}${site}</nav>`;
 }
 
 function pickerView(cur) {
@@ -418,17 +418,17 @@ async function saveStaff(key, emails, label) {
 }
 function checkinView(cur) {
   const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
-  const R0 = rosterState(cur), list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
+  const R0 = rosterState(cur), list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only Ring Leaders and this event's Ring Crew can see this. ",
     noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}${R0.list ? "" : signupsHtml(cur)}</section>`;
   return list;
 }
 function helpersView(cur) {
   const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
-  return `<section class="cmcard"><h3>👥 Event helpers</h3><p class="meta">Let the host or volunteers help run <b>this event only</b>: check archers in (including who owes money and who paid), see the bales and their scoring codes, print scorecards, and post updates. They can't change anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
-    <div class="row"><input id="stemail" class="srch" type="email" placeholder="helper@gmail.com" aria-label="Helper email"><button class="btn sm" data-a="staffadd">+ Add helper</button>
-      <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy helper link</button></div>
+  return `<section class="cmcard"><h3>👥 Ring Crew</h3><p class="meta">Let the host or volunteers help run <b>this event only</b>: check archers in (including who owes money and who paid), see the bales and their scoring codes, print scorecards, and post updates. They can't change anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
+    <div class="row"><input id="stemail" class="srch" type="email" placeholder="helper@gmail.com" aria-label="Ring Crew email"><button class="btn sm" data-a="staffadd">+ Add to Ring Crew</button>
+      <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy Ring Crew link</button></div>
     ${msg.staff ? `<p class="${msg.staff.bad ? "bad" : "ok"}">${esc(msg.staff.t)}</p>` : ""}
-    ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No helpers yet. Commissioners can always use check-in.</p>`}</section>`;
+    ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No Ring Crew yet. Ring Leaders can always use check-in.</p>`}</section>`;
 }
 
 /* ---------- Fantasy tab ---------- */
@@ -450,7 +450,7 @@ function cardsView(cur) {
 initScorecards(force => render(force));
 
 /* The 2026 Texas Ringer: finished, on the old Eyes on Score server. Read-only: results, standings,
-   prizes (winners' emails show on the Prizes page to a signed-in commissioner) and every player's email. */
+   prizes (winners' emails show on the Prizes page to a signed-in Ring Leader) and every player's email. */
 const L26 = { teams: null, err: "", busy: false };
 async function loadLegacy() {
   if (L26.busy || L26.teams) return; L26.busy = true;
@@ -468,7 +468,7 @@ function legacyView() {
   return `<section class="cmcard"><h3>${esc(LEGACY.name)}</h3>
     <p>Finished Dec 4–6, 2026. This event is an archive: results, fantasy standings and prizes are final and stay as they are.</p>
     <div class="row"><a class="btn" href="${ROOT}ringer/">Results and brackets</a><a class="btn ghost" href="${F}#standings">Fantasy standings</a><a class="btn ghost" href="${F}#awards">Prizes and winners' emails</a></div>
-    <p class="meta">The winners' emails show on the Prizes page while you're signed in as a commissioner.</p>
+    <p class="meta">The winners' emails show on the Prizes page while you're signed in as a Ring Leader.</p>
     <h4 style="margin:18px 0 4px">Fantasy players${T ? ` <span class="meta">${T.length}</span>` : ""}</h4>
     ${mode != "fb" ? `<p class="meta">Player emails show here when you're signed in.</p>` : L26.err ? `<p class="bad">${esc(L26.err)}</p>` : !T ? `<p class="meta">Loading…</p>` : `
       ${emails.length ? `<div class="row"><button class="btn ghost" data-a="copy" data-k="${esc(emails.join(", "))}">Copy all ${emails.length} emails</button></div>` : ""}
@@ -506,7 +506,7 @@ function eventsView() {
 }
 
 function rulesNote() {
-  return msg.load == "rules" ? `<p class="bad">The database won't show tournaments yet. Publish the new Commissioner rules (events and updates) in the Firebase console, then refresh.</p>` : "";
+  return msg.load == "rules" ? `<p class="bad">The database won't show tournaments yet. Publish the new Ring Leader rules (events and updates) in the Firebase console, then refresh.</p>` : "";
 }
 
 let pending = false;
@@ -593,7 +593,7 @@ document.addEventListener("click", e => {
   if (b && b.closest("#cm")) { e.preventDefault(); act(b.dataset.a, b); return; }
   const z = e.target.closest("[data-fz]");
   if (z && z.closest("#cm")) { e.preventDefault(); const cur = current(); if (cur && cur.type == "event") FZ.act(z.dataset.fz, z, fzEv(cur)); return; }
-  /* Ringer Series and Commissioners sections reuse the old screen's modules, which use data-act */
+  /* Ringer Series and Ring Leaders sections reuse the old screen's modules, which use data-act */
   const o = e.target.closest("[data-act]");
   if (o && o.closest("#cm")) { const a = o.dataset.act;
     if (section == "series" && a.startsWith("sr") && SA().act(a, o)) e.preventDefault();
@@ -688,8 +688,8 @@ async function act(a, b) {
   if (a == "staffadd" && cur) {
     const em = String(($("#stemail") || {}).value || "").trim().toLowerCase(), key = keyOf(cur);
     if (!EMAIL_RE.test(em)) { msg.staff = { t: "That email doesn't look right.", bad: 1 }; render(true); return; }
-    if ((staff[key] || []).includes(em)) { msg.staff = { t: `${em} is already a helper.`, bad: 1 }; render(true); return; }
-    try { await saveStaff(key, [...(staff[key] || []), em], cur.label); msg.staff = { t: `Added ${em}. Send them the helper link.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
+    if ((staff[key] || []).includes(em)) { msg.staff = { t: `${em} is already on the Ring Crew.`, bad: 1 }; render(true); return; }
+    try { await saveStaff(key, [...(staff[key] || []), em], cur.label); msg.staff = { t: `Added ${em}. Send them the Ring Crew link.` }; } catch (e) { msg.staff = { t: errText(e), bad: 1 }; }
     render(true); return;
   }
   if (a == "staffrm" && cur) {

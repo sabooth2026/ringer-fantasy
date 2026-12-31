@@ -1,8 +1,8 @@
 /* =====================================================================
    Ordering the official targets. The target company takes orders by
    phone or email only; people ask for "Texas Ringer Targets".
-   The commissioner sets the company's name, phone and email on the
-   Commissioner page (Ringer Series → Stops → 🎯 Ordering targets).
+   The Ring Leader sets the company's name, phone and email on the
+   Ring Leaders page (Ringer Series → Stops → 🎯 Ordering targets).
    Firestore series/{seriesId}/settings/targets: { company, phone, email, note }
    Shown on the Ringer Series page, the host request form and the host
    agreement page. Nothing shows until a phone or email is saved.
@@ -47,7 +47,7 @@ export const TARGETS_CSS = `
 .tgform .send[disabled]{opacity:.5}
 @media print{.tgbox{border-color:#999;background:none}.tgbox a.tgb{color:#000;border-color:#999}.tgbox .tgt b{color:#000}}`;
 
-/* The order form (when emails are set up): sent through the commissioner's Gmail script to the target company */
+/* The order form (when emails are set up): sent through the Ring Leader's Gmail script to the target company */
 let ord = { open: false, busy: false, sent: null, err: "", warn: "", d: { qty: "100" } }, ordDep = null;
 export function initTargetOrder(dep) {   /* dep: { getMail: () => url, rerender } */
   ordDep = dep;
@@ -110,7 +110,7 @@ export function targetsBox(t, lead) {
     ${online && ord.open ? orderForm(t) : ""}</div>`;
 }
 
-/* ---------- Commissioner: set who to order from ---------- */
+/* ---------- Ring Leader: set who to order from ---------- */
 export function createTargetsAdmin(dep) {
   /* dep: { get: () => ({ fs, db, mode }), esc, toast, rerender, seriesId } */
   let cur = null, loaded = false, edit = false, busy = false, msg = "", denied = false;

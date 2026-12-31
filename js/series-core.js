@@ -1,9 +1,9 @@
 /* =====================================================================
    The Ringer Series: shared helpers for the public page and the
-   Commissioner tools.
+   Ring Leader tools.
    Archer names are matched by a loose key ("Jon Starks Jr." -> "jon-starks").
-   Name merges made by the commissioner are saved in the results collection
-   as a document named "_aliases" (publicly readable, commissioner-only
+   Name merges made by the Ring Leader are saved in the results collection
+   as a document named "_aliases" (publicly readable, Ring Leader-only
    writes, same rules as results):
      { map: { "jonathan-starks": "jon-starks" },   spelling key -> archer key
        names: { "jon-starks": "Jon Starks" },       archer key -> name to show
@@ -125,7 +125,7 @@ export function paceRank(rows, g) {
    One email can cover a whole family, so a code alone never decides anything (Eyes on Score's rule):
    two spellings join automatically only when they share a code, never shot the same stop, and their
    first names match ("Liz Ginebaugh" / "Liz Ginebaugh-Smith", "Andy Love" / "Andrew Love"). Brothers and
-   sisters on a parent's email have different first names, so they stay apart. The commissioner can undo a
+   sisters on a parent's email have different first names, so they stay apart. The Ring Leader can undo a
    join with "Different people" (stored in the alias doc's "no" list).
    Results rows carry the code as their 7th value: [name, score, x, six, shot, of, code]. */
 export const okCode = c => /^[0-9a-f]{20}$/.test(String(c || ""));

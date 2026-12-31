@@ -1,5 +1,5 @@
 /* =====================================================================
-   Commissioner page → Ringer Series tab → 📷 Archer photos.
+   Ring Leaders page → Ringer Series tab → 📷 Archer photos.
    Upload many photos at once: each file's name is the archer's name
    ("Scott Booth.jpg"). Photos are cropped square, shrunk, and saved to
    Firestore archerPhotos/{name key}; the Live and Ringer Series pages show

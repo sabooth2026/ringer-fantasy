@@ -1,5 +1,5 @@
 /* =====================================================================
-   Commissioner page → Ringer Series → 👤 Archer accounts (My Performance).
+   Ring Leaders page → Ringer Series → 👤 Archer accounts (My Performance).
    - Upload an Eyes on Score registration export (CSV): every email on it is
      linked to the archers it registered, so those people see their archers
      on texasringer.live/me/ as soon as they sign in.

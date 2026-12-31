@@ -1,5 +1,5 @@
 /* =====================================================================
-   Commissioner page: 🎯 Fantasy tab for a tournament with fantasy turned on.
+   Ring Leaders page: 🎯 Fantasy tab for a tournament with fantasy turned on.
    The game is the fantasy league leagues/<event id>; its tournament details
    (name, dates, divisions, Eyes on Score link) come from the event itself.
    Sections: the game (status, lineup lock, link), players and teams,
@@ -70,14 +70,14 @@ export function createFantasyAdmin(dep) {
     if (local) { lset("rfRoster:" + lid, doc); rosters[lid] = { at: doc.at, list }; return; }
     await fs.setDoc(fs.doc(db, "leagues", lid, "league", "roster"), doc);
   }
-  /* Keeps the saved archer list up to date while a commissioner has this tab open (at most every 5 minutes) */
+  /* Keeps the saved archer list up to date while a Ring Leader has this tab open (at most every 5 minutes) */
   async function refreshRoster(lid, ev, force) {
     const R = rosters[lid]; if (!ev.tid || !R) return;
     if (!force && (rosterTry[lid] && Date.now() - rosterTry[lid] < 5 * 60e3)) return;
     rosterTry[lid] = Date.now(); busy.roster = true;
     try {
       let fresh = await fetchRoster({ tournamentId: ev.tid, allowed: ev.divs });
-      /* bale numbers stay out of the saved (public) archer list until the commissioner shows them */
+      /* bale numbers stay out of the saved (public) archer list until the Ring Leader shows them */
       if (!(ev.showBales === true || ev.status == "live" || ev.status == "final")) fresh = fresh.map(a => ({ ...a, b: "" }));
       const m = mergeRoster(R.list, fresh);
       if (JSON.stringify(m.list) != JSON.stringify(R.list)) { await saveRoster(lid, m.list); msg.roster = { t: `Archer list saved: ${fresh.length} on the scoreboard${m.added ? `, ${m.added} new` : ""}${m.moved ? `, ${m.moved} changed division` : ""}${m.out ? `, ${m.out} withdrew` : ""}.` }; }

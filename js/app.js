@@ -18,16 +18,16 @@ const LID=LG.id||CURRENT_LEAGUE,LEGACY=LG.data=="legacy";
 const LD=name=>LEGACY?fs.doc(db,"league",name):fs.doc(db,"leagues",LID,"league",name);          // league documents (state, live, info...)
 const LC=col=>LEGACY?fs.collection(db,col):fs.collection(db,"leagues",LID,col);                // teams, posts, reacts, contacts
 const LDOC=(col,id)=>LEGACY?fs.doc(db,col,id):fs.doc(db,"leagues",LID,col,id);
-const CHECKIN=()=>LEGACY?fs.doc(db,"checkin","2026"):fs.doc(db,"leagues",LID,"private","checkin"); // commissioner only
+const CHECKIN=()=>LEGACY?fs.doc(db,"checkin","2026"):fs.doc(db,"leagues",LID,"private","checkin"); // Ring Leader only
 /* Settings live in config.js (edit that file, not this one), so updating index.html never touches them. */
 const CFG=(window.RINGER_CONFIG&&typeof window.RINGER_CONFIG=="object")?window.RINGER_CONFIG:{};
 const firebaseConfig=CFG.firebaseConfig||{apiKey:"PASTE_YOUR_API_KEY"};
 const COMMISSIONER_EMAILS=Array.isArray(CFG.commissionerEmails)?CFG.commissionerEmails:[];
-/* The owner: the only one who can add or remove commissioners. config.js ownerEmail, or the first commissioner email. */
+/* The owner: the only one who can add or remove Ring Leaders. config.js ownerEmail, or the first Ring Leader email. */
 const OWNER_EMAIL=String(CFG.ownerEmail||COMMISSIONER_EMAILS[0]||"").trim().toLowerCase();
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
 /* Divisions, payouts and scoring settings live in js/events.js */
-const EV=LG.eventDef||EVENTS[LG.event]||EVENTS["ringer-2026"]; /* leagues made on the Commissioner screen carry their own event */
+const EV=LG.eventDef||EVENTS[LG.event]||EVENTS["ringer-2026"]; /* leagues made on the Ring Leaders screen carry their own event */
 const HOME=String(EV.season||"2026"); /* the season this league plays (test mode can switch to 2025) */
 const EOS_ROSTER=LG.roster&&LG.roster.source=="eos"; /* archer list from Eyes on Score registrations */
 let ROSTER=[],rosterAt=0;
@@ -58,7 +58,7 @@ const nc=n=>String(n||"").trim().replace(/\s+/g," ").split(" ").map(x=>x.split(/
 const WITHDRAWN=new Set(["sean towey","corbett post","mason travelstead","sawyer sullivan"]);
 /* Archers who changed division: their old entry stays (so ids stay stable) but is marked out, and they are added again at the end of the new division. name -> [old division, new division] */
 const MOVED={"julie jones":["TR","BB"]}; /* 2026 archers no longer registered; kept so ids stay stable */
-/* Archers added by the commissioner after the code was published. Stored in league/extra; ids are "E"+position and never reused. */
+/* Archers added by the Ring Leader after the code was published. Stored in league/extra; ids are "E"+position and never reused. */
 let EXTRA=[],extrasLoaded=false;
 function buildPool(sn){season=SEASONS[sn]?sn:HOME;const S=SEASONS[season];A=[];BY={};
   if(!S.raw){for(const r of ROSTER){if(!ORDER.includes(r.d))continue;const a={id:r.id,n:nc(r.n),d:r.d,b:r.b||"TBA",tc:r.t||"",t:r.t||"",out:!!r.out};A.push(a);BY[a.id]=a}try{applyBales()}catch{}return}
@@ -109,7 +109,7 @@ function buildProj(){PROJ={};PROJQ={};PHIST={};const yr=season=="2025"?2025:(+se
       const l3=[];const w3=[0,1].map(k=>{const x=w2[2*k],y=w2[2*k+1],w=win(x,y);if(w)tot[w]+=SC.win.s;l3.push(x&&y?(w==x?y:x):null);return w});
       let w=win(w3[0],w3[1]);if(w)tot[w]+=SC.win.f;w=win(l3[0],l3[1]);if(w)tot[w]+=SC.win.b}
     ids.forEach(i=>{PROJ[i]=tot[i]/N;PROJQ[i]=tq[i]/N})}}
-/* ---- Projections for leagues made on the Commissioner screen: built from every archived Texas Ringer
+/* ---- Projections for leagues made on the Ring Leaders screen: built from every archived Texas Ringer
    and Next Gen (Eyes on Score archive), so they cover youth divisions and update themselves each year.
    The 2026 league keeps the 2024-2025 results typed in above. ---- */
 let histFromArchive=false;
@@ -254,7 +254,7 @@ const followT=()=>follow&&teams.find(t=>t.id==follow&&t.picks.some(Boolean));
 function devApply(){if(devTest&&!devApplied){devApplied=true;const d=devLoad();league=cleanLeague(d.league||{season:"2025",lock:"locked"});live=d.live?cleanLive(d.live):null;devTeamsApply();buildProj()}}let devApplied=false;
 /* texasringer.live/live/ shows only the live scoring screens */
 const LIVE_ROUTES=["results","scoreboard","bales"];
-/* Everything a commissioner does is on the Commissioner page: old #commish / #checkin links go there */
+/* Everything a Ring Leader does is on the Ring Leaders page: old #commish / #checkin links go there */
 function route(){const h=location.hash.slice(1);if((h=="commish"||h=="checkin")&&SITE!="live"){location.replace(ROOT+"commish/"+(LEGACY?"#legacy":"#e:"+encodeURIComponent(LID)+"/"+(h=="checkin"?"checkin":"fantasy")));return"results"}if(SITE=="live")return LIVE_ROUTES.includes(h)?h:"results";if(/^tm\//.test(h))return"tm";if(isGuest()&&h=="standings")return"live";return ROUTES.includes(h)?h:(isGuest()?"results":"team")}
 
 function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e)}if(!schedSkip){try{schedRead()}catch{}try{infoRead()}catch{}}schedSkip=false;if(devTest&&season=="2025"&&!teams.some(t=>String(t.id).startsWith("dev")))devTeamsApply();const ae=document.activeElement;
@@ -266,7 +266,7 @@ function render(force){devApply();try{applyAuto()}catch(e){console.warn("auto",e
 
 function notes(){let s="";
   {const out=!locked()&&me&&me.picks?me.picks.filter(id=>id&&BY[id]&&BY[id].out):[];if(out.length&&route()!="team")s+=`<p class="note warn wdnote"><b>${out.map(id=>esc(BY[id].n)).join(" and ")} ${out.length>1?"are":"is"} no longer shooting.</b> Pick a replacement on <a href="#team">My Team</a> before lineups lock ${esc(lockShort())}${me.cap&&out.includes(me.cap)?", and choose a new captain":""}. If you don't, the site gives you a random archer from the same division at the lock.</p>`}
-  if(season=="2025"&&!devTest)s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Commissioner tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
+  if(season=="2025"&&!devTest)s+=`<p class="note warn"><b>Test mode.</b> The site is showing last year's (2025) field and results for testing. ${isAdmin||mode=="local"?"Switch back to the 2026 field on the Ring Leaders tab when you're done.":"Your real 2026 team is safe and comes back when testing ends. Changes made during testing aren't saved."}</p>`;
   if(mode=="loading")s+=`<p class="note">${slow?"Can't reach the league data yet. Check your connection, or the Firebase setup steps.":"Loading the league…"}</p>`;
   if(mode=="local")s+=`<p class="note warn">Setup isn't finished, so this is practice mode: picks are saved in this browser only. Fill in config.js with your Firebase settings to turn on the shared league.</p>`;
   return s}
@@ -427,7 +427,7 @@ function teamPageView(){const id=decodeURIComponent(location.hash.slice(4));cons
   <section class="tmlist">${rows}</section>
   <p class="meta sm">Points count when an archer finishes all 60 qualification arrows, then add up through the bracket. "≈" is what an archer would earn if qualification ended now; it isn't banked yet. Tap an archer for their player card.${ranks.length>1?` Rank over the last hour: ${ranks.slice(-6).map(r=>"#"+r).join(" → ")}.`:""}</p></div>`}
 
-/* ===== Check-in (commissioner only). Private: stored in checkin/2026, which only the commissioner can read or write.
+/* ===== Check-in (Ring Leader only). Private: stored in checkin/2026, which only the Ring Leader can read or write.
    in:  {nameKey: time checked in}   owe: {nameKey: amount owed in dollars}   paid: {nameKey: time marked paid} */
 let ciDraft=null,ciEdit=null,ciAmt=null;
 function ciFind(name){const n=normN(name);if(!n)return null;const P=A.filter(a=>!a.out);let h=P.filter(a=>normN(a.n)==n);if(h.length==1)return h[0];
@@ -436,7 +436,7 @@ let CI={in:{},owe:{},paid:{},card:{}},ciSub=false,ciErr="",ciF="all",ciQ="",ciSo
 const ciLocalKey="rfCheckin";
 const ciClean=d=>{const o={in:{},owe:{},paid:{},card:{}};["in","paid","card"].forEach(k=>{const m=d&&d[k];if(m&&typeof m=="object")Object.entries(m).forEach(([n,v])=>{if(+v>0)o[k][String(n).slice(0,80)]=+v})});
   const w=d&&d.owe;if(w&&typeof w=="object")Object.entries(w).forEach(([n,v])=>{const a=Math.round(+v*100)/100;if(a>0)o.owe[String(n).slice(0,80)]=a});return o};
-const ciOn=()=>route()=="commish"&&cmTab=="checkin"; /* check-in lives on the Commissioner screen */
+const ciOn=()=>route()=="commish"&&cmTab=="checkin"; /* check-in lives on the Ring Leaders screen */
 function ciStart(){if(ciSub)return;ciSub=true;
   if(mode=="local"||devTest){try{CI=ciClean(JSON.parse(localStorage.getItem(ciLocalKey)||"{}"))}catch{}return}
   if(!db||!isAdmin){ciSub=false;return}
@@ -449,7 +449,7 @@ async function ciSaveOwe(map){if(mode=="local"||devTest){CI.owe=map;try{localSto
   const ref=CHECKIN();try{try{await fs.updateDoc(ref,{owe:map,at:Date.now()})}catch(e){if(e&&e.code=="not-found")await fs.setDoc(ref,{owe:map,at:Date.now()},{merge:true});else throw e}return true}catch(e){toast(e&&e.code=="permission-denied"?"Check-in isn't set up yet. See the note at the top of the Check-in page.":"Couldn't save the money list.");return false}}
 const ciMoney=v=>"$"+(Math.round(v*100)%100?(+v).toFixed(2):Math.round(v));
 const ciOwes=a=>{const k=nameKey(a.n);return CI.owe[k]&&!CI.paid[k]?CI.owe[k]:0};
-function checkinView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the commissioner can use check-in.</div>`;ciStart();
+function checkinView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">Only the Ring Leader can use check-in.</div>`;ciStart();
   const P=A.filter(a=>!a.out);const here=P.filter(a=>CI.in[nameKey(a.n)]),owe=P.filter(a=>ciOwes(a)),oweHere=owe.filter(a=>CI.in[nameKey(a.n)]),oweTot=owe.reduce((t,a)=>t+ciOwes(a),0);
   const qq=ciQ.trim().toLowerCase();
   let L=P.filter(a=>(!qq||a.n.toLowerCase().includes(qq)||String(a.b).toLowerCase()==qq)&&(ciF=="all"||(ciF=="here"&&CI.in[nameKey(a.n)])||(ciF=="not"&&!CI.in[nameKey(a.n)])||(ciF=="owe"&&ciOwes(a))||(ciF=="card"&&cardOf(a.n)&&!CI.card[nameKey(a.n)])));
@@ -464,7 +464,7 @@ function checkinView(){if(mode=="shared"&&!isAdmin)return`<div class="empty-st">
   allow read, write: if isCommish();
 }</pre>Then reload this page.</div>`:ciErr=="net"?`<p class="note warn">Can't reach the check-in list right now. Check your connection.</p>`:"";
   const pasteBox=ciPaste?`<div class="cipaste"><p class="meta">One archer per line: name, then the amount they owe. Example: <code>John Winker 60</code> or <code>John Winker, $60</code>. This replaces the whole list, so keep everyone who still owes in it. You can also tap <b>+ $</b> next to any archer below.</p><textarea id="cioweta" rows="8" placeholder="John Winker, 60&#10;Amy Booth, 25">${ciDraft!=null?esc(ciDraft):esc(Object.entries(CI.owe).map(([k,v])=>{const a=A.find(x=>nameKey(x.n)==k);return(a?a.n:k)+", "+v}).join("\n"))}</textarea><div class="row" style="gap:8px;margin-top:8px"><button class="btn" data-act="cioweSave">Save money list</button><button class="btn ghost" data-act="ciowe">Cancel</button></div>${ciMsg?`<p class="meta">${ciMsg}</p>`:""}</div>`:"";
-  return`<div class="ciwrap">${setup}<div class="cihead"><h2>Check-in</h2><span class="meta">Private: only you can see this page. Updates on every commissioner device.</span></div>
+  return`<div class="ciwrap">${setup}<div class="cihead"><h2>Check-in</h2><span class="meta">Private: only you can see this page. Updates on every Ring Leader device.</span></div>
   <div class="cistats"><div><b>${here.length}</b><span>of ${P.length} here</span></div><div><b>${P.length-here.length}</b><span>not here yet</span></div><div class="${owe.length?"bad":""}"><b>${owe.length}</b><span>owe money${oweTot?` · ${ciMoney(oweTot)}`:""}</span></div><div><b>${oweHere.length}</b><span>here and still owe</span></div><div class="crd"><b>${P.filter(a=>cardOf(a.n)&&CI.card[nameKey(a.n)]).length} / ${P.filter(a=>cardOf(a.n)).length}</b><span>Archemon cards given</span></div></div>
   <div class="cibar"><input id="ciq" type="search" placeholder="Search name or bale" value="${esc(ciQ)}" autocomplete="off">
     <div class="scv">${[["all","All"],["not","Not here"],["here","Here"],["owe","Owe money"],["card","Cards to give"]].map(([k,l])=>`<button class="${ciF==k?"on":""}" data-act="cif" data-v="${k}">${l}</button>`).join("")}</div>
@@ -487,7 +487,7 @@ function standingsView(){const P=pts(),sc=anyScores(),show=locked()||mode=="loca
   const list=teams.filter(t=>t.picks.some(Boolean)||t.name).map(t=>({...t,tot:teamTotal(t,P)})).sort((a,b)=>sc?(b.tot-a.tot||(a.name||"").localeCompare(b.name||"")):(teamProj(b)-teamProj(a)));
   if(!list.length)return`<h2>Standings</h2><div class="empty-st">No teams yet. Build yours on My Team and share the page with your archery friends.</div>`;
   const PR=projRanks(list),AR={};list.forEach(t=>{AR[t.id]=1+list.filter(o=>o.tot>t.tot+1e-9).length});
-  return`<h2>${sc?"Standings":"Projected standings"}</h2>${sc?"":`<p class="note">Ranked by projected points until the commissioner posts scores. ${show?"":"Rosters stay hidden until lineups lock."}</p>`}
+  return`<h2>${sc?"Standings":"Projected standings"}</h2>${sc?"":`<p class="note">Ranked by projected points until the Ring Leader posts scores. ${show?"":"Rosters stay hidden until lineups lock."}</p>`}
   <ul class="list">${list.map((t,i)=>`<li class="st"><span class="rk">${sc?AR[t.id]:PR[t.id]}${sc?`<small class="pjr">proj #${PR[t.id]}</small>`:""}</span><div><b>${tmLink(t,esc(t.name||"Unnamed team"))}</b>${!locked()&&!t.cap?` <span class="nocap">No captain yet</span>`:""}<div class="meta">${mode=="local"?"You":esc(t.owner||"A manager")+(t.id==myId?" (you)":"")}</div>${(t.id==myId||t.id=="me")&&t.picks.some(Boolean)?`<button class="btn sharebtn sm" data-act="sharecard">Share my team</button>`:""}${isGuest()&&t.picks.some(Boolean)?`<button class="flw${follow==t.id?" on":""}" data-act="follow" data-id="${t.id}">${follow==t.id?"✓ Following":"Follow"}</button>`:""}</div><span class="tot">${sc?fmt(t.tot):Math.round(teamProj(t))}${sc?(()=>{const v=vsProj(t,P);return v.n?vsPill(v.d):""})():""}<small class="pj">${sc?"weekend proj "+Math.round(teamProj(t)):"projected"}</small></span>
   ${show||t.id==myId?`<details><summary>Roster</summary>${rosterTbl(t,P)}</details>`:""}</li>`).join("")}</ul>`}
 let rulesTab=null;
@@ -522,7 +522,7 @@ function fantasyRules(){const w=SC.win;return`<div class="rules"><h2>Fantasy rul
 <p>Example: a top qualifier who wins gold earns ${qualPts(1)} + ${SC.cut} + ${w.r} + ${w.q} + ${w.s} + ${w.f} = <b>${MAXP}</b> points, or ${fmt(MAXP*CAPX)} as your captain.</p>
 <h3>Projections</h3><p>Every archer has a projected point total, based on their finishes at the last two Texas Ringers (2024 and 2025, adult divisions), plus Next Gen (17U) and Junior (13U) results from 2024–2026 for archers who came up through the youth events. Youth scores are compared with the adult field in the same bow style and count a little less than adult results. Last year counts double, results in a different bow style count half, and archers with no past results get a middle-of-the-pack estimate. The site then plays out the tournament 2,000 times, with plenty of room for upsets, and averages the points. ${season=="2025"?"In test mode, 2025 projections use only 2024 results, so you can compare them with what really happened.":""}</p>
 <p>Treat projections as a rough guide. Tested on 2025, they beat simply guessing the average, but upsets are common in archery and many archers have little or no history.</p>
-<h3>Posting results</h3><p>The commissioner enters qualification scores, starts each bracket, and clicks the winner of each match. The Results tab and the standings update for everyone right away.</p></div>`}
+<h3>Posting results</h3><p>The Ring Leader enters qualification scores, starts each bracket, and clicks the winner of each match. The Results tab and the standings update for everyone right away.</p></div>`}
 
 function matchBox(m,edit){if(m.dead)return`<div class="mt dead"></div>`;
   const line=id=>{if(!id)return`<div class="p tbd">${m.bye?"Bye":"TBD"}</div>`;const cls=m.w?(m.w==id?" w":" l"):"";
@@ -786,13 +786,13 @@ function extraView(){const tOpt=v=>Object.entries(TIMES).map(([k,l])=>`<option v
     <textarea id="expt" rows="4" placeholder="Paste the archer list here"></textarea><div class="row"><button class="btn ghost" data-act="excheck">Find new archers</button></div>
     ${pasteRes?(pasteRes.length?`<ul class="exnew">${pasteRes.map((r,i)=>`<li><b>${esc(r.n)}</b> · Bale ${esc(r.b)} · ${TIMES[r.t]||"time?"} <select data-exd="${i}" aria-label="Division for ${esc(r.n)}"><option value="">Pick division…</option>${ORDER.map(d=>`<option value="${d}">${DIV[d]}</option>`).join("")}</select> <button class="btn sm" data-act="exaddp" data-i="${i}">Add</button></li>`).join("")}</ul>`:`<p class="meta">Everyone on that list is already in the field.</p>`):""}</details>
   ${list?`<p class="meta" style="margin-top:10px"><b>Added here (${EXTRA.length}):</b></p><ul class="exlist">${list}</ul>`:""}`}
-/* The Ringer Series tab on the Commissioner screen (js/series-admin.js) */
+/* The Ringer Series tab on the Ring Leaders screen (js/series-admin.js) */
 let LA_=null;const LA=()=>LA_||(LA_=createLeagueAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,current:LID,rerender:f=>{if(route()=="commish"&&cmTab=="leagues")render(f)}}));
 let CA_=null;const CA=()=>CA_||(CA_=createCommishAdmin({get:()=>({fs,db,shared:mode=="shared"&&!devTest}),esc,toast,owner:OWNER_EMAIL,configEmails:COMMISSIONER_EMAILS,rerender:()=>{if(route()=="commish"&&cmTab=="admins")render()}}));
 let SA_=null;const SA=()=>SA_||(SA_=createSeriesAdmin({get:()=>({fs,db,isAdmin,shared:mode=="shared"&&!devTest}),esc,toast,post:p=>eosPost(p),cleanName:nc,normName:normN,rerender:()=>{if(route()=="commish"&&cmTab=="series")render()}}));
 let cmTab=(()=>{try{return localStorage.getItem("rfCmTab")||"day"}catch{return"day"}})();
-function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner</h3>This game is set up and managed on the Commissioner page: players and teams, prizes, lineup lock and scoring.<div class="row" style="justify-content:center;margin-top:14px"><a class="btn" href="../commish/#e:${esc(LID)}/fantasy" style="display:inline-flex;align-items:center;text-decoration:none">Open the Commissioner page</a></div><p class="meta" style="margin-top:12px">Scores come straight from Eyes on Score on every phone and TV, so there's nothing to pull.</p></div>`;
-  if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the commissioner can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Commissioner sign-in</h3>Sign in with the commissioner's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
+function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Ring Leader</h3>This game is set up and managed on the Ring Leaders page: players and teams, prizes, lineup lock and scoring.<div class="row" style="justify-content:center;margin-top:14px"><a class="btn" href="../commish/#e:${esc(LID)}/fantasy" style="display:inline-flex;align-items:center;text-decoration:none">Open the Ring Leaders page</a></div><p class="meta" style="margin-top:12px">Scores come straight from Eyes on Score on every phone and TV, so there's nothing to pull.</p></div>`;
+  if(mode=="shared"&&!isAdmin)return authUser?`<div class="empty-st">Only the Ring Leader can use this screen. You're signed in as ${esc(authUser.email||ownerName())}.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="switchacct">Switch Google account</button></div></div>`:`<div class="empty-st"><h3 style="font-size:30px;margin-bottom:8px">Ring Leader sign-in</h3>Sign in with the Ring Leader's Google account.<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-act="google">Sign in with Google</button></div></div>`;
   const d=cdiv,xs=A.filter(a=>a.d==d),done=xs.filter(a=>league.scores[a.id]!=null).length,M=bracket(d);
   const real=teams.filter(t=>t.picks.some(Boolean)||t.name);const noCap=real.filter(t=>!t.cap),short=real.filter(t=>t.picks.filter(Boolean).length<7),noName=real.filter(t=>!(t.name||"").trim()),wd=real.filter(t=>t.picks.some(id=>id&&BY[id]&&BY[id].out));
   const tn=t=>esc(t.name||t.owner||"Unnamed team");
@@ -805,7 +805,7 @@ function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-s
     <ul class="rmlist">${rmRows.map(t=>{const arm=rmArm==t.id,you=t.id==myId||t.id=="me";return`<li><div><b>${tn(t)}</b><span class="meta">${esc(t.owner||"A player")}${you?" (you)":""} · ${t.picks.filter(Boolean).length}/7 archers${emailOf(t.id)?" · "+esc(emailOf(t.id)):""}</span></div>
       <div class="row" style="margin:0">${arm?`<button class="btn ghost" data-act="rmcancel">Cancel</button>`:""}<button class="btn ${arm?"":"ghost "}rmbtn" data-act="rmteam" data-id="${esc(t.id)}">${arm?"Yes, remove":"Remove"}</button></div></li>`}).join("")}</ul></details>`}`;
   if(cmTab=="admins"&&!isOwner)cmTab="day";
-  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["checkin","✅ Check-in"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];if(isOwner)tabsDef.push(["admins","👤 Commissioners"]);
+  const C=cmTab,tabsDef=[["day","🔴 Event day"],["info","📅 Event info"],["players","👥 Players"],["checkin","✅ Check-in"],["results","🏹 Archers & results"],["series","🏁 Ringer Series"],["leagues","🎯 Fantasy leagues"],["tools","⚙️ Tools"]];if(isOwner)tabsDef.push(["admins","👤 Ring Leaders"]);
   const H=pullShared()?pullHolder():null,lastAt=H?H.at:eosLast,pullAge=lastAt?Math.floor((Date.now()-lastAt)/60e3):null,anyOn=!!eosT||(H&&pullAge<6);
   const stale=pullAge!=null&&pullAge>=6&&(eosT||H),who=H?(H.dev==devId?"this device":esc(H.name||"another device")):eosT?"this device":"";
   const status=`<div class="cmstat${devTest?" dev":stale?" bad":""}"><span>${stale?"🔴 No pull for "+pullAge+" min. Check the pulling device":anyOn?"🟢 Auto-pull on":"⚪ Auto-pull off"}${lastAt?" · last pull "+(pullAge<1?"just now":pullAge+" min ago")+(who?" by "+who:""):""}</span>${eosT&&!iHoldPull()?`<span>🟡 This device is on standby</span>`:""}<span>${real.length} team${real.length==1?"":"s"}</span><span>${locked()?"🔒 Lineups locked":"🔓 Lineups open"}</span>${devTest?"<span>🧪 Test mode on (this device)</span>":""}${noCap.length+short.length+noName.length+wd.length?`<span class="warnc" data-act="cmtab" data-t="players" role="button" tabindex="0">⚠ ${noCap.length+short.length+noName.length+wd.length} team issue${noCap.length+short.length+noName.length+wd.length==1?"":"s"}</span>`:""}</div>`;
@@ -853,7 +853,7 @@ function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-s
     <label class="chk"><input type="checkbox" id="eosauto" ${eosT?"checked":""}> Auto-pull on this device</label></div>
     <p class="meta">Pulls every minute while new scores are coming in, then slows to every 2–4 minutes when nothing changes (during shooting and between flights). Phones and TVs update the moment new scores are saved.</p>
     ${eosT?`<p class="meta"><b>${iHoldPull()?"This device is pulling.":`Standby: ${esc((pullHolder()||{}).name||"another device")} is pulling. This device takes over automatically if that one stops for 5 minutes.`}</b>${iHoldPull()&&eosNext?" Next pull in about "+Math.max(1,Math.round((eosNext-Date.now())/60e3))+" min.":""}</p>`:""}
-    <p class="meta"><b>Backup:</b> turn on Auto-pull on a second device signed in as commissioner (another laptop, or your phone with this page open). Only one pulls at a time; the other takes over if the first goes to sleep or loses Wi-Fi.</p>
+    <p class="meta"><b>Backup:</b> turn on Auto-pull on a second device signed in as Ring Leader (another laptop, or your phone with this page open). Only one pulls at a time; the other takes over if the first goes to sleep or loses Wi-Fi.</p>
     <div class="row"><label for="devname">This device's name</label><input id="devname" value="${esc(devName())}" maxlength="40" style="max-width:220px"><button class="btn ghost sm" data-act="devname">Save name</button></div>
     <p class="meta sm">Keep the pulling laptop plugged in with sleep turned off. While Auto-pull is on and this page is showing, the site also asks the screen to stay awake.</p>
     ${eosRep?`<div class="rep">${eosRep}</div>`:""}</div>
@@ -861,7 +861,7 @@ function commishView(){if(!LEGACY)return`<div class="empty-st"><h3 style="font-s
 <label class="row" style="gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="blscores"${league.baleScores!==false?" checked":""} style="width:20px;height:20px"> Show live scores on the Bale Board <span class="meta">(for the line being shot; the next line always shows bale assignments only)</span></label>
 <label class="row" style="gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="bbtalk"${league.bbTalk?" checked":""} style="width:20px;height:20px"> Show trash talk on the Big Board <span class="meta">(it stays on the website either way)</span></label>
 `+`<p class="meta">Shortcuts: <a href="#" data-act="cmtab" data-t="info">Edit schedule or payouts</a> · <a href="#" data-act="cmtab" data-t="players">Team check</a> · <a href="#" data-act="cmtab" data-t="tools">Lineup lock</a></p>`;
-  return`<h2>Commissioner</h2>${status}${nav}<div class="cmbody">${body}</div>`}
+  return`<h2>Ring Leader</h2>${status}${nav}<div class="cmbody">${body}</div>`}
 
 async function writeTeam(){if(season!=HOME&&mode=="shared"){setStatus("Test mode is on, so changes aren't saved. Your real 2026 team is safe.");return}if(!named()){setStatus("Your team needs a name (at least 2 characters) before it can be saved.");return}if(mode=="local"){saveLocal();setStatus("Saved in this browser");return}
   if(mode!="shared"||!authUser)return;if(!extrasLoaded){setStatus("Still loading the archer list. Try again in a moment.");return}
@@ -870,8 +870,8 @@ async function writeTeam(){if(season!=HOME&&mode=="shared"){setStatus("Test mode
 function schedSave(){setStatus("Saving…");clearTimeout(saveT);saveT=setTimeout(writeTeam,700)}
 function setStatus(t){const s=$("#status");if(s)s.textContent=t}
 async function writeLeague(next){if(devTest){devSave({league:next});league=cleanLeague(next);render(true);return true}if(mode=="local"){league=cleanLeague(next);saveLocal();render(true);return true}
-  try{await fs.setDoc(LD("state"),next);league=cleanLeague(next);render(true);return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner's email (set in firestore.rules) can post scores.":"Couldn't save. Try again.");return false}}
-/* Test mode on this device only: the commissioner tries the site with 2025 data. Nothing is written to the shared league, so players see no change. */
+  try{await fs.setDoc(LD("state"),next);league=cleanLeague(next);render(true);return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the Ring Leader's email (set in firestore.rules) can post scores.":"Couldn't save. Try again.");return false}}
+/* Test mode on this device only: the Ring Leader tries the site with 2025 data. Nothing is written to the shared league, so players see no change. */
 let devTest=false,realLeague=null,realLive=null;try{devTest=localStorage.getItem("rfDevTest")=="1"}catch{}
 function devLoad(){try{return JSON.parse(localStorage.getItem("rfDevTestData")||"{}")}catch{return{}}}
 function devSave(p){try{localStorage.setItem("rfDevTestData",JSON.stringify({...devLoad(),...p}))}catch{}}
@@ -888,14 +888,14 @@ function devTeamsApply(){if(!devTest||season!="2025")return;if(!realMe)realMe=me
 /* BALES maps an archer's name to {b:bale, t:time code}. It overrides the built-in list, so a change on
    Eyes on Score shows everywhere (Bale Board, Archers tab, Big Board). Two ways it updates:
    1) Auto-pull copies each archer's bale ("target") from Eyes on Score once scores are posted.
-   2) Before scoring starts, paste the Eyes on Score archer list on the Commissioner tab. */
+   2) Before scoring starts, paste the Eyes on Score archer list on the Ring Leaders tab. */
 let BALES={},realBales={},balesAt=0,baleRes=null;
 const cleanBales=d=>{const m={};const src=d&&typeof d.map=="object"?d.map:{};Object.entries(src).slice(0,400).forEach(([k,v])=>{const b=String(v?.b||"").toUpperCase().replace(/\s+/g,"").slice(0,4),t=TIMES[v?.t]?v.t:"";if(k&&(b||t))m[String(k).slice(0,80)]={b,t}});return m};
 const balesKey=()=>mode=="local"&&!devTest?"rfBales":"rfDevBales";
 const loadLocalBales=()=>{try{return cleanBales({map:JSON.parse(localStorage.getItem(balesKey())||"{}")})}catch{return{}}};
 function applyBales(){if(season!=HOME)return;const S=SEASONS[season];for(const a of A){const o=BALES[nameKey(a.n)];if(!o)continue;if(o.b)a.b=o.b;if(o.t&&TIMES[o.t]){a.tc=o.t;a.t=S.times[o.t]||""}}}
 async function saveBales(map){map=cleanBales({map});if(mode=="local"||devTest){try{localStorage.setItem(balesKey(),JSON.stringify(map))}catch{}BALES=map;balesAt=Date.now();buildPool(season);poolChanged();return true}
-  try{await fs.setDoc(LD("bales"),{map,at:Date.now()});return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the commissioner can change bales.":"Couldn't save bales. Try again.");return false}}
+  try{await fs.setDoc(LD("bales"),{map,at:Date.now()});return true}catch(e){toast(e&&e.code=="permission-denied"?"Only the Ring Leader can change bales.":"Couldn't save bales. Try again.");return false}}
 /* Paste of the whole Eyes on Score archer list -> every archer's bale and time */
 function parseBalePaste(txt){const out=[];const tm={"02:00 PM":"F2","06:00 PM":"F6","08:00 AM":"S8","12:00 PM":"S12","04:00 PM":"S4"};
   for(const line of String(txt).split(/\n/)){const m=line.match(/^\s*(.+?)\s+(?:Ringer Target|Single Target|Target|Adult|Youth).*?\b(\d{1,2}[A-D])\b.*?(12-0[45]-2026)\s+(\d\d:\d\d [AP]M)/i)||line.match(/^\s*(.+?)\t.*?\t.*?\t(\d{1,2}[A-D])\t(\d\d-\d\d-\d{4})\s+(\d\d:\d\d [AP]M)/);
@@ -952,9 +952,9 @@ function baleBoardView(){const ES=elimSlots(),EM=ES.length>0;const {fl}=EM?{fl:E
   <div class="blrow"><div class="blmain${EM?" one em":shown.length==1?" one":!EM&&shown[0].state=="live"&&league.baleScores!==false?" wide":""}">${shown.length?shown.map((f,k)=>EM?elimBalePanel(f,tag(f,k)):balePanel(f,tag(f,k))).join(""):`<p class="bbmsg">No shooting times yet.</p>`}</div>
   <aside class="blwv"><div class="blwvc"><b>Sign the waiver</b><span>Every archer, before your first flight</span><div class="wvqr qrgen" data-qr="${esc(WAIVER)}"></div><small>Scan with your phone camera</small><i>Texas Archery facility waiver</i></div></aside></div>
   ${spBar()}<div class="bbtick"><span class="bbtl">Texas Ringer</span><div class="tick"><div class="tickin"><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span><span>Find your bale and shooting time on your phone: <b>${esc(siteHost())}</b> → Archers</span><span class="dot">•</span><span>Times can change. Watch this screen or the Event Info tab.</span><span class="dot">•</span></div></div></div></div>`}
-/* ===== Fantasy prizes + tournament payouts (commissioner can edit) ===== */
-/* 2026 Texas Ringer payouts (from 2026 FINAL Texas Ringer Payouts sheet). Payouts the commissioner saved before PAY_AT are replaced by these;
-   anything saved in the Commissioner screen after PAY_AT wins. */
+/* ===== Fantasy prizes + tournament payouts (Ring Leader can edit) ===== */
+/* 2026 Texas Ringer payouts (from 2026 FINAL Texas Ringer Payouts sheet). Payouts the Ring Leader saved before PAY_AT are replaced by these;
+   anything saved in the Ring Leaders screen after PAY_AT wins. */
 const PAY_DEFAULT=EV.pay;
 const PAY_AT=Date.parse("2026-12-03T20:10:00Z");
 let INFO=null,realInfo=null,infoDraft=null,evTab="sched";
@@ -970,7 +970,7 @@ const loadLocalInfo=()=>{try{return cleanInfo(JSON.parse(localStorage.getItem(in
 const info=()=>INFO||{prizes:{1:AWARD_PRIZES[1]||"",2:AWARD_PRIZES[2]||"",3:AWARD_PRIZES[3]||""},pay:PAY_DEFAULT,tent:true,note:""};
 const prizeOf=r=>(info().prizes[r]||"").trim();
 function saveInfo(d){d=cleanInfo(d);if(mode=="local"||devTest){try{localStorage.setItem(infoKey(),JSON.stringify(d))}catch{}INFO=d;return Promise.resolve(true)}
-  return fs.setDoc(LD("info"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit this.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("info"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the Ring Leader can edit this.":"Couldn't save. Try again.");return false})}
 const money=n=>n?"$"+n.toLocaleString("en-US"):"–";
 function payoutsView(){const I=info();const any=ORDER.some(d=>I.pay[d]&&I.pay[d].some(Boolean));
   if(!any)return`<p class="meta">Payouts will be posted here.</p>`;
@@ -993,7 +993,7 @@ function infoEditView(){const D=infoDraft||(infoDraft=JSON.parse(JSON.stringify(
   <div class="row"><button class="btn" data-act="ifsave">Save prizes, payouts &amp; sponsors</button><button class="btn ghost" data-act="ifreset">Undo changes</button><a class="btn ghost" href="#schedule" data-act="evpay" style="text-decoration:none;display:inline-flex;align-items:center">View payouts</a></div>`}
 function infoRead(){if(!infoDraft)return;document.querySelectorAll(".ife").forEach(el=>{const k=el.dataset.k;if(k=="tent"){infoDraft.tent=el.checked;return}if(k=="note"){infoDraft.note=el.value;return}
   if(/^pz\d$/.test(k)){infoDraft.prizes[k[2]]=el.value;return}const q=k.match(/^sp\.(\d+)\.(n|k)$/),g=k.match(/^sp\.(\d+)\.g\.(\w+)$/);if(q||g){if(!infoDraft.sp)infoDraft.sp=JSON.parse(JSON.stringify(SP_DEFAULT));const r=infoDraft.sp[+(q||g)[1]]=infoDraft.sp[+(q||g)[1]]||{n:"",k:"",segs:[]};if(!Array.isArray(r.segs))r.segs=segsOf(r);delete r.seg;if(q)r[q[2]]=el.value;else{r.segs=r.segs.filter(x=>x!=g[2]);if(el.checked)r.segs.push(g[2])}return}const m=k.match(/^p\.(\w+)\.(\d)$/);if(m){(infoDraft.pay[m[1]]=infoDraft.pay[m[1]]||[0,0,0])[+m[2]]=el.value}})}
-/* ===== Event schedule (commissioner can edit) ===== */
+/* ===== Event schedule (Ring Leader can edit) ===== */
 const SCHED_DEFAULT={note:"",days:[
  {h:"Friday/Saturday, Dec 4–5, 2026",sub:"Qualifications",note:"Qualification line times",items:[{t:"Fri 2:00 PM",w:"Qualification line"},{t:"Fri 6:00 PM",w:"Qualification line"},{t:"Sat 8:00 AM",w:"Qualification line"},{t:"Sat 12:00 PM",w:"Qualification line"},{t:"Sat 4:00 PM",w:"Qualification line"}]},
  {h:"Sunday, Dec 6, 2026",sub:"Eliminations",note:"Tentative top 3 finals schedule. Times and elimination rounds can still change.",items:[{t:"7:00 AM",w:"Barebow and Traditional Top 16"},{t:"9:00 AM",w:"Finals: Barebow"},{t:"9:45 AM",w:"Finals: Traditional"},{t:"10:30 AM",w:"Recurve / Bowhunter Top 16"},{t:"1:00 PM",w:"Finals: Recurve"},{t:"1:45 PM",w:"Finals: Bowhunter"},{t:"3:00 PM",w:"Freestyle Compound Top 16"},{t:"4:30 PM",w:"Finals: Freestyle Compound"}]}]};
@@ -1005,7 +1005,7 @@ const loadLocalSched=()=>{try{return cleanSched(JSON.parse(localStorage.getItem(
 const sched=()=>SCHED||SCHED_DEFAULT;
 function saveSched(d){d=cleanSched(d);if(!d)return Promise.resolve(false);
   if(mode=="local"||devTest){try{localStorage.setItem(devSchedKey(),JSON.stringify(d))}catch{}SCHED=d;schedAt=Date.now();return Promise.resolve(true)}
-  return fs.setDoc(LD("schedule"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can edit the schedule.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("schedule"),{...d,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the Ring Leader can edit the schedule.":"Couldn't save. Try again.");return false})}
 /* Read times like "Fri 2:00 PM" or "9:45 AM" (day taken from the section heading) to tag Now / Up next */
 function schedTimes(){const S=sched(),out=[];const base={fri:[2026,11,4],sat:[2026,11,5],sun:[2026,11,6]};
   S.days.forEach((d,di)=>{const dh=(d.h||"").toLowerCase();const dk=/sun/.test(dh)?"sun":/sat/.test(dh)&&!/fri/.test(dh)?"sat":"fri";
@@ -1021,7 +1021,7 @@ function scheduleView(){const S=sched(),{cur,nx}=schedNow();const isC=mode=="loc
   ${S.note?`<p class="schnote">${esc(S.note)}</p>`:""}
   ${S.days.map((d,di)=>`<section class="schd"><h3>${esc(d.h)}${d.sub?` <span>${esc(d.sub)}</span>`:""}</h3>${d.note?`<p class="schdn">${esc(d.note)}</p>`:""}
     <ol class="schl">${d.items.map((it,ii)=>`<li class="${on(cur,di,ii)?"on":""}"><b>${esc(it.t)}</b><span>${esc(it.w)}</span>${on(cur,di,ii)?'<span class="schnow">● Now</span>':on(nx,di,ii)?'<span class="schnx">Up next</span>':""}</li>`).join("")}</ol></section>`).join("")}
-  ${isC&&!LEGACY?`<p class="meta sm">Commissioner: edit the schedule and payouts on the <a href="${ROOT}commish/#e:${encodeURIComponent(LID)}/info">Commissioner page</a>.</p>`:""}</div>`}
+  ${isC&&!LEGACY?`<p class="meta sm">Ring Leader: edit the schedule and payouts on the <a href="${ROOT}commish/#e:${encodeURIComponent(LID)}/info">Ring Leaders page</a>.</p>`:""}</div>`}
 function schedEditView(){const D=schedDraft||(schedDraft=JSON.parse(JSON.stringify(sched())));
   const inp=(id,v,ph,cls="")=>`<input class="sce ${cls}" data-k="${id}" value="${esc(v)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}">`;
   return`<h3 class="sec">Schedule</h3><p class="meta">Shows on the Schedule tab for everyone. Edit any time, add or remove rows, then click Save. Times written like "9:45 AM" or "Fri 2:00 PM" get a "Now" / "Up next" tag automatically.${devTest?" Test mode: changes stay on this device.":""}</p>
@@ -1034,13 +1034,13 @@ function schedEditView(){const D=schedDraft||(schedDraft=JSON.parse(JSON.stringi
   <div class="row"><button class="btn" data-act="scesave">Save schedule</button><button class="btn ghost" data-act="scereset">Undo changes</button><a class="btn ghost" href="#schedule" style="text-decoration:none;display:inline-flex;align-items:center">View Schedule tab</a></div></div>`}
 function schedRead(){if(!schedDraft)return;document.querySelectorAll(".sce").forEach(el=>{const k=el.dataset.k,v=el.value;if(k=="note"){schedDraft.note=v;return}
   const m=k.match(/^d(\d+)\.(?:i(\d+)\.)?(\w+)$/);if(!m)return;const d=schedDraft.days[+m[1]];if(!d)return;if(m[2]!=null){const it=d.items[+m[2]];if(it)it[m[3]]=v}else d[m[3]]=v})}
-/* Commissioner posts in Live Scores "What's happening" */
+/* Ring Leader posts in Live Scores "What's happening" */
 const NEWS_IC=[["📣","Announcement"],["🏆","Record"],["🔥","Hot"],["⚡","Upset"],["🎯","Shoot-off"],["👑","Leader"],["🥇","Medal"],["⭐","Shout-out"],["⏰","Schedule"],["🌧️","Weather"]];
 let NEWS=[],realNews=[];
 const cleanNews=d=>{const L=Array.isArray(d?.list)?d.list:[];return L.slice(0,60).map(e=>({id:String(e?.id||"").slice(0,20),ic:NEWS_IC.some(x=>x[0]==e?.ic)?e.ic:"📣",h:String(e?.h||"").trim().slice(0,160),sub:String(e?.sub||"").trim().slice(0,120),pin:!!e?.pin,at:+e?.at||0})).filter(e=>e.id&&e.h)};
 const devNews=()=>{try{return cleanNews({list:JSON.parse(localStorage.getItem(mode=="local"&&!devTest?"rfNews":"rfDevNews")||"[]")})}catch{return[]}};
 function saveNews(list){list=cleanNews({list});if(mode=="local"||devTest){try{localStorage.setItem(mode=="local"&&!devTest?"rfNews":"rfDevNews",JSON.stringify(list))}catch{}NEWS=list;render(true);return Promise.resolve(true)}
-  return fs.setDoc(LD("news"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can post.":"Couldn't post. Try again.");return false})}
+  return fs.setDoc(LD("news"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the Ring Leader can post.":"Couldn't post. Try again.");return false})}
 let newsDraft={ic:"📣",h:"",sub:"",pin:false};
 function newsView(){const L=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-a.at);
   return`<h3 class="sec">Post to "What's happening"</h3><p class="meta">Shows at the top of Live Scores for everyone, in the same style as the automatic updates.${devTest?" Test mode: posts stay on this device.":""}</p>
@@ -1050,7 +1050,7 @@ function newsView(){const L=[...NEWS].sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||b.at-
   <label class="cnp"><input type="checkbox" id="cnpin"${newsDraft.pin?" checked":""}> Pin to the top</label><button class="btn" data-act="cnpost">Post</button></div>
   ${L.length?`<div class="cnl">${L.map(n=>`<div class="sfi"><span class="sfic">${n.ic}</span><div><b>${esc(n.h)}</b>${n.pin?' <span class="cnpn">📌 Pinned</span>':""}<small>${esc(n.sub)}${n.sub?" · ":""}${ago(n.at)}</small></div><div class="row" style="margin:0;flex:none"><button class="btn ghost sm" data-act="cnpin" data-id="${n.id}">${n.pin?"Unpin":"Pin"}</button><button class="btn ghost sm" data-act="cndel" data-id="${n.id}">Delete</button></div></div>`).join("")}</div>`:""}`}
 function saveExtra(list){if(mode=="local"||devTest){try{localStorage.setItem("rfExtra",JSON.stringify(list))}catch{}applyExtra(list);return Promise.resolve(true)}
-  return fs.setDoc(LD("extra"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the commissioner can add archers.":"Couldn't save. Try again.");return false})}
+  return fs.setDoc(LD("extra"),{list,at:Date.now()}).then(()=>true).catch(e=>{toast(e&&e.code=="permission-denied"?"Only the Ring Leader can add archers.":"Couldn't save. Try again.");return false})}
 function saveLocal(){try{const m={name:me.name,picks:me._op||me.picks,cap:me._op?me._oc:me.cap};localStorage.setItem(LS,JSON.stringify({me:m,league}))}catch{}}
 
 function addArcher(id){const a=BY[id];if(!a||locked())return;if(!named()){toast("Name your team first");location.hash="team";return}if(me.picks.includes(id))return toast(a.n+" is already on your team");
@@ -1309,7 +1309,7 @@ async function fetchEOS(){if(EV.scoring&&EV.scoring.provider=="eos2"&&season==HO
     return eos2FetchEvent({tournamentId:EV.scoring.tournamentId,allowed:EV.divisions,cleanName:nc,sessionCode:eosTime})}
   const id=await eosEventId();
   return eosFetchEvent({tournamentId:id,post:eosPost,mapDivision:divName,cleanName:nc,normName:normN,sessionCode:eosTime,pairs:PAIRS,endsPerMatch:3})}
-/* Live scores for the Scores tab: one record everyone reads, written by the commissioner's pull. */
+/* Live scores for the Scores tab: one record everyone reads, written by the Ring Leader's pull. */
 let live=null;
 function buildLive(ev){const divs={};
   for(const dv of ev.divisions||[]){const d=dv.code&&ORDER.includes(dv.code)?dv.code:divName(dv.name);if(!d)continue;
@@ -1509,11 +1509,11 @@ function wallView(mini){const canPost=mode=="local"||(mode=="shared"&&authUser);
       <div class="row" style="margin:6px 0 0;justify-content:space-between"><span class="meta" id="wcount">0/280</span><button class="btn" type="submit" ${postBusy?"disabled":""}>Post</button></div></form>`:""}
     <div class="posts">${list||`<p class="meta" style="padding:14px 0">No posts yet. Start the trash talk!</p>`}</div></section>`;
   return`<section class="wall card" aria-labelledby="tt-h"><div class="wh"><h2 id="tt-h">Trash talk</h2><span class="meta">${posts.length} post${posts.length==1?"":"s"}</span></div>
-    <p class="meta">Keep it friendly. The commissioner can remove any post.</p>
+    <p class="meta">Keep it friendly. The Ring Leader can remove any post.</p>
     ${canPost?`<form id="wf"><label for="wtext" class="tn">Say something to the league</label><textarea id="wtext" rows="3" maxlength="280" placeholder="Your captain is going home in the Round of 16…"></textarea>
       <div class="row" style="margin:6px 0 0;justify-content:space-between"><span class="meta" id="wcount">Posting as ${esc(ownerName()||"you")}${me.name?" · "+esc(me.name):""} · 0/280</span><button class="btn" type="submit" ${postBusy?"disabled":""}>Post</button></div></form>`
     :`<p class="note"><a href="#team">Sign in</a> to post and react.</p>`}
-    ${isAdmin&&mode=="shared"?`<p class="cnote">You're the commissioner, so you see Delete on every post.</p>`:""}
+    ${isAdmin&&mode=="shared"?`<p class="cnote">You're the Ring Leader, so you see Delete on every post.</p>`:""}
     <div class="posts">${list||`<p class="meta" style="padding:14px 0">No posts yet. Start the trash talk!</p>`}</div></section>`}
 function wallSeen(){try{return+(localStorage.getItem("rfWallSeen")||0)}catch{return 0}}
 function wallNew(){const t=wallSeen();return posts.filter(p=>p.at>t&&p.uid!=uidMe()).length}
@@ -1523,7 +1523,7 @@ function cleanPost(d,id){const at=d&&d.at&&typeof d.at.toMillis=="function"?d.at
 function savePostsLocal(){try{localStorage.setItem(LSP,JSON.stringify({posts,reacts}))}catch{}}
 async function addPost(text){if(mode=="local"){posts.unshift({id:"p"+Date.now(),uid:"me",name:ownerName()||"You",team:me.name,text,at:Date.now()});savePostsLocal();render(true);return true}
   try{await fs.addDoc(LC("posts"),{uid:myId,name:ownerName(),team:(me.name||"").slice(0,40),text,at:fs.serverTimestamp()});return true}
-  catch(e){toast(e&&e.code=="permission-denied"?"Couldn't post. The commissioner needs to update the Firestore rules (setup step 5).":"Couldn't post. Try again.");return false}}
+  catch(e){toast(e&&e.code=="permission-denied"?"Couldn't post. The Ring Leader needs to update the Firestore rules (setup step 5).":"Couldn't post. Try again.");return false}}
 async function react(pid,k){const id=pid+"_"+uidMe(),cur=reacts.find(x=>x.id==id);
   if(mode=="local"){reacts=reacts.filter(x=>x.id!=id);if(!cur||cur.kind!=k)reacts.push({id,uid:"me",post:pid,kind:k});savePostsLocal();render(true);return}
   try{if(cur&&cur.kind==k)await fs.deleteDoc(LDOC("reacts",id));else await fs.setDoc(LDOC("reacts",id),{uid:myId,post:pid,kind:k})}catch(e){toast("Couldn't react. Try again.")}}
@@ -2073,9 +2073,9 @@ function drawQR(){const el=$("#bbqr");const gens=[...document.querySelectorAll("
   const mk=(e,txt)=>{e.innerHTML="";const sz=Math.max(96,Math.round(e.clientWidth||140));try{new QRCode(e,{text:txt,width:sz,height:sz,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M})}catch{}};if(el)mk(el,siteUrl());gens.forEach(g=>mk(g,g.dataset.qr))}
 setInterval(()=>{bbTick();if(route()=="bigboard"||route()=="scoreboard"||route()=="bales"||route()=="live"||route()=="results"||route()=="tm")render()},60e3);
 
-/* ================= Private player emails (commissioner only) ================= */
+/* ================= Private player emails (Ring Leader only) ================= */
 let contacts={},contactSub=null,lastContactKey="";
-const PRIV_NOTE="Your email is only visible to the commissioner, so we can contact winners.";
+const PRIV_NOTE="Your email is only visible to the Ring Leader, so we can contact winners.";
 async function saveContact(){if(mode!="shared"||!authUser||!authUser.email||!myId)return;const k=authUser.email+"|"+ownerName()+"|"+me.name;if(k==lastContactKey)return;
   try{await fs.setDoc(LDOC("contacts",myId),{email:authUser.email,name:ownerName(),team:(me.name||"").slice(0,40),at:Date.now()});lastContactKey=k}catch(e){console.warn("contact",e&&e.code)}}
 function watchContacts(){if(mode!="shared")return;if(isAdmin&&!contactSub){contactSub=fs.onSnapshot(LC("contacts"),s=>{contacts={};s.docs.forEach(d=>{const x=d.data();contacts[d.id]={email:String(x.email||""),name:String(x.name||""),team:String(x.team||"")}});render()},e=>{console.warn("contacts",e&&e.code);contactSub=null})}
@@ -2144,7 +2144,7 @@ if(SELF_FEED)setTimeout(selfPull,800);
     isOwner=!!em&&em==OWNER_EMAIL;
     isAdmin=!!em&&(isOwner||COMMISSIONER_EMAILS.map(x=>String(x).toLowerCase()).includes(em));
     const flag=()=>{try{localStorage.setItem("rfCommish",isAdmin?"1":"0");window.dispatchEvent(new Event("rfcommish"))}catch{}};flag();
-    /* Commissioners the owner added on the Commissioners tab live in the database */
+    /* Ring Leaders the owner added on the Ring Leaders tab live in the database */
     if(em&&!isAdmin)fs.getDoc(fs.doc(db,"commissioners",em)).then(d=>{if(d.exists()&&authUser===u){isAdmin=true;flag();watchContacts();render(true)}}).catch(()=>{});}
     if(u&&teamsLoaded){loadedMine=true;adoptMine();overlayMine()}
     if(mode=="loading")mode="shared";

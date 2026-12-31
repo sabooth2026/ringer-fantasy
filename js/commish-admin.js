@@ -1,8 +1,8 @@
 /* =====================================================================
-   Commissioner screen: "👤 Commissioners" tab (owner only)
-   The owner adds or removes commissioners here. The list lives in the
+   Ring Leaders screen: "👤 Ring Leaders" tab (owner only)
+   The owner adds or removes Ring Leaders here. The list lives in the
    database (commissioners/{email}); the database rules check it, so only
-   the owner can change it and only listed people can save commissioner
+   the owner can change it and only listed people can save Ring Leader
    changes. The owner is written into the rules and can't be removed.
    ===================================================================== */
 
@@ -50,17 +50,17 @@ export function createCommishAdmin(dep) {
   async function add(email, name) {
     email = String(email || "").trim().toLowerCase(); name = String(name || "").trim().slice(0, 60);
     if (!EMAIL_RE.test(email)) { msg = { t: "That email doesn't look right.", bad: 1 }; dep.rerender(); return; }
-    if (email == owner) { msg = { t: "That's you. You're always a commissioner.", bad: 1 }; dep.rerender(); return; }
-    if (has(email)) { msg = { t: `${email} is already a commissioner.`, bad: 1 }; dep.rerender(); return; }
+    if (email == owner) { msg = { t: "That's you. You're always a Ring Leader.", bad: 1 }; dep.rerender(); return; }
+    if (has(email)) { msg = { t: `${email} is already a Ring Leader.`, bad: 1 }; dep.rerender(); return; }
     busy = true; msg = null; dep.rerender();
     const row = { email, name, addedAt: Date.now() };
     try {
       if (started == "local") { list = list.concat([row]); saveLocal(list); }
       else { const { fs, db } = dep.get(); await fs.setDoc(fs.doc(db, "commissioners", email), row); }
-      msg = { t: `Added ${name || email}. They'll see the ⚙️ Commissioner tab after they sign in with ${email}.` };
+      msg = { t: `Added ${name || email}. They'll see the ⚙️ Ring Leaders tab after they sign in with ${email}.` };
       const f = document.getElementById("cmaemail"), n = document.getElementById("cmaname"); if (f) f.value = ""; if (n) n.value = "";
     } catch (e) {
-      msg = { t: e && e.code == "permission-denied" ? "The database refused. Check that the new commissioner rules are published in the Firebase console, with your email as the owner." : "Couldn't add: " + ((e && e.message) || e), bad: 1 };
+      msg = { t: e && e.code == "permission-denied" ? "The database refused. Check that the new Ring Leader rules are published in the Firebase console, with your email as the owner." : "Couldn't add: " + ((e && e.message) || e), bad: 1 };
     }
     busy = false; dep.rerender();
   }
@@ -69,7 +69,7 @@ export function createCommishAdmin(dep) {
     try {
       if (started == "local") { list = list.filter(x => x.email != email); saveLocal(list); }
       else { const { fs, db } = dep.get(); await fs.deleteDoc(fs.doc(db, "commissioners", email)); }
-      msg = { t: `Removed ${email}. They can't make commissioner changes anymore.` };
+      msg = { t: `Removed ${email}. They can't make Ring Leader changes anymore.` };
     } catch (e) { msg = { t: "Couldn't remove: " + ((e && e.message) || e), bad: 1 }; }
     arm = null; dep.rerender();
   }
@@ -78,19 +78,19 @@ export function createCommishAdmin(dep) {
     ensure();
     const L = sorted();
     const fromConfig = (dep.configEmails || []).map(x => String(x).toLowerCase()).filter(x => x && x != owner && !has(x));
-    const rules = err == "rules" ? `<p class="cmamsg bad">The database won't show the commissioner list yet. Publish the new commissioner rules in the Firebase console (see the steps Claude gave you), with your email as the owner, then refresh.</p>` : err ? `<p class="cmamsg bad">${esc(err)}</p>` : "";
-    return `<p class="cmint">Add or remove commissioners. They can do everything on the Commissioner screen except this tab: only you can add or remove commissioners. Each person signs in with the email you add here, using Google sign-in or a verified email.</p>
+    const rules = err == "rules" ? `<p class="cmamsg bad">The database won't show the Ring Leader list yet. Publish the new Ring Leader rules in the Firebase console (see the steps Claude gave you), with your email as the owner, then refresh.</p>` : err ? `<p class="cmamsg bad">${esc(err)}</p>` : "";
+    return `<p class="cmint">Add or remove Ring Leaders. They can do everything on the Ring Leaders screen except this tab: only you can add or remove Ring Leaders. Each person signs in with the email you add here, using Google sign-in or a verified email.</p>
       ${rules}
       <form class="cmaform" onsubmit="return false"><label>Email<input id="cmaemail" type="email" maxlength="120" placeholder="name@gmail.com" autocomplete="off"></label>
         <label>Name (optional)<input id="cmaname" maxlength="60" placeholder="e.g. Jane Smith" autocomplete="off"></label>
-        <button class="btn" data-act="cmadmadd"${busy ? " disabled" : ""}>${busy ? "Adding…" : "+ Add commissioner"}</button></form>
+        <button class="btn" data-act="cmadmadd"${busy ? " disabled" : ""}>${busy ? "Adding…" : "+ Add Ring Leader"}</button></form>
       ${msg ? `<p class="cmamsg${msg.bad ? " bad" : ""}">${esc(msg.t)}</p>` : ""}
       <ul class="cmalist">
         ${owner ? `<li class="own"><div class="who"><b>${esc(owner)}</b><span>Owner (you) · can't be removed</span></div></li>` : ""}
         ${L.map(x => { const a = arm == x.email; return `<li><div class="who"><b>${esc(x.name || x.email)}</b><span>${x.name ? esc(x.email) + " · " : ""}${x.addedAt ? "added " + esc(new Date(x.addedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })) : ""}</span></div>
           <div class="row" style="margin:0">${a ? `<button class="btn ghost sm" data-act="cmadmno">Cancel</button>` : ""}<button class="btn ${a ? "" : "ghost "}sm" data-act="cmadmdel" data-email="${esc(x.email)}">${a ? "Yes, remove" : "Remove"}</button></div></li>`; }).join("")}
       </ul>
-      ${!L.length ? `<p class="meta">No other commissioners yet.</p>` : ""}
+      ${!L.length ? `<p class="meta">No other Ring Leaders yet.</p>` : ""}
       ${fromConfig.length ? `<h3 class="sec">Still only in config.js</h3><p class="meta">These emails are in config.js but not on this list, so the database won't accept their changes. Add them here.</p>
         <ul class="cmalist">${fromConfig.map(e => `<li><div class="who"><b>${esc(e)}</b><span>config.js</span></div><button class="btn sm" data-act="cmadmcfg" data-email="${esc(e)}">Add to list</button></li>`).join("")}</ul>` : ""}`;
   }

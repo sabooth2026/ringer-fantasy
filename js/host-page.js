@@ -1,7 +1,7 @@
 /* =====================================================================
    texasringer.live/host/#<token>: a stop's host reads and signs the
    Ringer Series host agreement. The token in the link is the stop's own
-   private key (a commissioner makes it on the stop's Host agreement tab).
+   private key (a Ring Leader makes it on the stop's Host agreement tab).
    No sign-in: the database only accepts a signature for a real link, with
    the exact published text, and only once.
    After signing, the same link shows the signed copy to print or save as PDF.

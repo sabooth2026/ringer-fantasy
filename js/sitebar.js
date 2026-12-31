@@ -3,10 +3,10 @@
    Each page says which section it is with <html data-site="...">:
    home · live · series · fantasy · ringer · nextgen · me
    The public pages also get a "Now booking: host a stop" strip on top.
-   Ringer Fantasy can be switched off on the Commissioner page (Firestore
+   Ringer Fantasy can be switched off on the Ring Leaders page (Firestore
    eventInfo/site { fantasy: true|false }). While it's off, the Fantasy menu
    link and anything marked data-fantasy are hidden, and the fantasy page
-   shows a "taking a break" note to everyone but a commissioner.
+   shows a "taking a break" note to everyone but a Ring Leader.
    ===================================================================== */
 const ROOT = new URL("../", import.meta.url).href;
 const here = document.documentElement.dataset.site || "";
@@ -69,14 +69,14 @@ if (PUBLIC.includes(here)) {
     document.body.prepend(hostbar);
   }
 }
-/* Commissioner link: shown only on a device where the commissioner is signed in (the fantasy app
-   remembers that). It's only a shortcut; the Commissioner page itself still checks the sign-in. */
+/* Ring Leader link: shown only on a device where the Ring Leader is signed in (the fantasy app
+   remembers that). It's only a shortcut; the Ring Leaders page itself still checks the sign-in. */
 function commish() {
   let on = here == "commish"; try { on = on || localStorage.getItem("rfCommish") == "1"; } catch {}
   let a = bar.querySelector("a.cm");
   if (on && !a) {
     a = document.createElement("a"); a.className = "cm"; a.href = ROOT + "commish/";
-    a.innerHTML = '<span class="lg">⚙️ Commissioner</span><span class="sm">⚙️</span>'; a.title = "Commissioner";
+    a.innerHTML = '<span class="lg">⚙️ Ring Leaders</span><span class="sm">⚙️</span>'; a.title = "Ring Leaders";
     if (here == "commish") { a.classList.add("on"); a.setAttribute("aria-current", "page"); }
     bar.querySelector(".sbw").appendChild(a);
   } else if (!on && a) a.remove();
@@ -103,7 +103,7 @@ function fantasy(on) {
     cover.innerHTML = `<div><h2>Ringer Fantasy is taking a break</h2><p>It'll be back for a future event. In the meantime, The Ringer Series is on.</p><a href="${ROOT}series/">Go to The Ringer Series →</a></div>`;
     document.body.appendChild(cover); document.documentElement.style.overflow = "hidden";
   } else if (!block && cover) { cover.remove(); document.documentElement.style.overflow = ""; }
-  if (!on && !block && !note) { note = document.createElement("div"); note.className = "fzbar"; note.textContent = "Ringer Fantasy is turned off. Only commissioners can see this page; everyone else sees a “taking a break” note."; bar.after(note); }
+  if (!on && !block && !note) { note = document.createElement("div"); note.className = "fzbar"; note.textContent = "Ringer Fantasy is turned off. Only Ring Leaders can see this page; everyone else sees a “taking a break” note."; bar.after(note); }
   else if (on && note) note.remove();
 }
 let fzOn = false; try { fzOn = localStorage.getItem(FZ_KEY) == "1"; } catch {}

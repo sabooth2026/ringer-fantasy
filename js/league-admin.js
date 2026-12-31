@@ -1,7 +1,7 @@
 /* =====================================================================
-   Ringer Fantasy Games: Commissioner tab for fantasy leagues
+   Ringer Fantasy Games: Ring Leaders tab for fantasy leagues
    Create, edit, open and close leagues. Each league is a Firestore
-   document leagues/<id> (public read, commissioner write; rules in
+   document leagues/<id> (public read, Ring Leader write; rules in
    firestore-leagues.rules) and keeps its own teams and posts under it.
    ===================================================================== */
 import { LEAGUES, TEAM_TEMPLATES, KIND_DIVISIONS, leagueFromDoc } from "./leagues.js";
@@ -91,7 +91,7 @@ export function createLeagueAdmin(dep) {
         <label>First day<input type="date" name="start" value="${esc(d.start)}"></label><label>Last day<input type="date" name="end" value="${esc(d.end)}"></label></div>
         <div class="g2" style="margin-top:10px">${inp("tid", "Eyes on Score tournament ID (new server)", 'placeholder="the number in its web address"')}${inp("tname", "…or exact tournament name", "")}
           <div style="display:flex;align-items:end"><button class="btn ghost sm" data-act="lgfind"${busy ? " disabled" : ""}>Find ID by name</button></div></div>
-        <p class="meta" style="margin:8px 0 0">The archer list fills from this tournament's registrations (Commissioner → Archers &amp; results → Refresh archer list, inside the league).</p>
+        <p class="meta" style="margin:8px 0 0">The archer list fills from this tournament's registrations (Ring Leader → Archers &amp; results → Refresh archer list, inside the league).</p>
         <div class="g2" style="margin-top:10px">${inp("aid", "Archive ID (after the event)", 'placeholder="leave blank until the event is archived"')}
           <div style="display:flex;align-items:end"><button class="btn ghost sm" data-act="lgfinda"${busy ? " disabled" : ""}>Find in the archive by event name</button></div></div>
         <p class="meta" style="margin:8px 0 0">Once Eyes on Score archives the event, add its archive ID: the next pull brings in every final score and elimination match, so elimination points are complete.</p></fieldset>
