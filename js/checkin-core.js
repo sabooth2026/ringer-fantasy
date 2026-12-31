@@ -96,7 +96,7 @@ export function createCheckin(dep) {
       const parts = [D.age == "adult" ? "Adult" : D.age, (DIVISIONS[D.bow] || {}).name || D.bow, { M: "Male", W: "Female" }[D.gender] || ""].filter(Boolean);
       return `<span class="tag t-${esc(baseDiv(cd))}">${esc(parts.join(" · "))}</span>`; };
     const row = a => { const at = C.in[a.k], ow = +C.owe[a.k] || 0, pd = C.paid[a.k];
-      return `<li class="${at ? "here" : ""}"><div class="who"><b>${esc(a.name)}</b><span>${a.codes.map(tag).join("")}${a.bales.length ? ` Bale ${a.bales.map(esc).join(", ")}` : ""}</span></div>
+      return `<li class="${at ? "here" : ""}"><div class="who"><div class="nmr"><b>${esc(a.name)}</b>${a.bales.length ? `<span class="cibale">Bale ${a.bales.map(esc).join(", ")}</span>` : `<span class="cibale none">No bale yet</span>`}</div><span>${a.codes.map(tag).join("")}</span></div>
         <label class="owe">Owes $<input data-owe="${esc(a.k)}" value="${ow || ""}" inputmode="decimal" placeholder="0" aria-label="${esc(a.name)} owes"></label>
         ${ow > 0 ? `<button class="btn ${pd ? "" : "ghost "}sm paid" data-ci="paid" data-k="${esc(a.k)}">${pd ? "✓ Paid" : `Mark ${money(ow)} paid`}</button>` : `<span></span>`}
         <button class="btn ${at ? "ok " : ""}ci" data-ci="in" data-k="${esc(a.k)}">${at ? `✓ Here ${esc(tshort(at))}` : "Check in"}</button></li>`; };
