@@ -415,7 +415,7 @@ function fantasyView(cur) {
 /* 🖨 Scorecards: custom cards from the Eyes on Score scorecard PDF (js/scorecards.js) */
 function cardsView(cur) {
   const x = cur.type == "stop" ? cur.s : cur.e;
-  return scorecardsView({ key: keyOf(cur), title: x.name || cur.label,
+  return scorecardsView({ key: keyOf(cur), tid: tidOf(cur), title: x.name || cur.label,
     date: cur.type == "stop" ? fmtDate(x.date) : fmtRange(x.start, x.end),
     kicker: cur.type == "stop" ? "THE RINGER SERIES" : (EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase() });
 }

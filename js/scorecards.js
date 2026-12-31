@@ -13,6 +13,11 @@
    browser for each event.
    ===================================================================== */
 
+import { DIVISIONS } from "./events.js";
+import { fetchEvent as eos2Event } from "./scoring/eos2.js";
+import { fixCase } from "./archive-data.js";
+import { nameKey } from "./series-core.js";
+
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LOGO = new URL("../img/ringer-logo-print.png", import.meta.url).href;
 const FONTS = "https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap";
@@ -90,6 +95,30 @@ function pageLines(cs) {
     L ? L.runs.push(r) : lines.push({ y: r.y, runs: [r] });
   }
   return lines.sort((a, b) => b.y - a.y).map(l => l.runs.sort((a, b) => a.x - b.x).map(r => r.text).join("").replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+/* Division with Male or Female, e.g. "Barebow Male" or "13U Barebow Male". Eyes on Score's scoreboard
+   says which group (and so which gender) each archer is in; the PDF's own text is kept when it doesn't. */
+const SEX = { M: "Male", W: "Female" };
+/* Every Ringer tournament shoots 20 yards, whatever distance the Eyes on Score PDF prints */
+const DIST = "20 yd";
+const tidyDiv = d => String(d || "").replace(/\b(Men|Boys)\b/g, "Male").replace(/\b(Women|Girls)\b/g, "Female").replace(/\s+/g, " ").trim();
+export async function addGenders(cards, tid) {
+  for (const c of cards) c.division = tidyDiv(c.division);
+  if (!tid) return cards;
+  let ev; try { ev = await eos2Event({ tournamentId: tid, allowed: Object.keys(DIVISIONS), cleanName: fixCase, genders: true }); } catch { return cards; }
+  const by = {};
+  for (const d of ev.divisions || []) {
+    const D = DIVISIONS[d.code]; if (!D || !D.gender) continue;
+    const label = `${DIVISIONS[D.base].name} ${SEX[D.gender]}`;
+    for (const q of d.qualification || []) { const k = nameKey(q.name); (by[k] = by[k] || []).push({ label, bale: String(q.bale || "").toUpperCase() }); }
+  }
+  for (const c of cards) {
+    const L = by[nameKey(c.name)]; if (!L || !L.length) continue;
+    const hit = L.find(x => x.bale && x.bale == String(c.bale || "").toUpperCase()) || (L.length == 1 ? L[0] : null);
+    if (hit) c.division = hit.label;
+  }
+  return cards;
 }
 
 /* The QR code as an SVG path, copied from the page's drawing (a grid of filled squares) */
@@ -203,7 +232,7 @@ function cardHtml(c, ev, sponsor) {
   const m = /^\s*(\d{4})\s+(?:the\s+)?Ringer Series\s*[-–—:·]\s*(.+)$/i.exec(ev.title || c.title || "");
   const kicker = m ? `THE RINGER SERIES · ${m[1]}` : ev.kicker || "";
   const big = m ? m[2] : (ev.title || c.title || "");
-  const sub = [ev.date, c.line ? `${c.line} line` : "", "12 ends × 5 arrows", c.dist].filter(Boolean).map(esc).join(" · ");
+  const sub = [ev.date, c.line ? `${c.line} line` : "", "12 ends × 5 arrows", DIST].filter(Boolean).map(esc).join(" · ");
   const qr = c.qr ? `<svg viewBox="0 0 ${c.qr.size} ${c.qr.size}" shape-rendering="crispEdges" role="img" aria-label="Scoring QR code"><path d="${c.qr.d}" fill="#000"/></svg>` : `<div class="blank">Scoring code</div>`;
   const rows = Array.from({ length: 12 }, (_, i) => `<tr${i == 5 ? ' class="half"' : ""}><td class="e">${i + 1}</td><td></td><td></td><td></td><td></td><td class="a5"></td><td></td><td class="run"></td><td></td><td></td></tr>`).join("");
   return `<section class="card${c.name ? "" : " empty"}">
@@ -267,7 +296,7 @@ export function scorecardsView(ev) {
       ${C ? `<button class="btn" data-sc="print">Print ${C.length} scorecard${C.length == 1 ? "" : "s"}</button>` : ""}</div>
     ${S.err ? `<p class="bad">${esc(S.err)}</p>` : ""}
     ${C ? `<p class="meta">${esc(S.file)}${C[0].line ? ` · ${esc(C[0].line)} line` : ""} · ${C.length} archer${C.length == 1 ? "" : "s"}${C.some(c => !c.code) ? " · ⚠ some cards have no scoring code" : ""}</p>
-      <table class="sctab"><thead><tr><th>Bale</th><th>Archer</th><th>Division</th><th>Code</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.bale)}</b></td><td>${esc(c.name)}</td><td>${esc(c.division)}${c.dist ? ` · ${esc(c.dist)}` : ""}</td><td>${c.code ? `<code>${esc(c.code)}</code>` : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
+      <table class="sctab"><thead><tr><th>Bale</th><th>Archer</th><th>Division</th><th>Code</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.bale)}</b></td><td>${esc(c.name)}</td><td>${esc(c.division)} · ${DIST}</td><td>${c.code ? `<code>${esc(c.code)}</code>` : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
     <h4 style="margin:18px 0 4px">Sponsor (bottom-right corner)</h4>
     <div class="scspon">${sp ? `<img src="${sp}" alt="Sponsor logo">` : `<span class="meta">No sponsor logo yet.</span>`}
       <label class="btn ghost scfile">${sp ? "Change logo" : "Upload sponsor logo"}<input type="file" id="scsponsor" accept="image/*" aria-label="Sponsor logo"></label>
@@ -286,7 +315,7 @@ export function initScorecards(render) {
     const t = e.target; if (!curEv) return;
     if (t.id == "scpdf" && t.files && t.files[0]) {
       const f = t.files[0]; Object.assign(S, { busy: true, err: "", msg: "" }); rerender(true);
-      try { S.cards = await readEosPdf(f); S.file = f.name; }
+      try { S.cards = await addGenders(await readEosPdf(f), curEv.tid); S.file = f.name; }
       catch (er) { S.err = (er && er.message) || "Couldn't read that PDF."; }
       S.busy = false; rerender(true);
     }

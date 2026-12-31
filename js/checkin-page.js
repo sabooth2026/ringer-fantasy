@@ -115,7 +115,7 @@ function view() {
   return `<div class="cmtop"><h2 style="margin:0">${esc(cur.label)}</h2><div class="cmwho">${who}</div></div>
     ${picker}
     <div class="cmtabs" role="tablist">${[["checkin", "✅ Check-in"], ["bales", "🎯 Bales"], ["updates", "📣 Updates"], ["schedule", "📅 Schedule"], ["cards", "🖨 Scorecards"]].map(([k, l]) => `<button role="tab" class="${ptab == k ? "on" : ""}" aria-selected="${ptab == k}" data-a="ptab" data-k="${k}">${l}</button>`).join("")}</div>
-    ${ptab == "bales" ? BC.view({ key: cur.key, tid: cur.tid, divs: cur.divs, title: cur.label, canEdit: isCommish }) : ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, title: cur.label,
+    ${ptab == "bales" ? BC.view({ key: cur.key, tid: cur.tid, divs: cur.divs, title: cur.label, canEdit: isCommish }) : ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, tid: cur.tid, title: cur.label,
       date: fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""), kicker: cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : "TEXAS RINGER" }) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
       noTid: `<p class="meta">This event isn't linked to Eyes on Score yet, so there's no archer list. Ask the organizer to link it.</p>`,
       deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}`;
