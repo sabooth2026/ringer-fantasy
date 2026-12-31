@@ -21,6 +21,7 @@ import { DIVISIONS, baseDiv, stopDivs } from "./events.js";
 import { LOCAL_INFO, cleanInfo, lineTimes, scheduleHtml, clock } from "./event-info.js";
 import { nameKey } from "./series-core.js";
 import { createCheckin } from "./checkin-core.js";
+import { createBaleCodes } from "./bale-codes.js";
 import { createFantasyAdmin } from "./fantasy-admin.js";
 import { scorecardsView, initScorecards } from "./scorecards.js";
 import { createHostAdmin } from "./host-admin.js";
@@ -377,6 +378,8 @@ function archersView(cur) {
 
 /* ---------- check-in: the shared check-in list, plus this event's check-in helpers ---------- */
 const CI = createCheckin({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText: e => errText(e), rerender: f => render(f) });
+const BC = createBaleCodes({ get: () => ({ fs, db, local: mode == "local" }), esc, toast, errText: e => errText(e), rerender: f => render(f), checkin: CI });
+const balesView = cur => BC.view({ key: keyOf(cur), tid: tidOf(cur), divs: divsOf(cur), title: (cur.type == "stop" ? cur.s.name : cur.e.name) || cur.label, canEdit: true });
 const LOCAL_STAFF = "rfEventStaffLocal";
 const EMAIL_RE = /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/;
 async function saveStaff(key, emails, label) {
@@ -463,12 +466,12 @@ function eventsView() {
   if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
+    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["bales", "🎯 Bales"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
     if (!tabs.some(t => t[0] == tab)) tab = "day";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
       ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
+    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "bales" ? balesView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
   return SF.view() + pickerView(cur) + `<div class="evbody">${body}</div>`;
 }
@@ -499,7 +502,7 @@ function render(force) {
   if (keep) { const n = document.getElementById(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
 }
 /* Archers and check-in: refresh from Eyes on Score every minute while open */
-setInterval(() => { if (section == "events" && (tab == "archers" || tab == "checkin") && document.visibilityState == "visible") render(); }, 60e3);
+setInterval(() => { if (section == "events" && (tab == "archers" || tab == "checkin" || tab == "bales") && document.visibilityState == "visible") render(); }, 60e3);
 
 document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
 
