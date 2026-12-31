@@ -29,6 +29,8 @@ let updates = {}, infos = {}, lines = {}, ptab = "checkin", upDraft = "", item =
 /* The helper's menu: event-day pages only (the schedule is set by Ring Leaders) */
 const PT = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["updates", "Post updates"]];
 let pick = (() => { try { return localStorage.getItem("rfCheckinPick") || "" } catch { return "" } })();
+/* A menu link opened in a new tab: #<event key>/<tab> */
+{ const m = /^#([^/]+)\/(\w+)$/.exec(location.hash); if (m) { pick = decodeURIComponent(m[1]); if (PT.some(t => t[0] == m[2])) ptab = m[2]; history.replaceState(null, "", location.pathname); } }
 
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
 const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
@@ -117,7 +119,7 @@ function view() {
   const opt = x => `<option value="${esc(x.key)}"${x.key == cur.key ? " selected" : ""}>${esc(x.label)} · ${esc(fmtDate(x.date))}</option>`;
   if (!PT.some(t => t[0] == ptab)) ptab = "checkin";
   const nav = `<nav class="cmnav" aria-label="Ring Crew menu"><div class="mg"><label for="ckpick" class="mh">${L.length > 1 ? "Your events" : "Your event"}</label><select id="ckpick">${L.map(opt).join("")}</select></div>
-    <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<button class="mi${ptab == k ? " on" : ""}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></button>`).join("")}</div>
+    <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<a class="mi${ptab == k ? " on" : ""}" href="#${encodeURIComponent(cur.key)}/${k}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></a>`).join("")}</div>
     <p class="meta" style="margin:0;padding:0 6px">You only see the events you were added to.</p></nav>`;
   return `<div class="cmtop"><div class="cmwho">${who}</div></div>
     <div class="cmlay">${nav}<div class="cmmain"><div class="evh"><div><div class="k">${esc(cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : String(cur.kind || "").toUpperCase())}</div><h2>${esc(cur.label)}</h2><div class="meta">${esc(fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""))}</div></div></div>
@@ -170,6 +172,7 @@ function scheduleView(cur) {
 
 document.addEventListener("click", async e => {
   const b = e.target.closest("[data-a]"); if (!b || !b.closest("#ck")) return;
+  if (b.tagName == "A" && (e.metaKey || e.ctrlKey || e.shiftKey || e.button == 1)) return;   /* open in a new tab */
   e.preventDefault();
   const a = b.dataset.a;
   if (a == "google") { authErr = ""; const gp = new fa.GoogleAuthProvider(); gp.setCustomParameters({ prompt: "select_account" }); try { await fa.signInWithPopup(auth, gp); } catch (x) { if (!/popup-closed|cancelled-popup/.test(x && x.code || "")) { authErr = "Sign-in didn't work: " + ((x && x.code) || x); render(true); } } return; }

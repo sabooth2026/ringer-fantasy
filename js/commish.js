@@ -200,7 +200,9 @@ let siteOpen = (() => { try { return innerWidth > 860 || section != "events"; } 
 document.addEventListener("toggle", e => { if (e.target && e.target.id == "msite") siteOpen = e.target.open; }, true);
 function sideNav(cur) {
   const L = pickList(), isEv = section == "events" && !form;
-  const item = (s2, k, label, note, on) => `<button class="mi${on ? " on" : ""}" data-a="nav" data-s="${s2}" data-k="${esc(k)}"${on ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${note ? `<span class="mn">${esc(note)}</span>` : ""}</button>`;
+  /* Real links, so Cmd/Ctrl-click (or a middle click) opens the page in a new tab */
+  const hrefOf = (s2, k) => s2 == "events" ? (k == "all" ? "#go/all" : !cur ? "#" : cur.type == "legacy" ? "#legacy" : "#" + encodeURIComponent(cur.key) + "/" + k) : s2 == "series" ? "#series/" + k : "#go/" + s2;
+  const item = (s2, k, label, note, on) => `<a class="mi${on ? " on" : ""}" href="${hrefOf(s2, k)}" data-a="nav" data-s="${s2}" data-k="${esc(k)}"${on ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${note ? `<span class="mn">${esc(note)}</span>` : ""}</a>`;
   const ev = (k, l, n) => item("events", k, l, n, isEv && tab == k);
   const opt = x => `<option value="${esc(x.key)}"${cur && cur.key == x.key ? " selected" : ""}>${esc(x.label)}${x.sub ? " · " + esc(x.sub) : ""}</option>`;
   const picker = `<div class="mg"><label for="evpick" class="mh">Event</label>
@@ -590,6 +592,8 @@ document.addEventListener("keydown", e => {
 });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-a]");
+  /* A menu link opened with Cmd/Ctrl/Shift or the middle button: let the browser open it in a new tab */
+  if (b && b.tagName == "A" && (e.metaKey || e.ctrlKey || e.shiftKey || e.button == 1)) return;
   if (b && b.closest("#cm")) { e.preventDefault(); act(b.dataset.a, b); return; }
   const z = e.target.closest("[data-fz]");
   if (z && z.closest("#cm")) { e.preventDefault(); const cur = current(); if (cur && cur.type == "event") FZ.act(z.dataset.fz, z, fzEv(cur)); return; }
@@ -702,6 +706,7 @@ async function act(a, b) {
 }
 
 /* Links like /commish/#e:ringer-2027/fantasy open that event's tab */
+{ const m = /^#go\/(\w+)$/.exec(location.hash); if (m) { if (m[1] == "all") { section = "events"; tab = "all"; } else if (["rules", "contact", "clubs", "admins", "events"].includes(m[1])) section = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
 if (location.hash == "#legacy") { pick = "legacy"; section = "events"; history.replaceState(null, "", location.pathname); }
 { const m = /^#series(?:\/(\w+))?$/.exec(location.hash); if (m) { section = "series"; if (STABS.some(t => t[0] == m[1])) stab = m[1]; remember(); history.replaceState(null, "", location.pathname); } }
 { const m = /^#(e|s):([^/]+)(?:\/(\w+))?$/.exec(decodeURIComponent(location.hash)); if (m) { pick = m[1] + ":" + m[2]; section = "events"; if (m[3]) tab = m[3]; remember(); history.replaceState(null, "", location.pathname); } }
