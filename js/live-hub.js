@@ -160,7 +160,7 @@ function searchView(L, R, ringerCard) {
   const done = M.filter(s => !isLive(s) && !soon.includes(s)).sort((a, b) => b.date.localeCompare(a.date));
   const ringerHit = R && words.every(w => `${R.name} texas ringer ${R.season || ""}`.toLowerCase().includes(w));
   const ngHit = words.every(w => `${NG_PAST.name} nextgen next gen youth texas ringer august 2026`.toLowerCase().includes(w));
-  const doneCards = [...(ringerHit && !ringerLive() ? [ringerCard("done")] : []), ...(ngHit ? [ngCard()] : []), ...done.map(s => stopCard(s, false))];
+  const doneCards = [...(ringerHit && !ringerLive() ? [ringerCard("done")] : []), ...done.map(s => stopCard(s, false))];
   const n = live.length + soon.length + doneCards.length;
   const sec = (t, cards) => cards.length ? `<section class="sec"><h2>${t} <span class="meta" style="font-size:18px">${cards.length}</span></h2><div class="cards">${cards.join("")}</div></section>` : "";
   return `<p class="meta">${n ? `${n} event${n == 1 ? " matches" : "s match"} “${esc(hq.trim())}”.` : `No events match “${esc(hq.trim())}”. Try a city, a club, or part of the name.`}</p>
@@ -183,8 +183,7 @@ function calItems(L, R) {
     status: s.status || "upcoming", live: isLive(s), sub: [s.club, place(s)].filter(Boolean).join(" · ") }; });
   if (R && R.dates && R.dates.start && !L.some(s => s.type == "event" && s.kind == "ringer" && s.date == R.dates.start))
     I.push({ name: R.name, date: R.dates.start, end: R.dates.end || "", href: "ringer/", kind: "ringer", status: ringerLive() ? "live" : "final", live: ringerLive(), sub: "Results and brackets" });
-  if (!L.some(s => s.type == "event" && s.kind == "nextgen" && s.date == NG_PAST.date))
-    I.push({ name: NG_PAST.name, date: NG_PAST.date, href: "../nextgen/", kind: "nextgen", status: "final", sub: "Results and brackets" });
+  /* The 2026 Next Gen is turned off for now (no longer listed under finished events or on the calendar) */
   return I;
 }
 
@@ -205,7 +204,6 @@ function hubView() {
   const liveCards = [...(ringerLive() ? [ringerCard("live")] : []), ...live.map(s => stopCard(s, true))];
   /* Just finished: newest first, by the day each event finished */
   const doneCards = [...(!ringerLive() && R && rDays != null && rDays < 0 && rDays >= -21 ? [{ at: R.dates.end || R.dates.start, html: ringerCard("done") }] : []),
-    ...(ngNewer(L) ? [] : [{ at: NG_PAST.end || NG_PAST.date, html: ngCard() }]),
     ...done.map(s => ({ at: lastDay(s), html: stopCard(s, false) }))]
     .sort((a, b) => String(b.at || "").localeCompare(String(a.at || ""))).map(x => x.html);
   if (hq.trim()) return searchBox() + searchView(L, R, ringerCard);
