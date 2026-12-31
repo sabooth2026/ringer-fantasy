@@ -2,7 +2,7 @@
    texasringer.live/checkin/: the page for event helpers.
    A helper signs in with Google using the email a commissioner added on the
    event's Check-in tab, and sees only those events. For each one they can
-   check archers in, post updates, and add items to the schedule.
+   check archers in, see bales, print scorecards and post updates.
    Commissioners see every event here too.
    ===================================================================== */
 import { SERIES, divisionCSS } from "./events.js";
@@ -26,6 +26,8 @@ try { const st = document.createElement("style"); st.textContent = divisionCSS()
 let fs = null, fa = null, db = null, auth = null, mode = "loading";
 let user = null, isCommish = false, keys = null, events = [], stops = [], checking = false, authErr = "";
 let updates = {}, infos = {}, lines = {}, ptab = "checkin", upDraft = "", item = { date: "", time: "", what: "" }, busy = {}, msg = {}, arm = null;
+/* The helper's menu: event-day pages only (the schedule is set by commissioners) */
+const PT = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["updates", "Post updates"]];
 let pick = (() => { try { return localStorage.getItem("rfCheckinPick") || "" } catch { return "" } })();
 
 function toast(m) { const t = $("#toast"); if (!t) return; t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2600); }
@@ -96,6 +98,7 @@ document.addEventListener("input", e => {
   if (e.target.id == "ittime") item.time = e.target.value; if (e.target.id == "itwhat") item.what = e.target.value;
 });
 document.addEventListener("change", e => { if (e.target.id == "itday") item.date = e.target.value; });
+document.addEventListener("change", e => { if (e.target.id == "ckpick" && e.target.value) { pick = e.target.value; arm = null; msg = {}; try { localStorage.setItem("rfCheckinPick", pick); } catch {} render(true); } });
 document.addEventListener("keydown", e => { if (e.key == "Enter" && (e.target.id == "ittime" || e.target.id == "itwhat")) { e.preventDefault(); e.target.blur(); const b = document.querySelector('[data-a="additem"]'); if (b) b.click(); } });
 document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
 setInterval(() => { if (document.visibilityState == "visible") render(); }, 60e3);
@@ -111,14 +114,17 @@ function view() {
   if (!L.length) return `<div class="cmcard narrow"><h2>No events yet</h2><p>You're signed in as <b>${esc(user ? user.email : "")}</b>, but you haven't been added as a check-in helper for any event.</p><p class="meta">Ask the event organizer to add this email on the event's Check-in tab, then refresh this page.</p><div class="row"><button class="btn ghost" data-a="signout">Sign out</button></div></div>`;
   const cur = L.find(x => x.key == pick) || L[0];
   const pills = { live: "Live", upcoming: "Upcoming", final: "Final" };
-  const picker = L.length > 1 ? `<div class="pkl ckpick">${L.map(x => `<button class="pk${x.key == cur.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.kind)} · ${esc(fmtDate(x.date))}</span><span class="st ${esc(x.status)}">${pills[x.status] || ""}</span></button>`).join("")}</div>` : "";
-  return `<div class="cmtop"><h2 style="margin:0">${esc(cur.label)}</h2><div class="cmwho">${who}</div></div>
-    ${picker}
-    <div class="cmtabs" role="tablist">${[["checkin", "✅ Check-in"], ["bales", "🎯 Bales"], ["updates", "📣 Updates"], ["schedule", "📅 Schedule"], ["cards", "🖨 Scorecards"]].map(([k, l]) => `<button role="tab" class="${ptab == k ? "on" : ""}" aria-selected="${ptab == k}" data-a="ptab" data-k="${k}">${l}</button>`).join("")}</div>
-    ${ptab == "bales" ? BC.view({ key: cur.key, tid: cur.tid, divs: cur.divs, title: cur.label, canEdit: isCommish }) : ptab == "updates" ? updatesView(cur) : ptab == "schedule" ? scheduleView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, tid: cur.tid, title: cur.label,
+  const opt = x => `<option value="${esc(x.key)}"${x.key == cur.key ? " selected" : ""}>${esc(x.label)} · ${esc(fmtDate(x.date))}</option>`;
+  if (!PT.some(t => t[0] == ptab)) ptab = "checkin";
+  const nav = `<nav class="cmnav" aria-label="Helper menu"><div class="mg"><label for="ckpick" class="mh">${L.length > 1 ? "Your events" : "Your event"}</label><select id="ckpick">${L.map(opt).join("")}</select></div>
+    <div class="mg day"><div class="mh"><span>Event day</span></div>${PT.map(([k, l]) => `<button class="mi${ptab == k ? " on" : ""}" data-a="ptab" data-k="${k}"${ptab == k ? ' aria-current="page"' : ""}><span>${l}</span></button>`).join("")}</div>
+    <p class="meta" style="margin:0;padding:0 6px">You only see the events you were added to.</p></nav>`;
+  return `<div class="cmtop"><div class="cmwho">${who}</div></div>
+    <div class="cmlay">${nav}<div class="cmmain"><div class="evh"><div><div class="k">${esc(cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : String(cur.kind || "").toUpperCase())}</div><h2>${esc(cur.label)}</h2><div class="meta">${esc(fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""))}</div></div></div>
+    ${ptab == "bales" ? BC.view({ key: cur.key, tid: cur.tid, divs: cur.divs, title: cur.label, canEdit: isCommish }) : ptab == "updates" ? updatesView(cur) : ptab == "cards" ? scorecardsView({ key: cur.key, tid: cur.tid, title: cur.label,
       date: fmtDate(cur.date) + (cur.end && cur.end != cur.date ? " – " + fmtDate(cur.end) : ""), kicker: cur.kind == "Ringer Series stop" ? "THE RINGER SERIES" : "TEXAS RINGER" }) : `<section class="cmcard">${CI.view({ key: cur.key, tid: cur.tid, divs: cur.divs, intro: isCommish ? "" : "You're a check-in helper for this event. ",
       noTid: `<p class="meta">This event isn't linked to Eyes on Score yet, so there's no archer list. Ask the organizer to link it.</p>`,
-      deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}`;
+      deniedHtml: `<p class="bad">You don't have access to this event's check-in anymore. Ask the organizer to add your email again.</p>` })}</section>`}</div></div>`;
 }
 
 /* ---------- updates ---------- */

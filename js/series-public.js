@@ -141,6 +141,9 @@ const divsOf = r => { try { return typeof r.divs == "string" ? JSON.parse(r.divs
 const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
 const fmt = (d, o) => { const x = dparts(d); return x ? x.toLocaleDateString("en-US", o) : "Date TBD"; };
 const place = s => [s.city, s.state].filter(Boolean).join(", ");
+/* The stop's street address, linked to Google Maps directions */
+const addrHtml = s => { const a = String(s && s.address || "").trim(); return a ? `<p class="addr" style="margin:6px 0 0;font-size:15px;line-height:1.4">📍 <a style="color:#fff" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a)}" target="_blank" rel="noopener">${esc(a)}</a> <span class="meta">· Directions</span></p>` : ""; };
+
 
 /* Every finished round from every stop that has scores (Live stops count as provisional) */
 const ROUND = CFG.round && CFG.round.total ? CFG.round.total : 0;   /* 60 arrows */
@@ -238,7 +241,7 @@ function calendarView() {
     const r = resOf(s), n = r ? Object.values(divsOf(r)).reduce((t, x) => t + x.length, 0) : 0;
     const D = daysOf(s), d0 = D[0] || s.date, two = D.length > 1;
     return `<li class="stop"><div class="dt"><span>${esc(fmt(d0, { month: "short" }).toUpperCase())}</span><b${two ? ' style="font-size:22px"' : ""}>${esc(D.length > 2 ? fmt(d0, { day: "numeric" }) + "–" + fmt(D[D.length - 1], { day: "numeric" }) : D.map(d => fmt(d, { day: "numeric" })).join(" & ") || fmt(s.date, { day: "numeric" }))}</b><span>${esc((D.length > 2 ? [D[0], D[D.length - 1]] : D.length ? D : [s.date]).map(d => fmt(d, { weekday: "short" }).toUpperCase()).join(D.length > 2 ? "–" : " & "))}</span></div>
-      <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${countsHtml(s)}</div>
+      <div><h3>${esc(s.name)}</h3><div class="meta">${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${addrHtml(s)}${countsHtml(s)}</div>
       <span class="st ${esc(s.status || "upcoming")}">${esc(STATUS[s.status] || "Upcoming")}</span>
       <div class="act">${liveNow(s) ? `<a class="btn" href="../live/#stop/${esc(s.id)}" style="border-color:#e70000">🔴 Watch live</a>` : ""}${s.status != "upcoming" && r ? `<a class="btn" href="#stop/${esc(s.id)}">Results · ${n} archer${n == 1 ? "" : "s"}</a>` : ""}
         ${signups(s, true) ? `<div class="sgnrow">${signups(s, true)}</div>` : ""}${s.status == "upcoming" && !liveNow(s) && s.provider == "eos2" && s.tid ? `<a class="btn" href="../live/#stop/${esc(s.id)}">👥 Who's signed up</a> ` : ""}${liveNow(s) ? "" : canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : s.status == "upcoming" ? `<span class="btn dis">Registration opens soon</span>` : ""}</div></li>`;
@@ -268,7 +271,7 @@ function stopView(id) {
   const here = Object.keys(D).filter(c => stopDivs(s).includes(baseDiv(c)));
   const body = (here.length ? sortDivs(here, stopDivs(s)) : stopDivs(s)).map(sec).join("");
   return `<a class="back" href="#calendar">← Calendar</a><h2>${esc(s.name)}</h2>
-    <p class="meta" style="margin-top:-6px">${esc(daysLabel(daysOf(s), { weekday: "long", month: "long", day: "numeric" }, fmt) + ", " + fmt(daysOf(s).slice(-1)[0] || s.date, { year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>
+    <p class="meta" style="margin-top:-6px">${esc(daysLabel(daysOf(s), { weekday: "long", month: "long", day: "numeric" }, fmt) + ", " + fmt(daysOf(s).slice(-1)[0] || s.date, { year: "numeric" }))} · ${[s.club, place(s)].filter(Boolean).map(esc).join(" · ")} · <span class="st ${esc(s.status)}" style="padding:2px 9px">${esc(STATUS[s.status] || "")}</span></p>${addrHtml(s)}
     ${signups(s, true)}<p>${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register for this stop</a> ` : ""}<a class="btn" href="#tv/${esc(s.id)}">📺 Live scoring TV</a></p>
     ${liveNow(s) ? `<div class="note">This stop is still live. Scores update as rounds are finished, and only finished rounds count toward the series.</div>` : ""}
     ${body || `<p class="empty">No scores for this stop yet.</p>`}`;

@@ -50,6 +50,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const dparts = d => { const [y, m, day] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, day) : null; };
 const fmt = (d, o) => { const x = dparts(d); return x ? x.toLocaleDateString("en-US", o) : ""; };
 const place = s => [s.city, s.state].filter(Boolean).join(", ");
+/* The stop's street address, linked to Google Maps directions */
+const addrHtml = s => { const a = String(s && s.address || "").trim(); return a ? `<p class="addr" style="margin:6px 0 0;font-size:15px;line-height:1.4">📍 <a style="color:#fff" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a)}" target="_blank" rel="noopener">${esc(a)}</a> <span class="meta">· Directions</span></p>` : ""; };
+
 const today0 = () => new Date(new Date().toDateString());
 const daysFrom = d => { const x = dparts(d); return x ? Math.round((x - today0()) / 864e5) : null; };
 try { const st = document.createElement("style"); st.textContent = divisionCSS() + CLUB_CSS; document.head.appendChild(st); } catch {}
@@ -241,7 +244,7 @@ function stopView(id) {
       <div class="tabs">${divs.map(x => `<button data-tab="${x.code}" class="${x.code == cur ? "on" : ""}" style="--c:${DIVISIONS[x.code]?.color || "#fff"}">${esc(DIVISIONS[x.code]?.short || x.code)} <span>${x.qualification.filter(r => r.name).length}</span></button>`).join("")}</div>
       ${d ? `<table class="lt"><thead><tr><th>Archer</th><th>Shooting time</th>${showB ? `<th>Bale</th>` : ""}</tr></thead><tbody>${whoRows(d).map(r => `<tr><td class="nm">${esc(r.nm)}</td><td>${esc(r.time)}</td>${showB ? `<td><b>${esc(r.bale || "–")}</b></td>` : ""}</tr>`).join("")}</tbody></table>` : ""}`;
     return `<a class="back" href="#">← All live events</a>
-    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${addrHtml(s)}</div>
       <div class="er"><span class="fin" style="background:#2a2a33">UPCOMING</span></div></div>
     <div class="btns">${canRegister(s) ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}
@@ -250,7 +253,7 @@ function stopView(id) {
   }
   const at = b && b.at ? new Date(b.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "";
   return `<a class="back" href="#">← All live events</a>
-    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div></div>
+    <div class="eh"><div><h2>${esc(s.name)}</h2><div class="meta">${[whenLine(s), s.club, place(s)].filter(Boolean).map(esc).join(" · ")}</div>${addrHtml(s)}</div>
       <div class="er">${live ? `<span class="lv big"><i></i>LIVE</span>` : s.status == "final" ? `<span class="fin">FINAL</span>` : ""}<div class="meta">${at ? `Updated ${esc(at)}` : ""}${socket && socket.connected ? " · instant updates on" : ""}</div></div></div>
     <div class="btns">${canRegister(s) && !live ? `<a class="btn reg" href="${esc(regLink(s))}" target="_blank" rel="noopener">📝 Register</a>` : ""}<a class="btn" href="#tv/${esc(id)}">📺 Live scoring</a>${balesShown({ ...s, status: live ? "live" : s.status }) ? `<a class="btn" href="#bales/${esc(id)}">🎯 Bale assignments</a>` : ""}${s.type == "event" ? `<a class="btn" href="../${s.kind == "nextgen" ? "nextgen" : "ringer"}/">${esc(s.kindLabel)} results</a>` : `<a class="btn" href="../series/#board">Series standings</a>`}</div>
     ${(s.status || "upcoming") == "upcoming" && !live && s.provider == "eos2" && s.tid ? (() => { if (!(s.tid in lines)) { lines[s.tid] = null; lineTimes(s.tid).then(L => { lines[s.tid] = L || []; render(); }); } return signupHtml(lines[s.tid], true); })() : ""}

@@ -189,12 +189,37 @@ function signInView() {
 }
 
 function topNav() {
-  const S = [["events", "📅 Tournaments"], ["series", "🏁 Ringer Series" + (HA.newRequests() ? ` · 📬 ${HA.newRequests()}` : "") + (ME.newCount() ? ` · 👤 ${ME.newCount()}` : "")], ["rules", "📜 Rules"], ["contact", "📇 Contact us" + (CT.newCount() ? ` · 📬 ${CT.newCount()}` : "")], ["clubs", "🏹 Clubs"], ...(isOwner ? [["admins", "👤 Commissioners"]] : [])];
-  return `<div class="cmtop"><div class="cmsec" role="tablist">${S.map(([k, l]) => `<button role="tab" class="${section == k ? "on" : ""}" aria-selected="${section == k}" data-a="section" data-k="${k}">${l}</button>`).join("")}</div>
-    <div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
+  return `<div class="cmtop"><div class="cmwho">${mode == "local" ? "Practice mode: saved in this browser only" : esc(user && user.email || "")}${mode == "fb" ? ` · <button class="lnk" data-a="signout">Sign out</button>` : ""}</div></div>`;
 }
 
-const pill = s => `<span class="st ${esc(s)}">${esc(STATUS[s] || "Upcoming")}</span>`;
+/* ---------- the menu on the left: pick an event, then its tabs; the whole-site pages below ---------- */
+const EVT_BEFORE = cur => [["info", "Event info"], ["archers", "Archers"], ...(cur.type == "stop" ? [["host", "Host agreement"]] : []), ...(cur.type == "event" && cur.e.fantasy ? [["fantasy", "Fantasy"]] : []), ["helpers", "Event helpers", "Add who helps"]];
+const EVT_DAY = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["day", "Post updates"]];
+/* "Whole site" starts open on a computer, closed on a phone (so the event's pages come first) */
+let siteOpen = (() => { try { return innerWidth > 860 || section != "events"; } catch { return true; } })();
+document.addEventListener("toggle", e => { if (e.target && e.target.id == "msite") siteOpen = e.target.open; }, true);
+function sideNav(cur) {
+  const L = pickList(), isEv = section == "events" && !form;
+  const item = (s2, k, label, note, on) => `<button class="mi${on ? " on" : ""}" data-a="nav" data-s="${s2}" data-k="${esc(k)}"${on ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${note ? `<span class="mn">${esc(note)}</span>` : ""}</button>`;
+  const ev = (k, l, n) => item("events", k, l, n, isEv && tab == k);
+  const opt = x => `<option value="${esc(x.key)}"${cur && cur.key == x.key ? " selected" : ""}>${esc(x.label)}${x.sub ? " · " + esc(x.sub) : ""}</option>`;
+  const picker = `<div class="mg"><label for="evpick" class="mh">Event</label>
+    <select id="evpick">${!cur ? `<option value="">Pick an event</option>` : ""}<optgroup label="Ringer Series stops">${L.stops.map(opt).join("")}</optgroup><optgroup label="Tournaments">${L.tournaments.map(opt).join("")}</optgroup></select>
+    <div class="mrow"><button class="lnk" data-a="stabgo" data-k="stops">+ Add stop</button><button class="lnk" data-a="newevent">+ Add tournament</button></div></div>`;
+  let evg = "";
+  if (cur && cur.type == "legacy") evg = `<div class="mg">${item("events", "archive", "Results and archive", "", isEv && tab != "all")}</div>`;
+  else if (cur) evg = `<div class="mg"><div class="mh">1 · Before the event</div>${EVT_BEFORE(cur).map(([k, l, n]) => ev(k, l, n)).join("")}</div>
+    <div class="mg day"><div class="mh"><span>2 · Event day</span><span class="mn">Helpers see these</span></div>${EVT_DAY.map(([k, l]) => ev(k, l)).join("")}</div>`;
+  const n = HA.newRequests(), na = ME.newCount(), nc = CT.newCount();
+  const st = (k, l, c) => item("series", k, l, c ? String(c) + " new" : "", section == "series" && stab == k);
+  const sec = (k, l, c) => item(k, k, l, c ? String(c) + " new" : "", section == k);
+  const site = `<details class="msitebox" id="msite"${siteOpen ? " open" : ""}><summary class="msite">Whole site</summary><div class="msitein">
+    <div class="mg sm"><div class="mh">Ringer Series</div>${st("stops", "Stops and standings")}${st("requests", "Host requests", n)}${st("agreements", "Host agreements")}</div>
+    <div class="mg sm"><div class="mh">Archers</div>${st("accounts", "Archer accounts", na)}${st("photos", "Archer photos")}${sec("clubs", "Clubs")}</div>
+    <div class="mg sm"><div class="mh">Website</div>${item("events", "all", "All tournaments", "", section == "events" && tab == "all" && !form)}${sec("rules", "Rules")}${sec("contact", "Contact us messages", nc)}${isOwner ? sec("admins", "Commissioners") : ""}</div></div></details>`;
+  return `<nav class="cmnav" aria-label="Commissioner menu">${picker}${evg}${site}</nav>`;
+}
+
 function pickerView(cur) {
   const L = pickList();
   const item = x => `<button class="pk${cur && cur.key == x.key ? " on" : ""}" data-a="pick" data-k="${esc(x.key)}"><b>${esc(x.label)}</b><span>${esc(x.sub)}</span>${pill(x.status)}</button>`;
@@ -393,14 +418,17 @@ async function saveStaff(key, emails, label) {
 }
 function checkinView(cur) {
   const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
-  const helpers = `<section class="cmcard"><h3>👥 Event helpers</h3><p class="meta">Let the host or volunteers help run <b>this event only</b>: check archers in (including who owes money and who paid), post updates, and add schedule items. They can't change anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
+  const R0 = rosterState(cur), list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
+    noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}${R0.list ? "" : signupsHtml(cur)}</section>`;
+  return list;
+}
+function helpersView(cur) {
+  const key = keyOf(cur), H = staff[key] || [], link = ROOT + "checkin/";
+  return `<section class="cmcard"><h3>👥 Event helpers</h3><p class="meta">Let the host or volunteers help run <b>this event only</b>: check archers in (including who owes money and who paid), see the bales and their scoring codes, print scorecards, and post updates. They can't change anything else. Add their email, then send them the link. They sign in with Google using that email.</p>
     <div class="row"><input id="stemail" class="srch" type="email" placeholder="helper@gmail.com" aria-label="Helper email"><button class="btn sm" data-a="staffadd">+ Add helper</button>
       <span style="flex:1"></span><button class="btn ghost sm" data-a="copy" data-k="${esc(link)}">Copy helper link</button></div>
     ${msg.staff ? `<p class="${msg.staff.bad ? "bad" : "ok"}">${esc(msg.staff.t)}</p>` : ""}
     ${H.length ? `<ul class="ups">${H.map(e => `<li><div><p>${esc(e)}</p></div>${arm == "st:" + e ? `<button class="btn ghost sm" data-a="disarm">Keep</button>` : ""}<button class="btn ${arm == "st:" + e ? "danger" : "ghost"} sm" data-a="staffrm" data-k="${esc(e)}">${arm == "st:" + e ? "Yes, remove" : "Remove"}</button></li>`).join("")}</ul>` : `<p class="meta">No helpers yet. Commissioners can always use check-in.</p>`}</section>`;
-  const R0 = rosterState(cur), list = `<section class="cmcard">${CI.view({ key, tid: tidOf(cur), divs: divsOf(cur), intro: "Private: only commissioners and this event's helpers can see this. ",
-    noTid: rosterState(cur).none, deniedHtml: `<p class="bad">The database won't open check-in yet. Publish the new check-in rules (eventCheckin and eventStaff) in the Firebase console, then refresh.</p>` })}${R0.list ? "" : signupsHtml(cur)}</section>`;
-  return list + helpers;
 }
 
 /* ---------- Fantasy tab ---------- */
@@ -462,18 +490,19 @@ function eventsView() {
   if (mode == "fb" && !evLoaded && /^e:/.test(pick)) return `<p class="meta">Loading tournaments…</p>`;
   const cur = current();
   if (!cur) return SF.view() + pickerView(null) + `<p class="meta">Add your first tournament.</p>`;
+  if (tab == "all") return SF.view() + pickerView(cur);
   let body;
   if (cur.type == "legacy") body = legacyView();
   else {
     const x = cur.type == "stop" ? cur.s : cur.e;
-    const tabs = [["day", "📣 Event day"], ["info", "📅 Event info"], ["archers", "🏹 Archers"], ["checkin", "✅ Check-in"], ["bales", "🎯 Bales"], ["cards", "🖨 Scorecards"], ...(cur.type == "stop" ? [["host", "🤝 Host agreement"]] : []), ...(cur.type == "event" && x.fantasy ? [["fantasy", "🎯 Fantasy"]] : [])];
-    if (!tabs.some(t => t[0] == tab)) tab = "day";
+    const tabs = [...EVT_BEFORE(cur), ...EVT_DAY];
+    if (!tabs.some(t => t[0] == tab)) tab = "info";
     const head = `<div class="evh"><div><div class="k">${cur.type == "stop" ? "RINGER SERIES STOP" : esc((EVENT_KINDS[x.kind] || EVENT_KINDS.ringer).label.toUpperCase())}</div><h2>${esc(cur.label)}</h2>
       <div class="meta">${esc(cur.type == "stop" ? [fmtDate(x.date), x.club, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ") : [fmtRange(x.start, x.end), x.venue, [x.city, x.state].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}</div></div>
-      ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">Edit on Ringer Series tab</button>`}</div>`;
-    body = head + `<div class="cmtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${tab == k ? "on" : ""}" aria-selected="${tab == k}" data-a="tab" data-k="${k}">${l}</button>`).join("")}</div>` + (tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "bales" ? balesView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
+      ${cur.type == "event" ? `<button class="btn ghost" data-a="editevent">⚙️ Details</button>` : `<button class="btn ghost" data-a="stabgo" data-k="stops">⚙️ Stop details</button>`}</div>`;
+    body = head + (tab == "helpers" ? helpersView(cur) : tab == "day" ? dayView(cur) : tab == "info" ? infoView(cur) : tab == "archers" ? archersView(cur) : tab == "checkin" ? checkinView(cur) : tab == "bales" ? balesView(cur) : tab == "fantasy" ? fantasyView(cur) : tab == "cards" ? cardsView(cur) : tab == "host" ? HA.stopView(cur.s) : soonView(tab));
   }
-  return SF.view() + pickerView(cur) + `<div class="evbody">${body}</div>`;
+  return `<div class="evbody">${body}</div>`;
 }
 
 function rulesNote() {
@@ -498,7 +527,7 @@ function render(force) {
   const body = section == "series" ? seriesTabs() : section == "rules" ? RU.viewAll() : section == "contact" ? CT.view() : section == "clubs" ? CL.view() : section == "admins" && isOwner ? `<section class="cmcard">${CA().view()}</section>` : eventsView();
   /* Keep the cursor in a search box that's being typed in */
   const keep = a && a.id && el.contains(a) && /^(aq|cq|stemail|clq)$/.test(a.id) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
-  el.innerHTML = topNav() + rulesNote() + body;
+  el.innerHTML = topNav() + `<div class="cmlay">${sideNav(current())}<div class="cmmain">${rulesNote()}${body}</div></div>`;
   if (keep) { const n = document.getElementById(keep.id); if (n) { n.focus(); try { n.setSelectionRange(keep.s, keep.e); } catch {} } }
 }
 /* Archers and check-in: refresh from Eyes on Score every minute while open */
@@ -547,6 +576,7 @@ document.addEventListener("input", e => {
   else if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) { setPath(infoDraft, e.target.dataset.i, e.target.type == "checkbox" ? e.target.checked : e.target.value); msg.info = null; }
 });
 document.addEventListener("change", e => {
+  if (e.target.id == "evpick" && e.target.value) { act("pick", { dataset: { k: e.target.value } }); return; }
   HA.onInput(e); PA.onEvent(e); ME.onEvent(e); RU.onEvent(e); CT.onEvent(e); CL.onEvent(e);
   if (form && e.target.closest && e.target.closest("#evform")) readForm();
   if (infoDraft && e.target.dataset && e.target.dataset.i && e.target.closest("#infoform")) {
@@ -587,9 +617,10 @@ async function act(a, b) {
   if (a == "hostopen") { pick = "s:" + k; section = "events"; tab = "host"; arm = null; msg = {}; HA.reset(); remember(); render(true); scrollTo(0, 0); return; }
   if (a == "stab" || a == "stabgo") { section = "series"; stab = k; arm = null; remember(); render(true); if (a == "stabgo") scrollTo(0, 0); return; }
   if (a == "section") { section = k; form = null; remember(); render(true); scrollTo(0, 0); return; }
-  if (a == "pick") { HA.reset(); pick = k; tab = "day"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
+  if (a == "pick") { HA.reset(); pick = k; section = "events"; form = null; if (tab == "all" || tab == "archive") tab = "info"; arm = null; msg = {}; upDraft = ""; infoDraft = null; remember(); render(true); return; }
   if (a == "tab") { tab = k; arm = null; HA.reset(); render(true); return; }
-  if (a == "newevent") { form = { kind: "ringer", status: "upcoming", fantasy: false }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
+  if (a == "nav") { const s2 = b.dataset.s; form = null; arm = null; HA.reset(); if (s2 == "events") { section = "events"; tab = k; } else if (s2 == "series") { section = "series"; stab = k; } else section = s2; remember(); render(true); scrollTo(0, 0); return; }
+  if (a == "newevent") { section = "events"; form = { kind: "ringer", status: "upcoming", fantasy: false }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
   if (a == "editevent" && cur && cur.type == "event") { form = { ...cur.e, tlinked: cur.e.tid ? cur.e.tname : "" }; found = null; msg.form = ""; arm = null; render(true); scrollTo(0, 0); return; }
   if (a == "cancelform") { form = null; found = null; arm = null; render(true); return; }
   if (a == "saveevent") { save(); return; }

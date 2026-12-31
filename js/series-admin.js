@@ -18,10 +18,10 @@ import { ALIAS_DOC, nameKey, canonKey, looksSame, withCodes, okCode } from "./se
 const SID = Object.keys(SERIES)[0];
 const CFG = SERIES[SID];
 const STATUS = { upcoming: "Upcoming", live: "Live", final: "Final" };
-const BLANK = () => ({ name: "", club: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
+const BLANK = () => ({ name: "", club: "", address: "", city: "", state: "", date: "", provider: "eos2", tid: "", tname: "", regUrl: "",
                        divs: CFG.divisions.filter(c => !DIVISIONS[c].gender), status: "upcoming", hname: "", hemail: "", hphone: "", notes: "" });
 const ALL_DIVS = () => CFG.divisions.filter(c => !DIVISIONS[c].gender);
-const PUBLIC_KEYS = ["name", "club", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status", "showBales"];
+const PUBLIC_KEYS = ["name", "club", "address", "city", "state", "date", "provider", "tid", "tname", "regUrl", "divs", "status", "showBales"];
 const PRIVATE_KEYS = ["hname", "hemail", "hphone", "notes"];
 const LOCAL_KEY = "rfSeriesLocal";
 
@@ -171,6 +171,8 @@ export function createSeriesAdmin(dep) {
         <label style="margin-top:12px">Registration link<input name="regUrl" value="${esc(d.regUrl || "")}" placeholder="https://www.eyesonscore.online/register/…" inputmode="url" autocomplete="off"></label>
         <p class="meta" style="margin:6px 0 0">Start here: type part of the name and press <b>Find</b>, then click the right tournament. Picking one fills in the event name, date, host club and Eyes on Score registration page below (only where they're blank); paste a different link if the host uses another one. A <b>Register</b> button shows on the series calendar until the stop goes live. The host must make the tournament public.</p></fieldset>
       <div class="g2">${inp("name", "Event name", 'placeholder="e.g. Ringer Series: Austin" maxlength="80"')}${inp("club", "Host club", 'maxlength="80"')}</div>
+      <label>Street address<input name="address" value="${esc(d.address || "")}" maxlength="160" placeholder="e.g. 1201 S Main St, College Station, TX 77840" autocomplete="off"></label>
+      <p class="meta" style="margin:-4px 0 4px">The full address archers drive to. It shows on the stop's page with a Directions link.</p>
       <div class="g2">${inp("city", "City", 'maxlength="60"')}${inp("state", "State", 'maxlength="2" placeholder="TX" style="text-transform:uppercase"')}
         <label>Date<input type="date" name="date" value="${esc(d.date || "")}"></label>
         <label>Status<select name="status">${Object.entries(STATUS).map(([v, l]) => opt(v, l, d.status)).join("")}</select></label></div>
