@@ -21,6 +21,9 @@ const LINKS = [
   ["contact", "Contact", "contact/"],
 ];
 
+/* Turned off in the top bar for now (the pages still work by their links) */
+const HIDDEN = ["ringer", "nextgen"];
+
 const css = `
 .sitebar{background:#000;border-bottom:1px solid #262628;font-family:Pridi,Georgia,serif}
 .sitebar .sbw{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px);display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
@@ -51,7 +54,7 @@ const css = `
 const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 const bar = document.createElement("div"); /* a div, so the pages' own nav styles don't apply */
 bar.className = "sitebar"; bar.setAttribute("role", "navigation"); bar.setAttribute("aria-label", "texasringer.live");
-bar.innerHTML = `<div class="sbw"><a class="home" href="${ROOT}" aria-label="texasringer.live home"><span class="lg">TEXAS RINGER<span>.LIVE</span></span><span class="sm">Home</span></a>${LINKS.filter(l => l[0] != "home")
+bar.innerHTML = `<div class="sbw"><a class="home" href="${ROOT}" aria-label="texasringer.live home"><span class="lg">TEXAS RINGER<span>.LIVE</span></span><span class="sm">Home</span></a>${LINKS.filter(l => l[0] != "home" && !HIDDEN.includes(l[0]))
   .map(([k, label, path, short]) => `<a href="${ROOT}${path}"${k == "fantasy" ? " data-fantasy" : ""} class="${k == here ? "on" : ""}"${k == here ? ' aria-current="page"' : ""}><span class="lg">${label}</span><span class="sm">${short || label}</span></a>`).join("")}</div>`;
 document.body.prepend(bar);
 /* "Want to host a stop?" strip above the menu on the public pages. × hides it for 3 days on this device. */
