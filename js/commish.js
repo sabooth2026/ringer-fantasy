@@ -194,7 +194,7 @@ function topNav() {
 
 /* ---------- the menu on the left: pick an event, then its tabs; the whole-site pages below ---------- */
 const EVT_BEFORE = cur => [["info", "Event info"], ["archers", "Archers"], ...(cur.type == "stop" ? [["host", "Host agreement"]] : []), ...(cur.type == "event" && cur.e.fantasy ? [["fantasy", "Fantasy"]] : []), ["helpers", "Event helpers", "Add who helps"]];
-const EVT_DAY = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["day", "Post updates"]];
+const EVT_DAY = [["checkin", "Check-in"], ["bales", "Bales"], ["cards", "Scorecards"], ["day", "Status and updates"]];
 /* "Whole site" starts open on a computer, closed on a phone (so the event's pages come first) */
 let siteOpen = (() => { try { return innerWidth > 860 || section != "events"; } catch { return true; } })();
 document.addEventListener("toggle", e => { if (e.target && e.target.id == "msite") siteOpen = e.target.open; }, true);
