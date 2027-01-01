@@ -219,7 +219,7 @@ function sideNav(cur) {
   const st = (k, l, c) => item("series", k, l, c ? String(c) + " new" : "", section == "series" && stab == k);
   const sec = (k, l, c) => item(k, k, l, c ? String(c) + " new" : "", section == k);
   const site = `<details class="msitebox" id="msite"${siteOpen ? " open" : ""}><summary class="msite">Whole site</summary><div class="msitein">
-    <div class="mg sm"><div class="mh">Ringer Series</div>${st("stops", "Stops and standings")}${st("requests", "Host requests", n)}${st("agreements", "Host agreements")}</div>
+    <div class="mg sm"><div class="mh">Ringer Series</div>${st("stops", "Stops and edits")}${st("requests", "Host requests", n)}${st("agreements", "Host agreements")}</div>
     <div class="mg sm"><div class="mh">Archers</div>${st("accounts", "Archer accounts", na)}${st("photos", "Archer photos")}${sec("clubs", "Clubs")}</div>
     <div class="mg sm"><div class="mh">Website</div>${item("fantasysw", "fantasysw", "Ringer Fantasy", SF.loaded() ? (SF.isOn() ? "On" : "Off") : "", section == "fantasysw")}${sec("rules", "Rules")}${sec("contact", "Contact us messages", nc)}${isOwner ? sec("admins", "Ring Leaders") : ""}</div></div></details>`;
   return `<nav class="cmnav" aria-label="Ring Leaders menu">${picker}${evg}${site}</nav>`;
