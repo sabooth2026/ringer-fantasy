@@ -84,7 +84,7 @@ Bracket play is used: Round of 16, Round of 4 (for finals seeding only: all arch
 
 Finals are held Sunday afternoon live on the platforms and consist of a 3rd place match and a championship match.
 
-## Divisions (all distances are 20 yards)
+## Divisions (20 yards; 10U shoots 10 yards)
 Open divisions: male and female archers shoot together.
 
 If there is only 1 archer in your division, you will be moved up to the next division.
@@ -186,16 +186,17 @@ ${EQUIPMENT}
 ${SCORING}`,
 
   series: `# How the Series works
-The Ringer Series is a season of stops at clubs and shops. Every stop shoots the same round, and your best 3 stop scores make your Series total.
+The Ringer Series is a season of stops at clubs and shops. Every stop shoots the same round. Your best 3 stop scores, plus your Finals score counted twice, make your Series total.
 
 - Each stop is one qualification round: 12 ends of 5 arrows, 60 arrows scored.
 - Archers have 4 minutes to shoot their 5 arrows.
 - Two official practice ends take place before each round.
 - If you shoot a stop more than once, only your best round at that stop counts. Different stops always count, even on the same weekend.
 - Only complete 60-arrow rounds count toward the Series.
-- There are no elimination rounds or finals at a Series stop.
+- Every stop shoots the official Ringer target face.
+- There are no elimination rounds at a Series stop.
 
-# Divisions (all distances are 20 yards)
+# Divisions (20 yards; 10U shoots 10 yards)
 **Male and female archers are ranked in separate divisions** (Boys and Girls for youth).
 
 - Adult: Barebow, Traditional, Freestyle Compound, Bowhunter and Recurve.
@@ -203,9 +204,14 @@ The Ringer Series is a season of stops at clubs and shops. Every stop shoots the
 - A score counts in the age class you shot it in.
 
 # Standings
-- Your best 3 stop scores are added together for your Series total.
+- Your best 3 stop scores are added together, plus your Finals score counted twice, for your Series total.
 - Archers with 3 scores are ranked first, by total. Archers with fewer than 3 are listed below them.
 - Ties: most 7s in your 3 counted scores, then your next-best score. Archers still tied share the place.
+
+# Finals
+- Finals are held the last week of April.
+- Any club or shop that has hosted a Series stop this season can host a Final.
+- **Finals count double:** your Finals score is worth 2 times its value and is added to your best 3 stop scores.
 
 ${EQUIPMENT}
 

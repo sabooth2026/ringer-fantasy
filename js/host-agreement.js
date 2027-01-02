@@ -52,10 +52,11 @@ The stop details are filled in from the stop's listing on texasringer.live.
 
 Every stop shoots the same round so scores compare fairly across the series.
 
-- **Round:** 12 ends of 5 arrows (60 arrows), scored 7 to 1 on the official Ringer target.
+- **Round:** 12 ends of 5 arrows (60 arrows), scored 7 to 1 on the official Ringer target face.
 - **Divisions:** the divisions listed for the stop, split into Men's and Women's where Eyes on Score is set up that way.
 - **Scoring:** archers score on Eyes on Score; live results show on texasringer.live.
 - **Standings:** each archer's best 3 stop scores count toward the series. An archer may shoot a stop more than once, but only their best score at that stop counts.
+- **Finals:** held the last week of April. Any club that has hosted a stop this season can host a Final. An archer's Finals score counts 2 times its value and is added to their best 3 stop scores.
 - **National records** cannot be set or broken at a series stop.
 
 ## 3. Host responsibilities
@@ -88,7 +89,7 @@ The Host receives 50% of all registration fees for the stop plus $1 for every re
 3. **Target allowance:** $1 for every archer registered for the stop, to help cover the Host's cost of buying targets.
 4. **Onsite payments:** if an archer pays the registration fee to the Host at the shop, the Host keeps that payment, and the full amount is subtracted from the Host's payout.
 5. **Payout = Host share + target allowance − onsite payments kept by the Host.** If onsite payments are more than the Host share plus allowance, the Host pays the difference to the Series.
-6. **Timing:** the Series pays the Host within [14] days after the stop's scores are final, by [PAYMENT METHOD], with a statement showing every entry.
+6. **Timing:** the Series pays the Host within [14] days after the stop's scores are final, by Stripe or check, with a statement showing every entry.
 7. **Each entry counts:** an archer who shoots the stop more than once pays for and counts as each entry.
 
 **Example** (made-up numbers): 30 archers register, 20 adults at $30 and 10 youth at $25, so registration fees total $850, including 4 adults who paid $30 each at the shop.
