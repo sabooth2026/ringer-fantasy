@@ -106,6 +106,8 @@ function pageLines(cs) {
 const SEX = { M: "Male", W: "Female" };
 /* Every Ringer tournament shoots 20 yards, whatever distance the Eyes on Score PDF prints */
 const DIST = "20 yd";
+/* 10U shoots 10 yards; everyone else 20 */
+const distOf = div => /\b10U\b/i.test(String(div || "")) ? "10 yd" : DIST;
 const tidyDiv = d => String(d || "").replace(/\b(Men|Boys)\b/g, "Male").replace(/\b(Women|Girls)\b/g, "Female").replace(/\s+/g, " ").trim();
 export async function addGenders(cards, tid) {
   for (const c of cards) c.division = tidyDiv(c.division);
@@ -242,7 +244,7 @@ function cardHtml(c, ev, sponsor) {
   const m = /^\s*(\d{4})\s+(?:the\s+)?Ringer Series\s*[-–—:·]\s*(.+)$/i.exec(ev.title || c.title || "");
   const kicker = m ? `THE RINGER SERIES · ${m[1]}` : ev.kicker || "";
   const big = m ? m[2] : (ev.title || c.title || "");
-  const sub = [ev.date, c.line ? `${c.line} line` : "", "12 ends × 5 arrows", DIST].filter(Boolean).map(esc).join(" · ");
+  const sub = [ev.date, c.line ? `${c.line} line` : "", "12 ends × 5 arrows", distOf(c.division)].filter(Boolean).map(esc).join(" · ");
   const qr = c.qr ? `<svg viewBox="0 0 ${c.qr.size} ${c.qr.size}" shape-rendering="crispEdges" role="img" aria-label="Scoring QR code"><path d="${c.qr.d}" fill="#000"/></svg>` : `<div class="blank">Scoring code</div>`;
   const rows = Array.from({ length: 12 }, (_, i) => `<tr${i == 5 ? ' class="half"' : ""}><td class="e">${i + 1}</td><td></td><td></td><td></td><td></td><td class="a5"></td><td></td><td class="run"></td><td></td><td></td></tr>`).join("");
   return `<section class="card${c.name ? "" : " empty"}">
@@ -306,7 +308,7 @@ export function scorecardsView(ev) {
       ${C ? `<button class="btn" data-sc="print">Print ${C.length} scorecard${C.length == 1 ? "" : "s"}</button>` : ""}</div>
     ${S.err ? `<p class="bad">${esc(S.err)}</p>` : ""}
     ${C ? `<p class="meta">${esc(S.file)}${C[0].line ? ` · ${esc(C[0].line)} line` : ""} · ${C.length} archer${C.length == 1 ? "" : "s"}${C.some(c => !c.code) ? " · ⚠ some cards have no scoring code" : ""}</p>
-      <table class="sctab"><thead><tr><th>Bale</th><th>Archer</th><th>Division</th><th>Code</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.bale)}</b></td><td>${esc(c.name)}</td><td>${esc(c.division)} · ${DIST}</td><td>${c.code ? `<code>${esc(c.code)}</code>` : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
+      <table class="sctab"><thead><tr><th>Bale</th><th>Archer</th><th>Division</th><th>Code</th></tr></thead><tbody>${list.map(c => `<tr><td><b>${esc(c.bale)}</b></td><td>${esc(c.name)}</td><td>${esc(c.division)} · ${distOf(c.division)}</td><td>${c.code ? `<code>${esc(c.code)}</code>` : "—"}</td></tr>`).join("")}</tbody></table>` : ""}
     <h4 style="margin:18px 0 4px">Sponsor (bottom-right corner)</h4>
     <div class="scspon">${sp ? `<img src="${sp}" alt="Sponsor logo">` : `<span class="meta">No sponsor logo yet.</span>`}
       <label class="btn ghost scfile">${sp ? "Change logo" : "Upload sponsor logo"}<input type="file" id="scsponsor" accept="image/*" aria-label="Sponsor logo"></label>
